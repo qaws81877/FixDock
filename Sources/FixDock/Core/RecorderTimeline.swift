@@ -207,7 +207,12 @@ enum RecorderTimeline {
         var fadingOut: ZoomSegment?
         for segment in segments {
             if time >= segment.start - 0.001, time <= segment.end {
-                return state(of: segment, at: time)
+                // Taking over from a zoom that ends where this one starts:
+                // the picture is already in, so it does not ramp in from 0.
+                let takesOver = segments.contains {
+                    $0.id != segment.id && abs($0.end - segment.start) <= 0.001
+                }
+                return state(of: segment, at: time, rampsIn: !takesOver)
             }
             if time > segment.end, time <= segment.end + RecorderMotion.zoomRampOut {
                 fadingOut = segment
@@ -217,8 +222,8 @@ enum RecorderTimeline {
         return state(of: fadingOut, at: time)
     }
 
-    private static func state(of segment: ZoomSegment, at time: Double) -> ZoomState {
-        let rampIn = min(RecorderMotion.zoomRampIn, segment.duration / 2)
+    private static func state(of segment: ZoomSegment, at time: Double, rampsIn: Bool = true) -> ZoomState {
+        let rampIn = rampsIn ? min(RecorderMotion.zoomRampIn, segment.duration / 2) : 0
         let progress: Double
         if time >= segment.end {
             progress = RecorderMotion.smootherstep(
