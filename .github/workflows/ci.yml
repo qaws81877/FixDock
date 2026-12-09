@@ -10,5 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Check the shell tree
         run: python3 Tools/check-shell.py
+      - name: Keep the upstream import 7336fd32 reachable
+        run: git merge-base --is-ancestor 7336fd32 HEAD
+      - name: Check the change (copyright line on modified Swift files, README in both languages)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python3 Tools/check-diff.py "$BASE...HEAD"

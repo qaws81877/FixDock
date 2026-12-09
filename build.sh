@@ -23,6 +23,9 @@
 #                                Tools/make-local-feed.sh wrote, not from GitHub
 # This script cannot run on Linux.
 
+# zsh only: under bash the array code below stops partway and the old bundle stays.
+[ -n "${ZSH_VERSION:-}" ] || exec /bin/zsh "$0" "$@"
+
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -36,9 +39,11 @@ trap 'exit 1' INT TERM HUP
 
 DEV=0
 INSTALL=0
+TYPECHECK=0
 for arg in "$@"; do
     case "$arg" in
         --dev) DEV=1 ;;
+        --typecheck) TYPECHECK=1 ;;
         --install) INSTALL=1 ;;
         -h|--help)
             cat <<'EOF'
@@ -47,6 +52,7 @@ FixDock build (macOS 14+, Apple Silicon, Xcode Command Line Tools)
   ./build.sh            Build build/stage/FixDock.app
   ./build.sh --install  Install into /Applications and open nothing
   ./build.sh --dev      Developer bundle that can sit beside the release app
+  ./build.sh --typecheck  Typecheck every source with these flags; fails on any warning
 
 Then: open build/stage/FixDock.app
 EOF
@@ -80,9 +86,9 @@ fi
 # turns SwiftUI property wrappers into macros the Command Line Tools cannot
 # load yet. Kept from the upstream build.
 PINNED_SDK="/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk"
-if [[ -n "${DEVELOPER_DIR:-}" ]]; then
-    SDK="$(xcrun --show-sdk-path)"
-elif [[ -d "$PINNED_SDK" ]]; then
+if [[ -d "$PINNED_SDK" ]]; then
+    # A DEVELOPER_DIR naming a newer Xcode breaks SwiftUI macros against this SDK.
+    unset DEVELOPER_DIR
     SDK="$PINNED_SDK"
 else
     SDK="$(xcrun --show-sdk-path)"
@@ -120,6 +126,20 @@ done < <(find Sources/FixDock -name '*.swift' | LC_ALL=C sort)
 if (( ${#APP_SOURCES} == 0 )); then
     echo "No Swift sources under Sources/FixDock" >&2
     exit 1
+fi
+
+if (( TYPECHECK )); then
+    echo "▸ Typechecking ${#APP_SOURCES} files against $(basename "$SDK")…"
+    TYPECHECK_OUT="$(swiftc -typecheck -swift-version 5 \
+        -target arm64-apple-macosx14.0 -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${LOCAL_FEED_FLAGS[@]}" \
+        "${APP_SOURCES[@]}" 2>&1)" || { print -r -- "$TYPECHECK_OUT"; exit 1; }
+    print -r -- "$TYPECHECK_OUT"
+    if [[ "$TYPECHECK_OUT" == *"warning:"* ]]; then
+        echo "✗ Typecheck has warnings" >&2
+        exit 1
+    fi
+    echo "✓ Typecheck clean"
+    exit 0
 fi
 
 mkdir -p build

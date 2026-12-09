@@ -1,17 +1,10 @@
 # Engineering
 
-Change directly:
-
-- Code under `Sources/FixDock/`, strings in both tables, `Tools/check-shell.py`
-  rules that a new module requires (in the same change).
-- A tool's design doc in `docs/` when its behaviour changes.
-
 Ask the owner first:
 
 - Anything that deletes, moves or overwrites user files, and the guard for it.
-- A new permission, a second global shortcut, a network call other than
-  the update check and the feedback relay, a change to what feedback
-  sends, or a new bundled third-party asset (and its license).
+- The items in `rules/project/product.md`, and a new bundled third-party
+  asset (and its license).
 - Deploying the feedback relay or changing its secrets (the owner runs
   `wrangler`; its login and `secret put` need a TTY).
 - Scope cuts from upstream that change what a tool does for the person.
@@ -21,17 +14,6 @@ Ask the owner first:
   verdicts vary by context), hand the owner the exact `! …` line, one `!`
   command per message (a second `!` pasted on the next line is read by the
   shell as negation and the command after `&&` never runs).
-
-Docs:
-
-- One design doc per tool in `docs/`, updated when the owner decides something.
-- A rule lives in one place in a design doc. Fold a later decision or an
-  architect synthesis into the section that owns the rule instead of adding
-  a chapter that "replaces earlier sections where they conflict", and say
-  that candidate sketches predate it. Put each worked example through the
-  rules line by line and keep that trace in the doc.
-- `docs/` is local (gitignored): design docs, handoffs and `docs/PROGRESS.md`
-  (phase, commit, gate result, pending owner checks).
 
 Git:
 
@@ -44,8 +26,7 @@ Git:
 - Stacked PRs: retarget the child with `gh pr edit <N> --base main` before
   merging its base with `--delete-branch`; deleting the base through the
   API closes the child instead of retargeting it.
-- Merge PRs with a merge commit only, never squash or rebase. `main` must
-  keep the upstream import merge `7336fd32` reachable.
+- Merge PRs with a merge commit only, never squash or rebase.
 - A new `git worktree` has none of the local files. Copy `CLAUDE.md`,
   `.claude/` and the `docs/` the task needs into it (`rules/` is tracked),
   and bring changed docs back before removing the worktree.
@@ -61,27 +42,6 @@ Git:
   upstream import included, and flags its old test strings. Before the
   first push, scan with `git branch --set-upstream-to=origin/main`, then
   `git branch --unset-upstream`.
-
-Clipboard:
-
-- Every write to the general pasteboard goes through
-  `GeneralPasteboardAccess`, calls `declareAppSource()` after
-  `clearContents()`, and passes the new `changeCount` to
-  `URLCleanerService.shared.ignoreChanges(upTo:)` on the main thread.
-  That call also tells clipboard history, so no writer sets a watermark
-  directly.
-
-Bundle:
-
-- `build.sh` copies only `Resources/*.lproj`, `Resources/Icons` and
-  `Resources/Sounds` into the app. A new resource folder needs its own copy
-  line there. Without it, the app silently uses fallbacks.
-- `check-shell.py` scans every file under `Resources/`, binaries included.
-  Media converted from a tagged source carries its metadata (an MP3's
-  comment had two `https://` links) and fails the URL check. Convert
-  with `ffmpeg -map_metadata -1` and credit the source in `NOTICE`.
-- Bump the version by editing the two `Resources/Info.plist` values as text.
-  `PlistBuddy -c Set` rewrites the file and reorders its keys.
 
 Platform quirks:
 
@@ -113,9 +73,6 @@ Platform quirks:
 - A closed `NSPopover` keeps its SwiftUI views, so `onDisappear` never fires,
   and the Settings window is reused (`isReleasedWhenClosed = false`). Track
   visibility with `NSPopoverDelegate` and `windowWillClose`.
-- On macOS 27, `List(selection:)` in the Settings sidebar hides Section
-  headers, and a `Button` in that `List` gets no clicks. Use a plain `List`
-  with `onTapGesture` rows.
 - A SwiftUI window hosted by `NSHostingController` (Settings, `SettingsWindow`):
   with `.fullSizeContentView` a `.navigation` toolbar group sits past the
   sidebar instead of next to the traffic lights, and `navigationTitle` never
