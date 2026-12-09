@@ -57,8 +57,8 @@ struct FileIdentity: Equatable {
 /// same file (device and inode from lstat) the scan found; neither it nor
 /// any ancestor is a symlink; it is still a direct child of its category's
 /// root, or exactly one of the category's fixed paths; it is not an
-/// exception; its owner is not running now; a leftover still has no living
-/// owner. Anything that fails is skipped and reported, never removed.
+/// exception; its owner is not running now; an unfinished download is not
+/// open by any process; a leftover still has no living owner. Anything that fails is skipped and reported, never removed.
 /// Removal is permanent (`FileManager.removeItem`); there is no sudo, no
 /// Finder scripting and no Trash-wide empty.
 final class CleanerService: ObservableObject {
@@ -244,6 +244,7 @@ final class CleanerService: ObservableObject {
               FileIdentity.realPath(url) == path
         else { return false }
         if let owner = item.owner, CleanerRules.isOwned(candidate: owner, byInstalled: running) { return false }
+        if item.category == .downloads, CleanerScanner.isOpenByAnyProcess(url) { return false }
         guard CleanerScanner.isInsideRoot(path, category: item.category, home: home) else { return false }
         if item.category == .leftovers {
             guard let owner = item.owner,
@@ -344,7 +345,8 @@ struct CleanerScanner {
         children(of: home + "/Downloads").compactMap { url in
             let name = url.lastPathComponent
             guard CleanerRules.isUnfinishedDownload(name),
-                  let modified = Self.modified(url), Date().timeIntervalSince(modified) > CleanerRules.downloadAge
+                  let modified = Self.modified(url), Date().timeIntervalSince(modified) > CleanerRules.downloadAge,
+                  !Self.isOpenByAnyProcess(url)
             else { return nil }
             return item(url.path, .downloads, title: name, owner: nil, recommended: true)
         }
@@ -480,6 +482,26 @@ struct CleanerScanner {
             if let date = v?.contentModificationDate, date > (newest ?? .distantPast) { newest = date }
         }
         return (size, newest)
+    }
+
+    /// Whether any process has the download open: the file itself or, for a
+    /// folder such as Safari's `.download`, a file directly inside it, which is
+    /// what the browser writes while the folder's own date stays put. Fails
+    /// closed: when the process list cannot be read it counts as open.
+    static func isOpenByAnyProcess(_ url: URL) -> Bool {
+        var paths = [url.path]
+        if let inside = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
+            paths += inside.map { url.path + "/" + $0 }
+        }
+        return paths.contains { path in
+            let size = proc_listpidspath(UInt32(PROC_ALL_PIDS), 0, path, 0, nil, 0)
+            guard size > 0 else { return true }
+            var pids = [Int32](repeating: 0, count: Int(size) / MemoryLayout<Int32>.size)
+            let used = pids.withUnsafeMutableBytes {
+                proc_listpidspath(UInt32(PROC_ALL_PIDS), 0, path, 0, $0.baseAddress, Int32($0.count))
+            }
+            return used != 0
+        }
     }
 
     private static func modified(_ url: URL) -> Date? {
