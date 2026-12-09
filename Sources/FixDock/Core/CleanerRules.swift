@@ -37,7 +37,9 @@ enum CleanerRules {
     static let logAge: TimeInterval = 7 * 24 * 3600
     /// An unfinished download touched within this time may still be running.
     static let downloadAge: TimeInterval = 24 * 3600
-    static let downloadSuffixes = [".download", ".crdownload", ".part", ".partial"]
+    /// Safari, Chrome and Firefox. Nothing broader: a name only looks like a
+    /// download, so the list stays at the three the design names.
+    static let downloadSuffixes = [".download", ".crdownload", ".part"]
 
     // MARK: - Roots, relative to the home folder
 
