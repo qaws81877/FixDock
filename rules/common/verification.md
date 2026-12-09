@@ -1,5 +1,15 @@
 # Verification
 
+- Replace `/Applications/FixDock.app` only through `./build.sh --install`
+  (it moves the old copy to PreviousApps, unregisters it and records the
+  swap). The notarized release zip is the one exception and needs those
+  three steps by hand. A self-built copy never updates itself. Before saying
+  what the owner runs, read `FixDockSourceRevision` from the installed
+  `Info.plist`. After merging, `git fetch`: if other PRs reached `main` since your build,
+  reinstall from the merged `main` so the owner's app is not missing them.
+- If another session is working in the main tree, ask the owner before
+  reinstalling `/Applications` from your branch, and install from an
+  `origin/main` worktree: a branch install drops their uncommitted work.
 - The owner's FixDock may have the same tool on (quit protection,
   snippets, shortcuts). A live check then passes because of it; quit it for
   the check (with the owner's OK) or use a trigger only the dev build has.
