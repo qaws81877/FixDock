@@ -64,6 +64,15 @@ URL_SCAN_ROOTS = [
     "Tools/uninstall.sh",
     "Tools/feedback-relay",
 ]
+INFO_PLIST_KEYS = [
+    "CFBundleAllowMixedLocalizations", "CFBundleDevelopmentRegion", "CFBundleDisplayName",
+    "CFBundleExecutable", "CFBundleIconFile", "CFBundleIconName", "CFBundleIdentifier",
+    "CFBundleInfoDictionaryVersion", "CFBundleLocalizations", "CFBundleName",
+    "CFBundlePackageType", "CFBundleShortVersionString", "CFBundleSupportedPlatforms",
+    "CFBundleVersion", "LSApplicationCategoryType", "LSMinimumSystemVersion", "LSUIElement",
+    "NSAudioCaptureUsageDescription", "NSMicrophoneUsageDescription",
+    "NSHumanReadableCopyright", "NSPrincipalClass",
+]
 HEADER = (
     "SPDX-License-Identifier: GPL-3.0-or-later",
     "Copyright (C) 2026 Vorssaint",
@@ -262,7 +271,13 @@ def main():
         "            || self == .inputSwitch || self == .clipboardHistory\n"
         "            || self == .layoutFix\n" not in catalog
     ):
-        errors += fail("only the URL cleaner, quit protection, cleaning mode, text snippets, media, AirDrop auto-zip, cleaner, screenshot, screen recorder, input switch and clipboard history should have a service")
+        errors += fail("hasService must list exactly the twelve tools in FEATURE_ORDER, one expression; a new module updates this check in the same change")
+
+    # A tool is real only with a binding that starts its service.
+    runtime = (ROOT / "Sources/FixDock/Core/FeatureRuntime.swift").read_text(encoding="utf-8")
+    bound = re.findall(r"^        \.(\w+): \{", runtime.split("static let bindings", 1)[1].split("\n    ]", 1)[0], re.M)
+    if bound != FEATURE_ORDER:
+        errors += fail(f"FeatureRuntime.bindings is {bound}, expected one per tool in {FEATURE_ORDER}")
 
     sources_text = "\n".join(
         path.read_text(encoding="utf-8") for path in swift_files
@@ -474,6 +489,38 @@ def main():
     if "FIXDOCK_LOCAL_FEED" not in (ROOT / "build.sh").read_text(encoding="utf-8"):
         errors += fail("build.sh should own the local-feed compile flag")
 
+    # Every write to the general pasteboard runs through GeneralPasteboardAccess and
+    # sets the URL cleaner's watermark (which also tells clipboard history). Only
+    # TransientPaste, which puts the person's own contents back, skips declareAppSource;
+    # RecorderGIFClipboard runs inside its caller's GeneralPasteboardAccess block.
+    for path in swift_files:
+        text = path.read_text(encoding="utf-8")
+        if ".clearContents()" not in text:
+            continue
+        needs = ["ignoreChanges(upTo"]
+        if path.name != "RecorderGIFClipboard.swift":
+            needs.append("GeneralPasteboardAccess.shared")
+        if path.name != "TransientPaste.swift":
+            needs.append("declareAppSource()")
+        missing = [needle for needle in needs if needle not in text]
+        if missing:
+            errors += fail(f"{path.name} writes the pasteboard without {missing}")
+
+    # Global shortcuts: a new one needs the owner first, then this pin.
+    hotkeys = (sources / "Services/HotkeyManager.swift").read_text(encoding="utf-8")
+    roles = re.findall(r"^    case (\w+) = \d+$", hotkeys.split("enum HotkeyRole", 1)[1].split("\n}", 1)[0], re.M)
+    if roles != ["panel", "captureOverlay", "captureFullScreen", "clipboardHistory", "layoutFixToggle"]:
+        errors += fail(f"HotkeyRole is {roles}; a new global shortcut needs the owner first, then update this pin")
+
+    # NSLog is for temporary diagnostics; remove them before committing.
+    for path in swift_files:
+        if "NSLog(" in path.read_text(encoding="utf-8") and path.name != "SettingsView.swift":
+            errors += fail(f"{path.name} calls NSLog; remove temporary log lines before committing")
+
+    package = (ROOT / "Package.swift").read_text(encoding="utf-8")
+    if package.count("Target(") != 1 or "dependencies:" in package:
+        errors += fail("Package.swift must keep one target and no dependencies")
+
     lproj = sorted(p.name for p in (ROOT / "Resources").glob("*.lproj"))
     if lproj != ["en.lproj", "ko.lproj"]:
         errors += fail(f"localizations are {lproj}, expected en and ko only")
@@ -485,6 +532,10 @@ def main():
         errors += fail("Info.plist bundle id is not FixDock")
     if "CFBundleDisplayName" not in keys:
         errors += fail("Info.plist is missing a display name")
+    # Edit Info.plist as text (PlistBuddy reorders keys). A new usage description
+    # is a new permission and needs the owner first.
+    if keys != INFO_PLIST_KEYS:
+        errors += fail(f"Info.plist keys are {keys}, expected {INFO_PLIST_KEYS}")
 
     # The update log (Settings › Update log) gains an entry with every release.
     top = list(plist.getroot().find("dict"))
@@ -524,9 +575,11 @@ def main():
         errors += fail("build.sh does not set the FixDock bundle id")
     if "arm64-apple-macosx14.0" not in build:
         errors += fail("build.sh does not target macOS 14 arm64")
-    # The layout fix's word lists (docs/typo-switch.md 4.4): in the bundle, one word per line.
-    if 'cp -R Resources/Lexicon "$STAGE/Contents/Resources/"' not in build:
-        errors += fail("build.sh does not copy Resources/Lexicon into the bundle")
+    # build.sh copies resource folders one by one; a folder it misses silently
+    # falls back at run time.
+    for folder in sorted(p.name for p in (ROOT / "Resources").iterdir() if p.is_dir() and p.suffix != ".lproj"):
+        if f'cp -R Resources/{folder} "$STAGE/Contents/Resources/"' not in build:
+            errors += fail(f"build.sh does not copy Resources/{folder} into the bundle")
     for name in ("en.txt", "ko.txt"):
         try:
             lines = (ROOT / "Resources/Lexicon" / name).read_text(encoding="utf-8").split("\n")
@@ -546,7 +599,7 @@ def main():
                 url = url.rstrip(".,`")
                 if not any(url == allowed or url.startswith(tuple(allowed + end for end in "/?#"))
                            for allowed in ALLOWED_URLS):
-                    errors += fail(f"{path.relative_to(ROOT)} has URL {url}")
+                    errors += fail(f"{path.relative_to(ROOT)} has URL {url} (not in ALLOWED_URLS; in docs, describe it in words)")
 
     if errors:
         print(f"{errors} check(s) failed", file=sys.stderr)

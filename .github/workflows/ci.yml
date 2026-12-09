@@ -10,5 +10,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Check the shell tree
         run: python3 Tools/check-shell.py
+      - name: Keep the upstream import 7336fd32 reachable
+        run: git merge-base --is-ancestor 7336fd32 HEAD
+      - name: A modified Swift file carries the FixDock copyright line
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          missing=$(git diff --diff-filter=M --name-only "$BASE"...HEAD -- 'Sources/*.swift' | while read -r f; do head -6 "$f" | grep -q 'Copyright (C) 2026 FixDock contributors' || echo "$f"; done)
+          [ -z "$missing" ] || { echo "FAIL: modified without the 'Copyright (C) 2026 FixDock contributors' header line:"; echo "$missing"; exit 1; }

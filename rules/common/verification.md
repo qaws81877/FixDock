@@ -1,36 +1,14 @@
 # Verification
 
-There is no test target (`Tests/` is forbidden by `Tools/check-shell.py`).
+Gates: the three commands in `CLAUDE.md`. `swift build` is incremental and
+can compile nothing, so it is not a gate; `./build.sh --typecheck` is.
 
-Gates, in order, before calling a change done:
-
-1. `python3 Tools/check-shell.py` (the only thing CI runs).
-2. No warnings. `swift build` is incremental and its intermediates live
-   under `.build/out/Intermediates.noindex`, so a clean-looking rebuild can
-   compile nothing. The proof is a full typecheck with `build.sh`'s flags:
-   `swiftc -typecheck -swift-version 5 -target arm64-apple-macosx14.0 -sdk <build.sh SDK> <its compat flags> <every Sources/FixDock file>`.
-3. `./build.sh`, then launch `build/stage/FixDock.app` for anything the owner
-   will try in the app.
-
-- `check-shell.py` also scans the local, gitignored `docs/` files. A web
-  address written there (even inside backticks in a brief or handoff) fails
-  the gate; describe it in words.
-
-- `swift build` does not refresh the app that is running. Before any live
-  test, rebuild, quit FixDock and open the new bundle. A
-  `./build.sh --dev` bundle alone is not enough: rebuild and relaunch the
-  copy the owner runs (check its path with `ps`). Since 2026-10-31 that is
-  `/Applications/FixDock.app` (`./build.sh --install`).
-  A `./build.sh --install` copy is self-built and never updates itself;
-  after a release, install the notarized zip there instead (move the old
-  app aside, do not delete it).
-  `./build.sh --install` moves the old copy to
-  `~/Library/Application Support/<bundle id>/PreviousApps/`, runs
-  `lsregister -u` on it and adds the `docs/PROGRESS.md` line itself. Replace
-  `/Applications/FixDock.app` only through it; the notarized zip is the one
-  exception and needs those three steps by hand. Before saying what the
-  owner runs, read `FixDockSourceRevision` from the installed `Info.plist`.
-  After merging, `git fetch`: if other PRs reached `main` since your build,
+- Replace `/Applications/FixDock.app` only through `./build.sh --install`
+  (it moves the old copy to PreviousApps, unregisters it and records the
+  swap). The notarized release zip is the one exception and needs those
+  three steps by hand. A self-built copy never updates itself. Before saying
+  what the owner runs, read `FixDockSourceRevision` from the installed
+  `Info.plist`. After merging, `git fetch`: if other PRs reached `main` since your build,
   reinstall from the merged `main` so the owner's app is not missing them.
 - If another session is working in the main tree, ask the owner before
   reinstalling `/Applications` from your branch, and install from an
@@ -48,9 +26,6 @@ Gates, in order, before calling a change done:
   command line, for example `FIXDOCK_CODESIGN_IDENTITY="<SHA-1>" ./build.sh`.
   Do not edit shell profiles. An ad-hoc build resets Accessibility and other
   grants on every rebuild.
-- An agent shell can have `DEVELOPER_DIR` pointing at a newer Xcode, which
-  makes `build.sh` skip its pinned SDK and fail on SwiftUI macros. Run
-  `env -u DEVELOPER_DIR ./build.sh …` and the typecheck the same way.
 - A developer build with AirDrop auto-zip on blocks at launch on the
   Downloads permission prompt. Start scripted dev runs with
   `-airdropAutoZipFolderOverride <scratch dir>`.
@@ -60,11 +35,8 @@ Gates, in order, before calling a change done:
 - `./build.sh --dev` compiles with `-Onone`, about 100 times slower in
   pixel loops (one scroll match: 590 ms against 6 ms). Measure timing,
   frame rate or skipped frames only on an `-O` build.
-- `build.sh` is a zsh script. Run it (or a copy) with `./` or `zsh`; under
-  bash it stops partway and the old bundle stays. Before a live test,
-  check for `✓ Bundle ready` and the bundle's modification time.
-- SourceKit "Cannot find … in scope" right after an edit is often stale.
-  The result of `swift build` decides.
+- Before a live test, check for `✓ Bundle ready` and the bundle's
+  modification time.
 - Layout checks of Settings or the panel depend on which tools are
   installed. Read the owner's `featureAvailable.*` keys (read only) and give
   the dev build the same set (`launch.sh --fresh <ids…>`); a short sidebar
@@ -82,7 +54,7 @@ Proof:
 - Logic with risk (deletion, compression, parsing) is shown with a small
   harness compiled from the source files themselves, on scratch data.
   `xcrun swiftc -swift-version 5 -o <out> <Sources files> <stubs>.swift <dir>/main.swift`.
-  Top-level statements are allowed only in a file named `main.swift`. Stub
+  Stub
   `AppFeature`, `Permissions` or `DefaultsKey` instead of pulling in the app.
 - A Korean/English layout fix change (rules, thresholds or word lists in
   `Core/LayoutFixSupport.swift`) is proven by every
