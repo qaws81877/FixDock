@@ -86,10 +86,9 @@ fi
 # turns SwiftUI property wrappers into macros the Command Line Tools cannot
 # load yet. Kept from the upstream build.
 PINNED_SDK="/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk"
-if [[ -n "${DEVELOPER_DIR:-}" ]]; then
-    SDK="$(xcrun --show-sdk-path)"
-    echo "▸ DEVELOPER_DIR is set: using $SDK, not the pinned SDK. If SwiftUI macros fail, run env -u DEVELOPER_DIR ./build.sh" >&2
-elif [[ -d "$PINNED_SDK" ]]; then
+if [[ -d "$PINNED_SDK" ]]; then
+    # A DEVELOPER_DIR naming a newer Xcode breaks SwiftUI macros against this SDK.
+    unset DEVELOPER_DIR
     SDK="$PINNED_SDK"
 else
     SDK="$(xcrun --show-sdk-path)"
