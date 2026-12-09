@@ -175,9 +175,11 @@ enum URLCleaning {
             return Result(url: trimmed, removed: [])
         }
 
-        let survivingQuery = kept.map { String($0) }.joined(separator: "&")
+        // The query is rebuilt anyway, so an empty pair (`?utm_source=x&`)
+        // goes too instead of leaving a dangling `?` or `&`.
+        let survivingQuery = kept.filter { !$0.isEmpty }.map { String($0) }.joined(separator: "&")
         let url = String(scalars[..<queryStart])
-            + (kept.isEmpty ? "" : "?" + survivingQuery)
+            + (survivingQuery.isEmpty ? "" : "?" + survivingQuery)
             + String(scalars[fragmentStart...])
         return Result(url: url, removed: removed)
     }
