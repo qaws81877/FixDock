@@ -1,9 +1,5 @@
 # Product
 
-FixDock's users are the owner and repair shop colleagues who use a Mac in
-Korean (owner 2026-11-12). A tool's behaviour and owner decisions live in its
-design doc in `docs/`. Upstream code: `git show 1cdbd59b:Sources/Vorssaint/<path>`.
-
 Needs the owner first (`check-shell.py` pins most of these, so the pin
 changes in the same commit):
 

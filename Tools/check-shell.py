@@ -73,10 +73,25 @@ INFO_PLIST_KEYS = [
     "NSAudioCaptureUsageDescription", "NSMicrophoneUsageDescription",
     "NSHumanReadableCopyright", "NSPrincipalClass",
 ]
+UI_LITERAL_ALLOWED = {"Space", "JPEG", "PNG", "GIF", "HEIC", "TIFF", "GPL"}
 HEADER = (
     "SPDX-License-Identifier: GPL-3.0-or-later",
     "Copyright (C) 2026 Vorssaint",
 )
+
+
+def strip_interpolations(literal):
+    out, depth, i = [], 0, 0
+    while i < len(literal):
+        if depth == 0 and literal.startswith("\\(", i):
+            depth, i = 1, i + 2
+            continue
+        if depth:
+            depth += {"(": 1, ")": -1}.get(literal[i], 0)
+        else:
+            out.append(literal[i])
+        i += 1
+    return "".join(out)
 
 
 def fail(message):
@@ -520,6 +535,20 @@ def main():
     package = (ROOT / "Package.swift").read_text(encoding="utf-8")
     if package.count("Target(") != 1 or "dependencies:" in package:
         errors += fail("Package.swift must keep one target and no dependencies")
+
+    # Words a person reads come from the string tables, in both languages.
+    lexicon = set((ROOT / "Resources/Lexicon/en.txt").read_text(encoding="utf-8").split())
+    ui_literal = re.compile(r'\b(?:Text|Button|Label|Toggle|Section|navigationTitle|help)\(\s*"((?:[^"\\]|\\.)*)"')
+    for path in swift_files:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("//"):
+                continue
+            for match in ui_literal.finditer(line):
+                text = strip_interpolations(match.group(1))
+                words = [w for w in re.findall(r"[A-Za-z]{3,}|[가-힣]+", text)
+                         if re.match(r"[가-힣]", w) or (w.lower() in lexicon and w not in UI_LITERAL_ALLOWED)]
+                if words:
+                    errors += fail(f"{path.name}:{number} shows {words} as a literal; put it in Strings (English and Korean)")
 
     lproj = sorted(p.name for p in (ROOT / "Resources").glob("*.lproj"))
     if lproj != ["en.lproj", "ko.lproj"]:

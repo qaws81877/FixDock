@@ -1,21 +1,5 @@
 # Verification
 
-Gates: the three commands in `CLAUDE.md`. `swift build` is incremental and
-can compile nothing, so it is not a gate; `./build.sh --typecheck` is.
-
-- Replace `/Applications/FixDock.app` only through `./build.sh --install`
-  (it moves the old copy to PreviousApps, unregisters it and records the
-  swap). The notarized release zip is the one exception and needs those
-  three steps by hand. A self-built copy never updates itself. Before saying
-  what the owner runs, read `FixDockSourceRevision` from the installed
-  `Info.plist`. After merging, `git fetch`: if other PRs reached `main` since your build,
-  reinstall from the merged `main` so the owner's app is not missing them.
-- If another session is working in the main tree, ask the owner before
-  reinstalling `/Applications` from your branch, and install from an
-  `origin/main` worktree: a branch install drops their uncommitted work.
-- `build/verify/` is scratch: the verify-fixdock `cleanup.sh` deletes it.
-  Keep reusable helpers (harnesses, the signed event driver) in
-  `build/verify-tools/`.
 - The owner's FixDock may have the same tool on (quit protection,
   snippets, shortcuts). A live check then passes because of it; quit it for
   the check (with the owner's OK) or use a trigger only the dev build has.
@@ -49,38 +33,6 @@ can compile nothing, so it is not a gate; `./build.sh --typecheck` is.
   jamo or Latin, outcome), never the typed text, and is built in a
   separate worktree that is not committed.
 
-Proof:
-
-- Logic with risk (deletion, compression, parsing) is shown with a small
-  harness compiled from the source files themselves, on scratch data.
-  `xcrun swiftc -swift-version 5 -o <out> <Sources files> <stubs>.swift <dir>/main.swift`.
-  Stub
-  `AppFeature`, `Permissions` or `DefaultsKey` instead of pulling in the app.
-- A Korean/English layout fix change (rules, thresholds or word lists in
-  `Core/LayoutFixSupport.swift`) is proven by every
-  `docs/harness/layout-fix/*/run.sh <sources root>` and the `mutations-*.sh`
-  next to them, read for 3.4 on as well as the word end: a list's words
-  also feed the while-typing prefix rules, and a name's start changed
-  correct Korean mid-word (밈처럼 → `alacjfja`) while the word end stayed
-  clean. Put each case a review finds into a harness and see it fail on the
-  old build before fixing. The harnesses live only in the main checkout's
-  `docs/`; for a worktree pass its `Sources/FixDock` as the root.
-  For a timing bug, a harness that reproduces the symptom does not prove
-  the cause: confirm it with a diagnostic build on the installed app before
-  fixing (a reproduced, gate-green fix in P5 was the wrong cause). Live
-  key checks go through `hid.sh check <pid> <expected> <keys>` (verify-fixdock),
-  which types the keys as a burst, at 73 ms and at 300 ms a key, each from a
-  cleared field, and fails if any pace differs: P5 hid at 50 and 115 ms a
-  key, Spotlight `ㅋ1` (2026-11-24) hid as a burst.
-- Self-update has three harnesses, all on scratch data: the pure policy
-  (`Core/UpdatePolicy.swift` alone); the verifier and transport on the real
-  release zip, tampered zips and a local feed (`Tools/make-local-feed.sh`,
-  a build with the local-feed compile flag); and the helper protocol on
-  developer bundles copied to scratch (swap, rollback, guards, sweep
-  protection, plain relaunch). Ad-hoc bundles reach only the guards: every
-  swap, rollback and eviction case needs a Developer ID-signed old bundle
-  and a notarized, stapled newer one. A real update of the owner's app
-  needs the owner's click.
 - The cask's `uninstall quit:` quits a running FixDock, so a
   `brew uninstall` test also stops the owner's app. Reopen it afterwards.
 - A test release made with `FIXDOCK_VERSION` and `Tools/notarize.sh` is
