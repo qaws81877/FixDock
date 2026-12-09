@@ -281,6 +281,7 @@ struct Strings {
     let snippetsSaveButton: String
     let snippetsCancelButton: String
     let snippetsCountFormat: String
+    let snippetsCountSingularFormat: String
     let featureMediaName: String
     let featureMediaSummary: String
     let mediaIntro: String
@@ -297,6 +298,7 @@ struct Strings {
     let mediaOutputFiles: String
     let mediaOutputZipCaption: String
     let mediaZipResultFormat: String
+    let mediaZipResultSingularFormat: String
     let mediaErrorZip: String
     let mediaLocalNote: String
     let mediaMoreOptions: String
@@ -331,8 +333,10 @@ struct Strings {
     let airdropHowOthers: String
     let airdropHowLocation: String
     let airdropKeptFormat: String
+    let airdropKeptSingularFormat: String
     let airdropOpenDownloads: String
     let airdropNotifyDoneFormat: String
+    let airdropNotifyDoneSingularFormat: String
     let airdropNotifyFailed: String
     let permissionFullDiskAccess: String
     let permissionFullDiskAccessDetail: String
@@ -364,13 +368,16 @@ struct Strings {
     let cleanerExceptionRemoveHelp: String
     let cleanerRevealHelp: String
     let cleanerConfirmTitleFormat: String
+    let cleanerConfirmTitleSingularFormat: String
     let cleanerConfirmMessageFormat: String
     let cleanerConfirmButton: String
     let cleanerBackupConfirmTitle: String
     let cleanerBackupConfirmMessageFormat: String
     let cleanerRemoving: String
     let cleanerDoneFormat: String
+    let cleanerDoneSingularFormat: String
     let cleanerNotRemovedFormat: String
+    let cleanerNotRemovedSingularFormat: String
     let cleanerSkippedLabel: String
     let cleanerFailedLabel: String
     let cleanerOpenButton: String
@@ -394,6 +401,7 @@ struct Strings {
     let mediaResultGrewFormat: String
     let mediaResultKeptOriginal: String
     let mediaSkippedFormat: String
+    let mediaSkippedSingularFormat: String
     let mediaErrorUnreadable: String
     let mediaErrorUnsupported: String
     let mediaErrorTooLarge: String
@@ -1236,6 +1244,7 @@ struct Strings {
         snippetsSaveButton: "Save",
         snippetsCancelButton: "Cancel",
         snippetsCountFormat: "%d snippets",
+        snippetsCountSingularFormat: "%d snippet",
         featureMediaName: "Media",
         featureMediaSummary: "Compress images and videos by hand.",
         mediaIntro: "Compress images and videos when you choose to. Everything happens on this Mac, and the originals are never changed.",
@@ -1252,6 +1261,7 @@ struct Strings {
         mediaOutputFiles: "Separate files",
         mediaOutputZipCaption: "A compressed_images_YYYY-MM-DD zip is saved in the first file's folder.",
         mediaZipResultFormat: "%d files in %@ (%@)",
+        mediaZipResultSingularFormat: "%d file in %@ (%@)",
         mediaErrorZip: "The zip could not be made, so nothing was saved.",
         mediaLocalNote: "Local. No network.",
         mediaMoreOptions: "More options in Settings",
@@ -1286,8 +1296,10 @@ struct Strings {
         airdropHowOthers: "Videos and other files from the same AirDrop stay where they are.",
         airdropHowLocation: "Location (GPS) is removed from the compressed photos. Nothing leaves this Mac.",
         airdropKeptFormat: "%d originals stayed because they changed or could not go to the Trash.",
+        airdropKeptSingularFormat: "%d original stayed because it changed or could not go to the Trash.",
         airdropOpenDownloads: "Open Downloads",
         airdropNotifyDoneFormat: "%d photos zipped into %@.",
+        airdropNotifyDoneSingularFormat: "%d photo zipped into %@.",
         airdropNotifyFailed: "The batch could not be zipped. The photos were left in Downloads.",
         permissionFullDiskAccess: enNames.fullDiskAccess,
         permissionFullDiskAccessDetail: "The cleaner uses this to read caches, device backups and the Trash. A grant applies after a relaunch.",
@@ -1319,13 +1331,16 @@ struct Strings {
         cleanerExceptionRemoveHelp: "Allow cleaning this again",
         cleanerRevealHelp: "Show in Finder",
         cleanerConfirmTitleFormat: "Remove %d items permanently?",
+        cleanerConfirmTitleSingularFormat: "Remove %d item permanently?",
         cleanerConfirmMessageFormat: "%@ will be removed from: %@. This cannot be undone.",
         cleanerConfirmButton: "Remove permanently",
         cleanerBackupConfirmTitle: "Remove these device backups too?",
         cleanerBackupConfirmMessageFormat: "%@\n\nA removed backup cannot be restored. Make sure the device is backed up elsewhere.",
         cleanerRemoving: "Removing…",
         cleanerDoneFormat: "Removed %d items. %@ freed.",
+        cleanerDoneSingularFormat: "Removed %d item. %@ freed.",
         cleanerNotRemovedFormat: "%d items were not removed:",
+        cleanerNotRemovedSingularFormat: "%d item was not removed:",
         cleanerSkippedLabel: "skipped: changed since the scan or now in use",
         cleanerFailedLabel: "could not be removed",
         cleanerOpenButton: "Open",
@@ -1349,6 +1364,7 @@ struct Strings {
         mediaResultGrewFormat: "%@ → %@ (larger in the new format)",
         mediaResultKeptOriginal: "Could not get smaller, so the original image was saved as is.",
         mediaSkippedFormat: "%d files skipped because they are not the chosen kind.",
+        mediaSkippedSingularFormat: "%d file skipped because it is not the chosen kind.",
         mediaErrorUnreadable: "Could not read this image.",
         mediaErrorUnsupported: "macOS cannot save this format.",
         mediaErrorTooLarge: "Too large to process.",
