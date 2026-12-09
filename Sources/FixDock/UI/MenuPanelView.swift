@@ -562,7 +562,9 @@ private struct SnippetsPanelRow: View {
                        needsAttention: needsAttention,
                        permissionButtonTitle: s.permissionRequest,
                        permissionAction: needsAttention ? { Permissions.shared.request(.accessibility) } : nil,
-                       accessoryTitle: enabled ? String(format: s.snippetsCountFormat, count) : nil,
+                       accessoryTitle: enabled
+                           ? String(format: count == 1 ? s.snippetsCountSingularFormat : s.snippetsCountFormat, count)
+                           : nil,
                        accessoryAction: { openSettingsPage(of: .textSnippets) })
             .onChange(of: enabled) { _, _ in
                 TextSnippetService.shared.syncWithPreferences()

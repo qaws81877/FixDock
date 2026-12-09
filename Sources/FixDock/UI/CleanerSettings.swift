@@ -56,7 +56,9 @@ struct CleanerSettings: View {
         }
         .formStyle(.grouped)
         .onAppear { permissions.refresh() }
-        .alert(String(format: s.cleanerConfirmTitleFormat, cleaner.selectedItems.count),
+        .alert(String(format: cleaner.selectedItems.count == 1 ? s.cleanerConfirmTitleSingularFormat
+                                                               : s.cleanerConfirmTitleFormat,
+                      cleaner.selectedItems.count),
                isPresented: $confirming) {
             Button(s.cleanerConfirmButton, role: .destructive) {
                 if selectedBackups.isEmpty {
@@ -137,11 +139,14 @@ struct CleanerSettings: View {
 
     private var doneSummary: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(String(format: s.cleanerDoneFormat, cleaner.removedCount, bytes(cleaner.freedBytes)),
+            Label(String(format: cleaner.removedCount == 1 ? s.cleanerDoneSingularFormat : s.cleanerDoneFormat,
+                         cleaner.removedCount, bytes(cleaner.freedBytes)),
                   systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
             if !cleaner.failures.isEmpty {
-                Text(String(format: s.cleanerNotRemovedFormat, cleaner.failures.count))
+                Text(String(format: cleaner.failures.count == 1 ? s.cleanerNotRemovedSingularFormat
+                                                                : s.cleanerNotRemovedFormat,
+                            cleaner.failures.count))
                     .font(.caption)
                     .foregroundStyle(.orange)
                 ForEach(cleaner.failures) { failure in

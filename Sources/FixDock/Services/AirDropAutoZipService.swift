@@ -204,9 +204,13 @@ final class AirDropAutoZipService: NSObject, ObservableObject, UNUserNotificatio
         let content = UNMutableNotificationContent()
         content.title = AppFeature.airdropAutoZip.title(s)
         if let zip = outcome.zip {
-            content.body = String(format: s.airdropNotifyDoneFormat, outcome.count, zip.lastPathComponent)
+            content.body = String(format: outcome.count == 1 ? s.airdropNotifyDoneSingularFormat
+                                                             : s.airdropNotifyDoneFormat,
+                                  outcome.count, zip.lastPathComponent)
             if !outcome.kept.isEmpty {
-                content.body += " " + String(format: s.airdropKeptFormat, outcome.kept.count)
+                content.body += " " + String(format: outcome.kept.count == 1 ? s.airdropKeptSingularFormat
+                                                                              : s.airdropKeptFormat,
+                                              outcome.kept.count)
             }
         } else {
             content.body = s.airdropNotifyFailed

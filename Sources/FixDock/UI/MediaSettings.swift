@@ -391,7 +391,8 @@ struct MediaResultsList: View {
         VStack(alignment: .leading, spacing: 6) {
             if let zip = media.zip {
                 row(icon: "doc.zipper", tint: .accentColor, title: zip.url.lastPathComponent,
-                    detail: String(format: s.mediaZipResultFormat, zip.count, zip.url.lastPathComponent,
+                    detail: String(format: zip.count == 1 ? s.mediaZipResultSingularFormat : s.mediaZipResultFormat,
+                                   zip.count, zip.url.lastPathComponent,
                                    ByteCountFormatter().string(fromByteCount: zip.size)),
                     reveal: zip.url)
             }
@@ -401,7 +402,8 @@ struct MediaResultsList: View {
                     .foregroundStyle(.orange)
             }
             if media.skippedCount > 0 {
-                Text(String(format: s.mediaSkippedFormat, media.skippedCount))
+                Text(String(format: media.skippedCount == 1 ? s.mediaSkippedSingularFormat : s.mediaSkippedFormat,
+                            media.skippedCount))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
