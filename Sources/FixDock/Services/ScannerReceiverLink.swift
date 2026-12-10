@@ -55,6 +55,9 @@ final class ScannerReceiverLink {
     static let throttleWindow: TimeInterval = 60
 
     var onListening: ((UInt16?) -> Void)?
+    /// The ids of the devices connected now, sorted, on every change. Called
+    /// on the link's queue.
+    var onConnectionsChange: (([String]) -> Void)?
 
     private let queue = DispatchQueue(label: "FixDock scanner link")
     private let receiver: ScannerLinkPeer
@@ -99,9 +102,18 @@ final class ScannerReceiverLink {
     }
 
     /// DIS-5: closes the listener, its advertisement and every connection.
-    func stop() {
+    /// `closed` runs once the listener is cancelled (its port no longer takes
+    /// connections), on the link's queue.
+    func stop(closed: (() -> Void)? = nil) {
         queue.sync {
-            listener?.cancel()
+            if let listener {
+                listener.stateUpdateHandler = { state in
+                    if case .cancelled = state { closed?() }
+                }
+                listener.cancel()
+            } else {
+                closed?()
+            }
             listener = nil
             for peer in Array(peers.values) { close(peer, "stopped") }
             chosen.removeAll()
@@ -321,6 +333,7 @@ final class ScannerReceiverLink {
             guard keys[device] != nil else { return close(peer, "device removed") }
             peer.device = device
             log("scanner link: connected")
+            reportConnections()
             touch(peer)
         case .pairing(let deviceId):
             // G16: the secret is used up by this handshake, so the listener drops it.
@@ -372,6 +385,11 @@ final class ScannerReceiverLink {
         if let device = activeDevice, !peers.values.contains(where: { $0.device == device }) {
             activeDevice = nil
         }
+        if peer.device != nil { reportConnections() }
+    }
+
+    private func reportConnections() {
+        onConnectionsChange?(Set(peers.values.compactMap(\.device)).sorted())
     }
 
     private func receive(_ peer: Peer) {

@@ -109,15 +109,31 @@ struct ScannerTypingConditions: Equatable {
         case off, paused, locked, secureInput, noPermission, focusBlocked, invalid, modifierHeld
     }
 
-    /// Nil when the next part of `fields` may be typed now; otherwise the
-    /// first check that fails.
-    func block(for fields: [ScannerLinkField]) -> Block? {
-        if !receiving { return .off }
+    /// MSG-5: the receiver's state, nil while it is off. The focus and a held
+    /// modifier are not states; they are checked per part (G21).
+    var linkState: ScannerLinkState? {
+        if !receiving { return nil }
         if paused { return .paused }
         if !sessionOnScreen || screenLocked { return .locked }
         if secureInput { return .secureInput }
         if !accessibility { return .noPermission }
-        if !frontAppAllowed || !focusInPlace { return .focusBlocked }
+        if !frontAppAllowed { return .focusBlocked }
+        return .ready
+    }
+
+    /// Nil when the next part of `fields` may be typed now; otherwise the
+    /// first check that fails.
+    func block(for fields: [ScannerLinkField]) -> Block? {
+        switch linkState {
+        case nil: return .off
+        case .paused: return .paused
+        case .locked: return .locked
+        case .secureInput: return .secureInput
+        case .noPermission: return .noPermission
+        case .focusBlocked: return .focusBlocked
+        case .ready: break
+        }
+        if !focusInPlace { return .focusBlocked }
         if !ScannerLink.isValidRecord(fields) { return .invalid }
         if modifiersHeld { return .modifierHeld }
         return nil

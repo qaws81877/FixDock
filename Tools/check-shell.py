@@ -33,7 +33,7 @@ FEATURE_ORDER = [
 ]
 # Catalog cases whose module has not landed: no service, binding or page yet.
 # The step that adds the service takes its name out of here.
-PLACEHOLDERS = ["scannerReceiver"]
+PLACEHOLDERS = []
 ALLOWED_URLS = {
     "https://github.com/vorssaint/vorssaint-utils",
     "https://github.com/qaws81877/FixDock",
@@ -307,9 +307,9 @@ def main():
         "            || self == .textSnippets || self == .mediaTools || self == .airdropAutoZip\n"
         "            || self == .cleaner || self == .screenshot || self == .screenRecorder\n"
         "            || self == .inputSwitch || self == .clipboardHistory\n"
-        "            || self == .layoutFix\n" not in catalog
+        "            || self == .layoutFix || self == .scannerReceiver\n" not in catalog
     ):
-        errors += fail("hasService must list exactly the twelve tools in FEATURE_ORDER that are not PLACEHOLDERS, one expression; a new module updates this check in the same change")
+        errors += fail("hasService must list exactly the thirteen tools in FEATURE_ORDER that are not PLACEHOLDERS, one expression; a new module updates this check in the same change")
 
     # A tool is real only with a binding that starts its service.
     runtime = (ROOT / "Sources/FixDock/Core/FeatureRuntime.swift").read_text(encoding="utf-8")
@@ -516,6 +516,7 @@ def main():
         ("Core/ScannerLinkSupport.swift", ["Foundation"]),
         ("Core/ScannerTypingSupport.swift", ["Foundation"]),
         ("Core/ScannerPairingSupport.swift", ["CryptoKit", "Foundation"]),
+        ("Core/ScannerReceiverSupport.swift", ["Foundation"]),
     ):
         found = re.findall(r"^import (\w+)", (sources / relative).read_text(encoding="utf-8"), re.M)
         if found != expected:
