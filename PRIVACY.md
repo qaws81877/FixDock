@@ -23,7 +23,7 @@ Nothing is downloaded until you click "Download and install". Then FixDock downl
 
 Nothing is sent until you press **Send** in Settings › General › Feedback. Then FixDock posts the text shown in the sheet to `https://fixdock-feedback.answlals1236.workers.dev`, a small relay run by FixDock's developer on Cloudflare, which forwards it to the developer's Discord.
 
-- **Bug.** Your note plus the report shown under "What will be sent": app and macOS versions, Mac model, language, which tools are on, Accessibility state, and recent keyboard monitor events. No typed text, no snippet contents, no clipboard.
+- **Bug.** Your note plus the report shown under "What will be sent": app and macOS versions, Mac model, language, which tools are on, Accessibility state, the barcode scanner receiver's state and counts (on or off, paused, how many devices are paired and connected), and recent keyboard monitor events. No typed text, no snippet contents, no clipboard, no scanned value or device name.
 - **Features & Ideas.** Your text, plus versions, Mac model and language only when "Include technical info" is checked.
 - **What Cloudflare and Discord see.** Your IP address reaches Cloudflare, which uses it only to limit how often one address can send. The relay does not pass it on or store it; Discord receives only the text above.
 - **Copy instead.** "Copy" puts the same text on the clipboard and sends nothing.
@@ -36,7 +36,9 @@ While the receiver is on, FixDock listens on your local network and announces it
 - **Who can connect.** Only a device paired with this Mac. Each connection has to complete a TLS 1.2 handshake with that device's own pre-shared key; any other connection is closed before FixDock reads anything from it.
 - **Pairing.** Connect a device shows a QR code holding a one-time secret that opens one connection within 120 seconds; the secret never goes over the network. FixDock and the scanner app then agree on a long-term key by an X25519 exchange, both show a four-digit check code, and the device is kept only after you click Allow.
 - **Where the keys are.** Each paired device's key is kept in your login Keychain with the device's name and the time it was paired. FixDock never writes a key to a file, a setting or a log. Removing a device deletes its key and ends its connection.
-- **What comes in.** Scanned values from the paired device: letters, digits and a few symbols, at most 128 characters each, typed into the field you are typing in. They go nowhere else. The diagnostics log keeps message types and connection events, never a value.
+- **What comes in.** Scanned values from the paired device: letters, digits and a few symbols, at most 128 characters each, typed into the field you are typing in, and only while an app you chose for it is in front. They go nowhere else. The diagnostics log keeps message types, results, value lengths and connection events, never a value.
+- **What goes back.** The device is told whether each value was typed and, when it was, the name of the app it went into, and whether the receiver is ready, paused or waiting (for example while the screen is locked).
+- **What is kept.** So that a value is never typed twice, each scanning session's progress is kept in FixDock's container on this Mac with owner-only permissions: ids, numbers and times, never a value. Removing a device deletes its sessions too.
 
 ## Copies that never check
 

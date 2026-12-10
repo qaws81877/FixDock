@@ -321,8 +321,7 @@ private struct PanelFeatureRow: View {
             // The panel never shows the history (owner); it is in no card.
             EmptyView()
         case .scannerReceiver:
-            // No row until its service lands.
-            EmptyView()
+            ScannerReceiverPanelRow(isEditing: isEditing, visibility: visibility)
         }
     }
 }

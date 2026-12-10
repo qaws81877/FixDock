@@ -21,7 +21,8 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
         return service
     }()
 
-    /// Posted on the main thread when `status` changes, for the menu bar tooltip.
+    /// Posted on the main thread when `status` changes and on every sync, for
+    /// the menu bar tooltip.
     static let statusDidChange = Notification.Name("ScannerReceiverServiceStatusDidChange")
     /// Whether `shared` exists, so a reader never creates an uninstalled tool's service.
     private(set) static var isLoaded = false
@@ -127,6 +128,8 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
             log("scanner receiver: stopped")
         }
         refresh()
+        // An install or uninstall changes the tooltip even when the status stays.
+        NotificationCenter.default.post(name: Self.statusDidChange, object: self)
     }
 
     var isRunning: Bool { link != nil }

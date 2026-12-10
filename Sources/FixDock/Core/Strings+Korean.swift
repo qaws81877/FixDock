@@ -992,6 +992,35 @@ extension Strings {
         // These two lines keep the blocks apart so the scanner receiver
         // branches merge without touching each other.
         // Scanner receiver, settings and panel: add strings below this line.
+        scannerReceiverEnable: "연결한 기기에서 받기",
+        scannerReceiverEnableCaption: "켜 두면 이 Mac이 로컬 네트워크에서 아래에 연결한 기기를 기다리고, 기기가 읽은 값을 지금 입력 중인 칸에 칩니다. 연결한 기기만 들어올 수 있습니다.",
+        scannerReceiverPause: "일시정지",
+        scannerReceiverPauseCaption: "일시정지 중에는 기기 연결이 유지되고 읽은 값은 기기에 남습니다. 다시 켤 때까지 아무것도 입력하지 않습니다.",
+        scannerReceiverStatusOff: "꺼짐",
+        scannerReceiverStatusNeedsPermission: "권한 필요",
+        scannerReceiverStatusPaused: "일시정지",
+        scannerReceiverStatusConnectedFormat: "연결됨 · %@",
+        scannerReceiverStatusNoDevice: "기기 없음",
+        scannerReceiverDevicesTitle: "기기",
+        scannerReceiverDevicesNone: "연결한 기기가 없습니다.",
+        scannerReceiverConnectButton: "기기 연결…",
+        scannerReceiverConnectCaption: "호환 아이폰 스캐너 앱으로 읽을 코드를 띄웁니다. 먼저 받기를 켜세요.",
+        scannerReceiverRemove: "지우기",
+        scannerReceiverRemoveDeviceFormat: "%@ 기기를 지울까요? 다시 연결하기 전에는 이 Mac으로 보낼 수 없습니다.",
+        scannerReceiverOutputTitle: "입력",
+        scannerReceiverFieldKeyLabel: "값 사이 키",
+        scannerReceiverEndKeyLabel: "마지막 값 뒤 키",
+        scannerReceiverKeyTab: "Tab",
+        scannerReceiverKeyReturn: "Return",
+        scannerReceiverKeyNone: "없음",
+        scannerReceiverOutputCaption: "값은 입력 소스와 상관없이 글자 그대로 들어갑니다. 기기는 연결할 때 이 키를 보여 줍니다.",
+        scannerReceiverAppsTitle: "입력할 앱",
+        scannerReceiverAppsChosen: "선택한 앱만",
+        scannerReceiverAppsAll: "모든 앱",
+        scannerReceiverAppsNone: "추가한 앱이 없어 아무 데도 입력하지 않습니다.",
+        scannerReceiverAppsAdd: "앱 추가…",
+        scannerReceiverAppsCaption: "이 앱 중 하나가 앞에 있을 때만 값을 입력합니다. 아니면 기기가 값을 갖고 있다가 나중에 다시 보냅니다.",
+        scannerReceiverAppsAllWarning: "앞에 있는 앱이 무엇이든 값과 키가 들어갑니다. 대화창도 마찬가지입니다.",
         versionFormat: "버전 %@"
     )
 }

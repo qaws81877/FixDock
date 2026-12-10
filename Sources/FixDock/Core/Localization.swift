@@ -1086,6 +1086,35 @@ struct Strings {
     // These two lines keep the blocks apart so the scanner receiver
     // branches merge without touching each other.
     // Scanner receiver, settings and panel: add strings below this line.
+    let scannerReceiverEnable: String
+    let scannerReceiverEnableCaption: String
+    let scannerReceiverPause: String
+    let scannerReceiverPauseCaption: String
+    let scannerReceiverStatusOff: String
+    let scannerReceiverStatusNeedsPermission: String
+    let scannerReceiverStatusPaused: String
+    let scannerReceiverStatusConnectedFormat: String
+    let scannerReceiverStatusNoDevice: String
+    let scannerReceiverDevicesTitle: String
+    let scannerReceiverDevicesNone: String
+    let scannerReceiverConnectButton: String
+    let scannerReceiverConnectCaption: String
+    let scannerReceiverRemove: String
+    let scannerReceiverRemoveDeviceFormat: String
+    let scannerReceiverOutputTitle: String
+    let scannerReceiverFieldKeyLabel: String
+    let scannerReceiverEndKeyLabel: String
+    let scannerReceiverKeyTab: String
+    let scannerReceiverKeyReturn: String
+    let scannerReceiverKeyNone: String
+    let scannerReceiverOutputCaption: String
+    let scannerReceiverAppsTitle: String
+    let scannerReceiverAppsChosen: String
+    let scannerReceiverAppsAll: String
+    let scannerReceiverAppsNone: String
+    let scannerReceiverAppsAdd: String
+    let scannerReceiverAppsCaption: String
+    let scannerReceiverAppsAllWarning: String
     let versionFormat: String
 
     static func localized(_ language: AppLanguage) -> Strings {
@@ -2080,6 +2109,35 @@ struct Strings {
         // These two lines keep the blocks apart so the scanner receiver
         // branches merge without touching each other.
         // Scanner receiver, settings and panel: add strings below this line.
+        scannerReceiverEnable: "Receive from connected devices",
+        scannerReceiverEnableCaption: "While this is on, this Mac listens on the local network for the devices connected below and types what they scan into the field you are typing in. Only those devices get through.",
+        scannerReceiverPause: "Pause",
+        scannerReceiverPauseCaption: "While paused, devices stay connected and keep what they scan. Nothing is typed until you resume.",
+        scannerReceiverStatusOff: "Off",
+        scannerReceiverStatusNeedsPermission: "Needs Accessibility",
+        scannerReceiverStatusPaused: "Paused",
+        scannerReceiverStatusConnectedFormat: "Connected · %@",
+        scannerReceiverStatusNoDevice: "No device connected",
+        scannerReceiverDevicesTitle: "Devices",
+        scannerReceiverDevicesNone: "No device connected yet.",
+        scannerReceiverConnectButton: "Connect a Device…",
+        scannerReceiverConnectCaption: "Shows a code to scan with the compatible iPhone scanner app. Turn on receiving first.",
+        scannerReceiverRemove: "Remove",
+        scannerReceiverRemoveDeviceFormat: "Remove %@? It can send to this Mac again only after you connect it again.",
+        scannerReceiverOutputTitle: "Typing",
+        scannerReceiverFieldKeyLabel: "Between values",
+        scannerReceiverEndKeyLabel: "After the last value",
+        scannerReceiverKeyTab: "Tab",
+        scannerReceiverKeyReturn: "Return",
+        scannerReceiverKeyNone: "Nothing",
+        scannerReceiverOutputCaption: "Values are typed as text, whatever the input source. A device shows these keys when it connects.",
+        scannerReceiverAppsTitle: "Apps it types into",
+        scannerReceiverAppsChosen: "Chosen apps only",
+        scannerReceiverAppsAll: "All apps",
+        scannerReceiverAppsNone: "No app yet, so nothing is typed.",
+        scannerReceiverAppsAdd: "Add App…",
+        scannerReceiverAppsCaption: "A value is typed only while one of these apps is in front. Otherwise the device keeps it and sends it again later.",
+        scannerReceiverAppsAllWarning: "Whatever app is in front gets the values and keys, a chat window included.",
         versionFormat: "Version %@"
     )
 }

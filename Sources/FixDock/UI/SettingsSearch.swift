@@ -155,8 +155,9 @@ extension AppFeature {
             return [\.layoutFixEnable, \.layoutFixToggleShortcut, \.layoutFixWhileTyping, \.layoutFixExcludedTitle,
                     \.layoutFixAlwaysTitle, \.layoutFixNeverTitle]
         case .scannerReceiver:
-            // No page until its service lands.
-            return []
+            return [\.scannerReceiverEnable, \.scannerReceiverPause, \.scannerReceiverDevicesTitle,
+                    \.scannerReceiverConnectButton, \.scannerReceiverOutputTitle, \.scannerReceiverFieldKeyLabel,
+                    \.scannerReceiverEndKeyLabel, \.scannerReceiverAppsTitle]
         }
     }
 }
