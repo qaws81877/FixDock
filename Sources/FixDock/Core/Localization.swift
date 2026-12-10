@@ -240,6 +240,8 @@ struct Strings {
     let keyTapSecureInputExitedFormat: String
     let keyTapUnknownApp: String
     let keyTapStartFailed: String
+    let keyTapCleaningStartFailed: String
+    let keyTapCleaningSecureInputFormat: String
     let feedbackButton: String
     let feedbackTitle: String
     let feedbackCaption: String
@@ -1224,6 +1226,8 @@ struct Strings {
         keyTapSecureInputExitedFormat: "Secure input is still on, but %@, the app macOS names for it, has quit. If it does not clear, log out and back in.",
         keyTapUnknownApp: "an unknown app",
         keyTapStartFailed: "macOS refused FixDock's keyboard monitor although \(enNames.accessibility) is on. FixDock retries every few seconds. If this stays, remove FixDock in System Settings › Privacy & Security › \(enNames.accessibility) and add it again.",
+        keyTapCleaningStartFailed: "macOS refused FixDock's keyboard monitor although \(enNames.accessibility) is on, so the keyboard was not locked. If this stays, remove FixDock in System Settings › Privacy & Security › \(enNames.accessibility) and add it again.",
+        keyTapCleaningSecureInputFormat: "Secure input is on (macOS names %@). Keys may get past the lock.",
         feedbackButton: "Send Feedback…",
         feedbackTitle: "Feedback",
         feedbackCaption: "The copy holds your note, app and macOS versions, Mac model, language, which tools are on, and recent keyboard monitor events (secure input, taps that stopped). It has no typed text and no snippet contents. Send delivers exactly this to the FixDock developer's Discord through FixDock's own relay; Copy keeps it on this Mac.",

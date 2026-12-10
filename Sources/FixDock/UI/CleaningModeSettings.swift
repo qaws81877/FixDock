@@ -32,6 +32,7 @@ struct CleaningModeSettings: View {
                         .foregroundStyle(.orange)
                     Button(s.permissionRequest) { permissions.request(.accessibility) }
                 }
+                KeyTapStatusView(client: .cleaningMode)
             }
             Section {
                 Picker(s.cleaningModeClickPolicyTitle, selection: $clickPolicy) {

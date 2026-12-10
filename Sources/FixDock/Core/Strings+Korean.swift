@@ -147,6 +147,8 @@ extension Strings {
         keyTapSecureInputExitedFormat: "보안 입력이 켜진 채 남아 있습니다. macOS가 기록한 앱(%@)은 이미 종료됐습니다. 풀리지 않으면 로그아웃했다가 다시 로그인하세요.",
         keyTapUnknownApp: "알 수 없는 앱",
         keyTapStartFailed: "\(koNames.accessibilityGrant)이 있는데도 macOS가 FixDock의 키 감시를 거부했습니다. 몇 초마다 다시 시도합니다. 계속되면 시스템 설정 › 개인정보 보호 및 보안 › \(koNames.accessibility)에서 FixDock을 지웠다가 다시 추가하세요.",
+        keyTapCleaningStartFailed: "\(koNames.accessibilityGrant)이 있는데도 macOS가 FixDock의 키 감시를 거부해 키보드를 잠그지 못했습니다. 계속되면 시스템 설정 › 개인정보 보호 및 보안 › \(koNames.accessibility)에서 FixDock을 지웠다가 다시 추가하세요.",
+        keyTapCleaningSecureInputFormat: "보안 입력이 켜져 있습니다(macOS가 기록한 앱: %@). 키가 잠금을 지나갈 수 있습니다.",
         feedbackButton: "피드백 보내기…",
         feedbackTitle: "피드백",
         feedbackCaption: "복사되는 내용은 메모, 앱·macOS 버전, Mac 모델, 언어, 켜 둔 도구, 최근 키 감시 기록(보안 입력, 멈춘 키 감시)입니다. 입력한 글자나 스니펫 내용은 들어가지 않습니다. 보내기를 누르면 이 내용 그대로 FixDock 자체 중계를 거쳐 개발자의 Discord로 전송되고, 복사는 이 Mac에만 남습니다.",

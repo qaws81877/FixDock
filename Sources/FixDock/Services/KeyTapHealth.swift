@@ -7,8 +7,8 @@ import Carbon.HIToolbox
 import CoreGraphics
 import os
 
-/// What the keyboard taps behind quit protection and text snippets cannot
-/// report themselves.
+/// What the keyboard taps behind the keyboard tools cannot report
+/// themselves.
 ///
 /// While any process holds Secure Event Input, macOS stops showing keys to
 /// event taps, so a tap callback never learns about it. Both reasons the
@@ -22,6 +22,8 @@ final class KeyTapHealth: ObservableObject {
         case quitProtection = "quit protection"
         case textSnippets = "text snippets"
         case layoutFix = "layout fix"
+        case inputSwitch = "input switch"
+        case cleaningMode = "cleaning mode"
     }
 
     enum TapState: Equatable {
@@ -29,6 +31,11 @@ final class KeyTapHealth: ObservableObject {
         case running
         /// `tapCreate` returned nil although the tap is wanted.
         case failed
+
+        /// After a service brought its tap in line with what it wants.
+        static func after(wanted: Bool, created: Bool) -> TapState {
+            wanted ? (created ? .running : .failed) : .off
+        }
     }
 
     /// Who macOS reports as holding Secure Event Input. The window server
@@ -63,7 +70,9 @@ final class KeyTapHealth: ObservableObject {
         case .running: Self.note("\(client.rawValue): tap running")
         case .off: Self.note("\(client.rawValue): tap stopped")
         case .failed:
-            Self.note("\(client.rawValue): tapCreate failed with Accessibility granted; retrying",
+            // Cleaning mode tries once per lock; the others retry on a timer.
+            Self.note("\(client.rawValue): tapCreate failed with Accessibility granted; "
+                      + (client == .cleaningMode ? "keyboard not locked" : "retrying"),
                       error: true)
         }
         updatePoll()

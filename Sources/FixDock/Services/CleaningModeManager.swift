@@ -212,8 +212,10 @@ final class CleaningModeManager: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            KeyTapHealth.shared.report(.cleaningMode, .failed)
             return false
         }
+        KeyTapHealth.shared.report(.cleaningMode, .running)
         self.tap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         runLoopSource = source
@@ -228,6 +230,7 @@ final class CleaningModeManager: ObservableObject {
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
         runLoopSource = nil
+        KeyTapHealth.shared.report(.cleaningMode, .off)
     }
 
     /// The tap callback. Its run-loop source lives on the main run loop, so this
@@ -236,7 +239,9 @@ final class CleaningModeManager: ObservableObject {
         // The system disables taps that stall or when the session locks; re-arm so
         // the keyboard stays locked instead of silently coming back.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
+            let rearm = SessionActivity.shared.isActive && AXIsProcessTrusted() && tap != nil
+            KeyTapHealth.logTapDisabled(.cleaningMode, type: type, rearmed: rearm)
+            if rearm, let tap {
                 // A disabled tap creates an observation gap: any tracked mouseDown
                 // may already have received its real mouseUp while we were blind.
                 // Invalidate that incomplete sequence so no later unlock can wait
