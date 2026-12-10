@@ -30,7 +30,7 @@ Nothing is sent until you press **Send** in Settings › General › Feedback. T
 
 ## The barcode scanner receiver
 
-While the receiver is on, FixDock listens on your local network and announces itself with Bonjour (`_fixdock-scan._tcp`) so the scanner app you paired can find it. When the receiver is off or the tool is removed, nothing listens. macOS asks for the local network permission the first time it listens.
+While the receiver is on, FixDock listens on your local network and announces itself with Bonjour (`_fixdock-scan._tcp`) so the scanner app you paired can find it. It also takes connections over Apple's peer-to-peer Wi-Fi, so an iPhone nearby can reach it when the two are not on the same Wi-Fi network, for example on a network that keeps its devices apart; those connections need the same paired key. When the receiver is off or the tool is removed, nothing listens. macOS asks for the local network permission the first time it listens.
 
 - **What others on the network see.** The name `FixDock-` with four random digits, never your computer's name, plus the protocol version and the first eight characters of a random id the receiver made for itself.
 - **Who can connect.** Only a device paired with this Mac. Each connection has to complete a TLS 1.2 handshake with that device's own pre-shared key; any other connection is closed before FixDock reads anything from it.
