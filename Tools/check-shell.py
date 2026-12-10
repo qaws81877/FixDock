@@ -81,6 +81,7 @@ INFO_PLIST_KEYS = [
     "CFBundlePackageType", "CFBundleShortVersionString", "CFBundleSupportedPlatforms",
     "CFBundleVersion", "LSApplicationCategoryType", "LSMinimumSystemVersion", "LSUIElement",
     "NSAudioCaptureUsageDescription", "NSMicrophoneUsageDescription",
+    "NSLocalNetworkUsageDescription", "NSBonjourServices",
     "NSHumanReadableCopyright", "NSPrincipalClass",
 ]
 # The scanner receiver's network: one file listens, and only paired devices
@@ -618,6 +619,10 @@ def main():
     # is a new permission and needs the owner first.
     if keys != INFO_PLIST_KEYS:
         errors += fail(f"Info.plist keys are {keys}, expected {INFO_PLIST_KEYS}")
+    bonjour = [item.text for array in plist.getroot().find("dict").findall("array") for item in array
+               if item.text and item.text.startswith("_")]
+    if bonjour != ["_fixdock-scan._tcp"]:
+        errors += fail(f"NSBonjourServices is {bonjour}; the scanner receiver advertises _fixdock-scan._tcp only")
     link = (sources / SCANNER_LINK).read_text(encoding="utf-8")
     for needle in SCANNER_LINK_GUARDS:
         if needle not in link:

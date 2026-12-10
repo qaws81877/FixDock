@@ -45,6 +45,12 @@
 	<string>FixDock records the Mac's sound into a screen recording only when you start one with system audio switched on. Nothing leaves your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>FixDock records your microphone only when you turn it on for a screen recording. Nothing leaves your Mac.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>While the barcode scanner receiver is on, FixDock waits on your local network for the iPhone scanner app you paired, so what you scan can be typed here. It sends nothing out.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_fixdock-scan._tcp</string>
+	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Vorssaint. FixDock is a modified unofficial fork.</string>
 	<key>NSPrincipalClass</key>

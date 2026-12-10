@@ -2,7 +2,7 @@
 
 FixDock has no account, no analytics, no telemetry and no crash reporter. Its tools work on this Mac and send nothing anywhere.
 
-FixDock uses the network for two things: checking its own GitHub releases for a newer version (and downloading it when you choose to install it), and sending feedback when you press Send.
+FixDock uses the network for three things: checking its own GitHub releases for a newer version (and downloading it when you choose to install it), sending feedback when you press Send, and, while the barcode scanner receiver is on, accepting connections on your local network from a compatible iPhone scanner app you paired with this Mac.
 
 ## What the typing tools read
 
@@ -27,6 +27,14 @@ Nothing is sent until you press **Send** in Settings › General › Feedback. T
 - **Features & Ideas.** Your text, plus versions, Mac model and language only when "Include technical info" is checked.
 - **What Cloudflare and Discord see.** Your IP address reaches Cloudflare, which uses it only to limit how often one address can send. The relay does not pass it on or store it; Discord receives only the text above.
 - **Copy instead.** "Copy" puts the same text on the clipboard and sends nothing.
+
+## The barcode scanner receiver
+
+While the receiver is on, FixDock listens on your local network and announces itself with Bonjour (`_fixdock-scan._tcp`) so the scanner app you paired can find it. When the receiver is off or the tool is removed, nothing listens. macOS asks for the local network permission the first time it listens.
+
+- **What others on the network see.** The name `FixDock-` with four random digits, never your computer's name, plus the protocol version and the first eight characters of a random id the receiver made for itself.
+- **Who can connect.** Only a device paired with this Mac. Each connection has to complete a TLS 1.2 handshake with that device's own pre-shared key; any other connection is closed before FixDock reads anything from it.
+- **What comes in.** Scanned values from the paired device: letters, digits and a few symbols, at most 128 characters each, typed into the field you are typing in. They go nowhere else. The diagnostics log keeps message types and connection events, never a value.
 
 ## Copies that never check
 
