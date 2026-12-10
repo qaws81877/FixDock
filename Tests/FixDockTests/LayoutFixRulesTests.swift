@@ -791,9 +791,9 @@ final class LayoutFixRulesTests: XCTestCase {
                    && rules.boundaryWhileTyping(chunkToken("abusedl", .en), earlier: .none) == nil
                    && rules.boundaryWhileTyping(chunkToken("deploygk", .en), earlier: .mayStillClaim) == nil,
                "M9: one tail key, a whole word, a tail start inside English words (dl) and a snippet's start wait")
-        for (keys, korean) in [("therk", "솓가"), ("fixrk", "럍가")] {
-            check("C8a \(keys) after a Korean word is \(korean), no split",
-                  rules.decideAtWordEnd(chunkToken(keys, .en), anchored: true, earlier: .none, previous: .hangul2), .change(to: .hangul2, text: korean))
+        for keys in ["therk", "fixrk"] {
+            check("C13 \(keys) after a Korean word stays: the typed keys are plausible, not a split",
+                  rules.decideAtWordEnd(chunkToken(keys, .en), anchored: true, earlier: .none, previous: .hangul2), .keep(.c13))
         }
         for (keys, want) in [("pushrk", "push가"), ("testsk", "test나"), ("codedy", "code요"), ("bugdi", "bug야"), ("branchrk", "branch가")] {
             check("C8a \(keys) after a Korean word", rules.decideAtWordEnd(chunkToken(keys, .en), anchored: true, earlier: .none, previous: .hangul2),

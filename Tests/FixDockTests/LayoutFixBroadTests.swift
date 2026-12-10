@@ -16,8 +16,8 @@ final class LayoutFixBroadTests: XCTestCase {
         assertBroadClean(result, "word end")
         pin(result.total.words, 836, "word end words")
         pin(result.total.wrongLayoutWords, 820, "word end wrong layout")
-        pin(result.total.fixed, 712, "word end fixed")
-        pin(result.total.missedCount, 108, "word end missed")
+        pin(result.total.fixed, 694, "word end fixed")
+        pin(result.total.missedCount, 126, "word end missed")
         pin(result.total.edits, 58, "word end edits")
         pin(result.total.editsFixed, 44, "word end edits fixed")
         pin(result.total.editsCorrect, 6, "word end already right")
@@ -33,8 +33,8 @@ final class LayoutFixBroadTests: XCTestCase {
         assertBroadClean(result, "3.4 on")
         pin(result.total.words, 836, "3.4 on words")
         pin(result.total.wrongLayoutWords, 820, "3.4 on wrong layout")
-        pin(result.total.fixed, 737, "3.4 on fixed")
-        pin(result.total.missedCount, 83, "3.4 on missed")
+        pin(result.total.fixed, 725, "3.4 on fixed")
+        pin(result.total.missedCount, 95, "3.4 on missed")
         pin(result.total.edits, 58, "3.4 on edits")
         pin(result.total.editsFixed, 48, "3.4 on edits fixed")
         pin(result.total.editsCorrect, 6, "3.4 on already right")
@@ -104,13 +104,13 @@ private func assertBroadCategories(_ result: LayoutFixBroadResult, _ pins: [Stri
 /// base-broad.log, word end, per-category fixed / missed / edits fixed.
 private func layoutFixBroadWordEndPins() -> [String: LayoutFixBroadCategoryPin] {
     [
-        "everyday": .init(fixed: 125, missed: 5, editsFixed: 0),
-        "counter": .init(fixed: 138, missed: 15, editsFixed: 0),
+        "everyday": .init(fixed: 121, missed: 9, editsFixed: 0),
+        "counter": .init(fixed: 135, missed: 18, editsFixed: 0),
         "loanwords": .init(fixed: 71, missed: 0, editsFixed: 0),
-        "names": .init(fixed: 57, missed: 2, editsFixed: 0),
-        "english": .init(fixed: 183, missed: 16, editsFixed: 0),
-        "technical": .init(fixed: 35, missed: 31, editsFixed: 0),
-        "mixed": .init(fixed: 52, missed: 12, editsFixed: 0),
+        "names": .init(fixed: 56, missed: 3, editsFixed: 0),
+        "english": .init(fixed: 175, missed: 24, editsFixed: 0),
+        "technical": .init(fixed: 34, missed: 32, editsFixed: 0),
+        "mixed": .init(fixed: 51, missed: 13, editsFixed: 0),
         "short": .init(fixed: 42, missed: 20, editsFixed: 0),
         "edits": .init(fixed: 0, missed: 0, editsFixed: 12),
         "code-switch": .init(fixed: 9, missed: 7, editsFixed: 28),
@@ -121,13 +121,13 @@ private func layoutFixBroadWordEndPins() -> [String: LayoutFixBroadCategoryPin] 
 /// base-broad.log, 3.4 on, per-category fixed / missed / edits fixed.
 private func layoutFixBroadWhileTypingPins() -> [String: LayoutFixBroadCategoryPin] {
     [
-        "everyday": .init(fixed: 125, missed: 5, editsFixed: 0),
-        "counter": .init(fixed: 140, missed: 13, editsFixed: 0),
+        "everyday": .init(fixed: 123, missed: 7, editsFixed: 0),
+        "counter": .init(fixed: 138, missed: 15, editsFixed: 0),
         "loanwords": .init(fixed: 71, missed: 0, editsFixed: 0),
-        "names": .init(fixed: 57, missed: 2, editsFixed: 0),
-        "english": .init(fixed: 186, missed: 13, editsFixed: 0),
-        "technical": .init(fixed: 49, missed: 17, editsFixed: 0),
-        "mixed": .init(fixed: 56, missed: 8, editsFixed: 0),
+        "names": .init(fixed: 56, missed: 3, editsFixed: 0),
+        "english": .init(fixed: 181, missed: 18, editsFixed: 0),
+        "technical": .init(fixed: 48, missed: 18, editsFixed: 0),
+        "mixed": .init(fixed: 55, missed: 9, editsFixed: 0),
         "short": .init(fixed: 42, missed: 20, editsFixed: 0),
         "edits": .init(fixed: 0, missed: 0, editsFixed: 16),
         "code-switch": .init(fixed: 11, missed: 5, editsFixed: 28),

@@ -12,8 +12,8 @@ final class LayoutFixCorpusTests: XCTestCase {
             hangul: LayoutFixFixture.hangul,
             thresholds: LayoutFixFixture.thresholds
         )
-        pinWordEnd("sentences-ko.txt", replay(rules, "sentences-ko.txt"), words: 1255, wrongLayout: 1244, fixed: 1147, missed: 97)
-        pinWordEnd("sentences-en.txt", replay(rules, "sentences-en.txt"), words: 921, wrongLayout: 896, fixed: 772, missed: 124)
+        pinWordEnd("sentences-ko.txt", replay(rules, "sentences-ko.txt"), words: 1255, wrongLayout: 1244, fixed: 1128, missed: 116)
+        pinWordEnd("sentences-en.txt", replay(rules, "sentences-en.txt"), words: 921, wrongLayout: 896, fixed: 756, missed: 140)
     }
 
     func testWhileTypingReplay() {
@@ -27,18 +27,18 @@ final class LayoutFixCorpusTests: XCTestCase {
             replayWhileTyping(rules, "sentences-ko.txt"),
             words: 1255,
             wrongLayout: 1244,
-            fixed: 1151,
+            fixed: 1139,
             whileTyping: 974,
-            missed: 93
+            missed: 105
         )
         pinWhileTyping(
             "sentences-en.txt",
             replayWhileTyping(rules, "sentences-en.txt"),
             words: 921,
             wrongLayout: 896,
-            fixed: 796,
+            fixed: 783,
             whileTyping: 552,
-            missed: 100
+            missed: 113
         )
     }
 }
