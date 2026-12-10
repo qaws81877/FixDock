@@ -19,6 +19,14 @@ enum DefaultsKey {
     /// The barcode scanner receiver's own id and Bonjour name, made once.
     static let scannerReceiverId = "scannerReceiverId"
     static let scannerReceiverName = "scannerReceiverName"
+    /// Its switch (installing never turns it on), the pause, the keys after
+    /// values (`ScannerLinkOutputKey` raw values) and the apps it types into.
+    static let scannerReceiverEnabled = "scannerReceiverEnabled"
+    static let scannerReceiverPaused = "scannerReceiverPaused"
+    static let scannerReceiverFieldKey = "scannerReceiverFieldKey"
+    static let scannerReceiverEndKey = "scannerReceiverEndKey"
+    static let scannerReceiverAllowAllApps = "scannerReceiverAllowAllApps"
+    static let scannerReceiverAllowedApps = "scannerReceiverAllowedApps"
     static let urlCleanerEnabled = "urlCleanerEnabled"
     static let urlCleanerCustomParameters = "urlCleanerCustomParameters"
     static let urlCleanerSiteParameters = "urlCleanerSiteParameters"
@@ -202,6 +210,9 @@ enum Defaults {
             DefaultsKey.clipboardHistoryRetentionDays: ClipboardHistoryRetention.default.rawValue,
             DefaultsKey.clipboardHistoryIgnoredApps: [String](),
             DefaultsKey.layoutFixIgnoredApps: [String](),
+            DefaultsKey.scannerReceiverFieldKey: ScannerLinkOutputKey.tab.rawValue,
+            DefaultsKey.scannerReceiverEndKey: ScannerLinkOutputKey.enter.rawValue,
+            DefaultsKey.scannerReceiverAllowedApps: [String](),
             DefaultsKey.layoutFixToggleShortcutEnabled: true,
             DefaultsKey.clipboardHistoryImageBudgetMB: ClipboardHistoryImageBudget.default.rawValue,
             DefaultsKey.clipboardHistoryRecordsMedia: true,

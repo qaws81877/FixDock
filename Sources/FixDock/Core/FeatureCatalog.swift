@@ -17,10 +17,8 @@ import Foundation
 ///
 /// `urlCleaner`, `quitWindowProtection`, `cleaningMode`, `textSnippets`,
 /// `mediaTools`, `airdropAutoZip`, `cleaner`, `screenshot` and
-/// `screenRecorder`, `inputSwitch` and `clipboardHistory` have modules.
-/// `clipboardHistory` keeps upstream's raw value.
-/// `scannerReceiver` is a placeholder: its case comes first so later steps
-/// can build on it, and until its service lands no list shows it.
+/// `screenRecorder`, `inputSwitch`, `clipboardHistory`, `layoutFix` and
+/// `scannerReceiver` have modules. `clipboardHistory` keeps upstream's raw value.
 enum AppFeature: String, CaseIterable, Identifiable {
     case urlCleaner
     case quitWindowProtection
@@ -44,7 +42,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
             || self == .textSnippets || self == .mediaTools || self == .airdropAutoZip
             || self == .cleaner || self == .screenshot || self == .screenRecorder
             || self == .inputSwitch || self == .clipboardHistory
-            || self == .layoutFix
+            || self == .layoutFix || self == .scannerReceiver
     }
 
     /// What the hub lists, installs and removes in bulk, and Settings search

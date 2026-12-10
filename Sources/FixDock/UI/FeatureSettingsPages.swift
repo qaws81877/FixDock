@@ -60,8 +60,7 @@ extension AppFeature {
         case .layoutFix:
             return page { LayoutFixSettings() }
         case .scannerReceiver:
-            // No page until its service lands.
-            return nil
+            return page { ScannerReceiverSettings() }
         }
     }
 

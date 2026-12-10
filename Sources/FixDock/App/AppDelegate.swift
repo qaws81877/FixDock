@@ -38,6 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             name: .fixDockLanguageChanged,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(scannerReceiverStatusChanged),
+            name: ScannerReceiverService.statusDidChange,
+            object: nil
+        )
         installStatusItem()
         HotkeyManager.shared.onActivate = { [weak self] in
             self?.togglePopover()
@@ -331,6 +337,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         onboardingWindow?.title = L10n.shared.s.onboardingWelcomeTitle
     }
 
+    @objc private func scannerReceiverStatusChanged() {
+        statusItem?.button?.toolTip = statusTooltip
+    }
+
     @objc private func statusItemClicked(_ sender: Any?) {
         guard let event = NSApp.currentEvent else {
             togglePopover()
@@ -371,8 +381,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         return image
     }
 
+    /// The app's name, and the scanner receiver's status while it is installed.
     private var statusTooltip: String {
-        AppInfo.isDeveloperBuild ? "\(AppInfo.name) (Developer)" : L10n.shared.s.statusTooltip
+        let s = L10n.shared.s
+        let name = AppInfo.isDeveloperBuild ? "\(AppInfo.name) (Developer)" : s.statusTooltip
+        guard AppFeature.scannerReceiver.isAvailable, ScannerReceiverService.isLoaded else { return name }
+        return "\(name)\n\(AppFeature.scannerReceiver.title(s)): \(ScannerReceiverService.shared.status.text(s))"
     }
 
     /// Application-defined, not transient: the panel closes on the outside

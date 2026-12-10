@@ -53,6 +53,10 @@ enum DiagnosticsReport {
         // The state only: never a word the person typed.
         out.append("Layout fix: \(onOff(defaults.bool(forKey: DefaultsKey.layoutFixEnabled))), while typing \(onOff(defaults.bool(forKey: DefaultsKey.layoutFixWhileTyping))), \(LayoutFixService.shared.mode), \(LayoutFixService.shared.learnedWords.count) learned, tap \(describe(health.state(of: .layoutFix)))")
         out.append("Input switch: \(onOff(defaults.bool(forKey: DefaultsKey.inputSwitchEnabled))), tap \(describe(health.state(of: .inputSwitch)))")
+        // The state and counts only: never a value, a device or its name.
+        if AppFeature.scannerReceiver.isAvailable {
+            out.append(ScannerReceiverService.shared.diagnosticsLine)
+        }
         let cleaning = CleaningModeManager.shared.isActive
         out.append("Cleaning mode: \(onOff(cleaning)), tap \(describe(health.state(of: .cleaningMode)))\(cleaning && health.secureInput != nil ? ", keys may pass the lock (secure input)" : "")")
         if let secure = health.secureInput {

@@ -10,7 +10,8 @@ import Combine
 /// A service is created only when its binding runs, and `syncAtLaunch` skips
 /// anything that is not installed. URL cleaner, quit protection, cleaning
 /// mode, text snippets, media, AirDrop auto-zip, the cleaner, screenshot,
-/// the screen recorder, the fast switch and clipboard history are wired.
+/// the screen recorder, the fast switch, clipboard history, the layout fix and
+/// the barcode scanner receiver are wired.
 final class FeatureRuntime: ObservableObject {
     static let shared = FeatureRuntime()
 
@@ -95,6 +96,7 @@ final class FeatureRuntime: ObservableObject {
         .inputSwitch: { InputSwitchService.shared.syncWithPreferences() },
         .clipboardHistory: { ClipboardHistoryService.shared.syncWithPreferences() },
         .layoutFix: { LayoutFixService.shared.syncWithPreferences() },
+        .scannerReceiver: { ScannerReceiverService.shared.syncWithPreferences() },
     ]
 
     /// Launch-time restore for uninstalled tools that leave system state.
