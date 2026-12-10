@@ -11,6 +11,11 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LICENSE_SHA256 = "6b4da0b606f964a03ab8d1efca249fba7c46fe66b4684616467b8d3b52431d6a"
+# A byte copy of the scanner link v1 test vectors. The protocol document and
+# the vectors live outside this repository; a protocol change replaces this
+# file and this hash together.
+SCANNER_LINK_VECTORS = "Tools/scanner-link/vectors-v1.json"
+SCANNER_LINK_VECTORS_SHA256 = "3b22c9415f97c2798b2439ed1385159aef8a13d5fd71433f8fcc4b6755fb49b0"
 FEATURE_ORDER = [
     "urlCleaner",
     "quitWindowProtection",
@@ -218,6 +223,9 @@ def main():
     digest = hashlib.sha256(license_path.read_bytes()).hexdigest()
     if digest != LICENSE_SHA256:
         errors += fail("LICENSE was modified")
+    vectors = ROOT / SCANNER_LINK_VECTORS
+    if not vectors.is_file() or hashlib.sha256(vectors.read_bytes()).hexdigest() != SCANNER_LINK_VECTORS_SHA256:
+        errors += fail(f"{SCANNER_LINK_VECTORS} is not the pinned scanner link v1 test vectors")
 
     trademarks = (ROOT / "TRADEMARKS.md").read_text(encoding="utf-8")
     if "Vorssaint" not in trademarks or "bundle identifier" not in trademarks:
