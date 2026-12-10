@@ -114,7 +114,8 @@ enum ScannerReceiverTyping {
 }
 
 /// The focus of the front app before each part of one record, compared with
-/// where the record's first part went. Asks no role (`ScannerFocusReading`).
+/// where the record's first part went. Asks a role only of the window's child
+/// holding the focus (`ScannerFocusReading`).
 final class ScannerFocusTracker {
     private var start: AXUIElement?
     /// The latest reading, for the diagnostics log; nil with no focused element.
@@ -134,21 +135,27 @@ final class ScannerFocusTracker {
         if part == 0 { start = focused }
         guard let start else { return nil }
         let isText = Self.value(focused, kAXSelectedTextRangeAttribute) != nil
-        if CFEqual(focused, start) { return ScannerFocusReading(isStart: true, isText: isText, nearStart: true) }
-        // Ancestors strictly below the window (or the app, for an element without one).
-        let top = Self.element(start, kAXWindowAttribute) ?? app
+        // Parents strictly below the window (or the app, for an element without one).
         func ancestors(_ element: AXUIElement) -> [AXUIElement] {
+            let top = Self.element(element, kAXWindowAttribute) ?? app
             var chain: [AXUIElement] = [], current = element
             while chain.count < Self.maxDepth, let parent = Self.element(current, kAXParentAttribute),
                   !CFEqual(parent, top), !CFEqual(parent, app) {
+                AXUIElementSetMessagingTimeout(parent, Self.timeout)
                 chain.append(parent)
                 current = parent
             }
             return chain
         }
+        let mine = ancestors(focused)
+        // The window's child holding the focus: a toolbar, or a native view even in a browser.
+        let inToolbar = mine.last.flatMap { Self.value($0, kAXRoleAttribute) as? String } == kAXToolbarRole
+        if CFEqual(focused, start) {
+            return ScannerFocusReading(isStart: true, isText: isText, nearStart: true, inToolbar: inToolbar)
+        }
         let startAncestors = ancestors(start)
-        let near = ancestors(focused).contains { mine in startAncestors.contains { CFEqual($0, mine) } }
-        return ScannerFocusReading(isStart: false, isText: isText, nearStart: near)
+        let near = mine.contains { parent in startAncestors.contains { CFEqual($0, parent) } }
+        return ScannerFocusReading(isStart: false, isText: isText, nearStart: near, inToolbar: inToolbar)
     }
 
     private static let timeout: Float = 0.25

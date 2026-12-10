@@ -66,13 +66,20 @@ final class ScannerTypingTests: XCTestCase {
 
     func testFocusMayStayOrMoveToTheNextFieldOfTheSamePageOnly() {
         // The start element, a text field or a spreadsheet's grid.
-        XCTAssertTrue(ScannerFocusReading(isStart: true, isText: false, nearStart: true).allowsTyping)
+        XCTAssertTrue(ScannerFocusReading(isStart: true, isText: false, nearStart: true, inToolbar: false).allowsTyping)
         // The next field of the same form.
-        XCTAssertTrue(ScannerFocusReading(isStart: false, isText: true, nearStart: true).allowsTyping)
-        // The address bar: a text field sharing only the window.
-        XCTAssertFalse(ScannerFocusReading(isStart: false, isText: true, nearStart: false).allowsTyping)
+        XCTAssertTrue(ScannerFocusReading(isStart: false, isText: true, nearStart: true, inToolbar: false).allowsTyping)
+        // The address bar after a Tab: a text field sharing only the window.
+        XCTAssertFalse(ScannerFocusReading(isStart: false, isText: true, nearStart: false, inToolbar: true).allowsTyping)
         // A button on the same page.
-        XCTAssertFalse(ScannerFocusReading(isStart: false, isText: false, nearStart: true).allowsTyping)
+        XCTAssertFalse(ScannerFocusReading(isStart: false, isText: false, nearStart: true, inToolbar: false).allowsTyping)
+    }
+
+    func testARecordNeverStartsInTheToolbar() {
+        // The address bar, which has a caret.
+        XCTAssertFalse(ScannerFocusReading(isStart: true, isText: true, nearStart: true, inToolbar: true).allowsTyping)
+        // A toolbar button.
+        XCTAssertFalse(ScannerFocusReading(isStart: true, isText: false, nearStart: true, inToolbar: true).allowsTyping)
     }
 
     func testEachPartIsPostedOnItsOwnTurnInOrder() {

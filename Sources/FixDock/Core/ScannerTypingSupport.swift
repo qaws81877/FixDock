@@ -48,8 +48,9 @@ enum ScannerTyping {
 }
 
 /// Where the focus is right before a part of a record, as Accessibility
-/// answers it without asking a role (a role query switches a Chromium app's
-/// renderers into full accessibility mode).
+/// answers it. The focused element and its parents are never asked their role
+/// (a role query switches a Chromium app's renderers into full accessibility
+/// mode); only the window's own child holding them is, which is native.
 struct ScannerFocusReading: Equatable {
     /// The element the record's first part went to.
     var isStart: Bool
@@ -58,11 +59,14 @@ struct ScannerFocusReading: Equatable {
     /// It has an ancestor in common with the start element below their window,
     /// such as the same web page. A browser's address bar shares only the window.
     var nearStart: Bool
+    /// It sits in the window's toolbar: a browser's address bar or a toolbar button.
+    var inToolbar: Bool
 
     /// A part goes to the element the record started in, or to a field next
     /// to it: the next field of a form. Never to a field elsewhere in the
-    /// window, nor to a button.
-    var allowsTyping: Bool { isStart || (isText && nearStart) }
+    /// window, nor to a button, nor into the toolbar, even as the start. The
+    /// start need not have a caret: a spreadsheet's grid has none.
+    var allowsTyping: Bool { !inToolbar && (isStart || (isText && nearStart)) }
 }
 
 /// How a record went: typed whole; held back with nothing typed, to be tried

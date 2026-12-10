@@ -18,7 +18,7 @@ import AppKit
 /// stops after 30 typed records (`-scannerReceiverTypingCheckCount` lowers
 /// that) or 300 tries. `-scannerReceiverTypingCheckValue` replaces
 /// `TEST-0001`. Results go to the diagnostics log by number and outcome, with
-/// the focus reading of a stop, never the typed text.
+/// the focus reading of a focus block, never the typed text.
 enum ScannerReceiverTypingCheck {
     static let allowedApps: Set<String> = [
         "com.apple.TextEdit", "com.microsoft.Excel", "com.apple.Safari",
@@ -55,17 +55,19 @@ enum ScannerReceiverTypingCheck {
                                                         frontAppAllowed: allowedApps.contains(front?.bundleIdentifier ?? ""),
                                                         focusInPlace: focusInPlace)
             }, sink: HIDEventSink()) { outcome in
+                let reading = focus.last.map {
+                    "focus start \($0.isStart), text \($0.isText), near \($0.nearStart), toolbar \($0.inToolbar)"
+                } ?? "no focused element"
                 switch outcome {
                 case .typed:
                     DiagnosticsJournal.shared.record("scanner typing check \(number): typed")
                     tick(number: number + 1, count: count, triesLeft: triesLeft - 1, interval: interval, value: value)
                 case .held(let block):
-                    DiagnosticsJournal.shared.record("scanner typing check \(number): \(block)")
+                    DiagnosticsJournal.shared.record("scanner typing check \(number): \(block)\(block == .focusBlocked ? ", \(reading)" : "")")
                     tick(number: number, count: count, triesLeft: triesLeft - 1, interval: interval, value: value)
                 case .stopped(let block, let part):
-                    let reading = focus.last.map { "start \($0.isStart), text \($0.isText), near \($0.nearStart)" } ?? "none"
                     DiagnosticsJournal.shared.record(
-                        "scanner typing check \(number): \(block) before part \(part + 1), focus \(reading); stop after \(number - 1) records")
+                        "scanner typing check \(number): \(block) before part \(part + 1), \(reading); stop after \(number - 1) records")
                 }
             }
         }
