@@ -721,6 +721,20 @@ final class LayoutFixRulesTests: XCTestCase {
                 owed.reset()
                 expect(owed.state.readingStamped(capsA) != capsA, "an app change while the notice is owed: still the landed source (P5)")
             }
+            do {
+                var (g, claim) = gate("dkss")
+                _ = g.begin(claim!.id)
+                _ = g.submit(claim!.id, [.key(KeyStroke(keyCode: 0x33, rawFlags: 0))], last: false)
+                _ = g.kick(secureInput: false, now: 0)
+                _ = g.submit(claim!.id, [], last: true, midWord: .keys(.hangul2))
+                _ = g.kick(secureInput: false, now: 0)
+                expect(g.takeChanges() == 1 && g.takeChanges() == 0, "D5: a change while typing counts once")
+                var (quiet, quietClaim) = gate("dkss")
+                _ = quiet.begin(quietClaim!.id)
+                _ = quiet.submit(quietClaim!.id, [], last: true, abandoned: true)
+                _ = quiet.kick(secureInput: false, now: 0)
+                expect(quiet.takeChanges() == 0, "D5: a change that put nothing out is not counted")
+            }
 
             rules.thresholds.shortKeysWhileTyping = LayoutFixThresholds().shortKeysWhileTyping
             if let found = midWord("dkssud", .en) {

@@ -1056,6 +1056,12 @@ struct Strings {
     let layoutFixWordLearnedAlready: String
     let layoutFixWordConflict: String
     let layoutFixWordFullFormat: String
+    let layoutFixTallyTitle: String
+    let layoutFixTallyFormat: String
+    let layoutFixTallyNoneFormat: String
+    let layoutFixTallyCaption: String
+    let layoutFixTallyReset: String
+    let layoutFixTallyResetConfirm: String
     let featureScannerReceiverName: String
     let featureScannerReceiverSummary: String
     // Scanner receiver, typing and guards: add strings below this line.
@@ -2041,6 +2047,12 @@ struct Strings {
         layoutFixWordLearnedAlready: "FixDock already learned to leave this word as typed.",
         layoutFixWordConflict: "The other list has these keys, read on the other layout.",
         layoutFixWordFullFormat: "A list holds at most %d words.",
+        layoutFixTallyTitle: "On This Mac",
+        layoutFixTallyFormat: "Last %1$d days: %2$d changed, %3$d of them put back with ⌘Z (%4$@).",
+        layoutFixTallyNoneFormat: "No word changed in the last %d days.",
+        layoutFixTallyCaption: "Counted on this Mac only: how many words were changed, and how many of those changes ⌘Z put back right away. No word is kept, and nothing is sent.",
+        layoutFixTallyReset: "Reset Counts",
+        layoutFixTallyResetConfirm: "Start the counts again from zero?",
         featureScannerReceiverName: "Barcode scanner receiver",
         featureScannerReceiverSummary: "Types what a paired iPhone barcode scanner app sends into the field you are typing in.",
         // Scanner receiver, typing and guards: add strings below this line.

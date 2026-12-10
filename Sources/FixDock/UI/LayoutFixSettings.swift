@@ -16,6 +16,7 @@ struct LayoutFixSettings: View {
     @ObservedObject private var service = LayoutFixService.shared
     @AppStorage(DefaultsKey.layoutFixEnabled) private var enabled = false
     @AppStorage(DefaultsKey.layoutFixWhileTyping) private var whileTyping = false
+    @State private var confirmingTallyReset = false
     private var s: Strings { l10n.s }
 
     var body: some View {
@@ -105,6 +106,18 @@ struct LayoutFixSettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section(s.layoutFixTallyTitle) {
+                Text(tallySummary)
+                Button(s.layoutFixTallyReset, role: .destructive) { confirmingTallyReset = true }
+                    .disabled(service.recent == LayoutFixTally.Counts())
+                    .confirmationDialog(s.layoutFixTallyResetConfirm, isPresented: $confirmingTallyReset) {
+                        Button(s.layoutFixTallyReset, role: .destructive) { service.resetTally() }
+                    }
+                Text(s.layoutFixTallyCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             LayoutFixWordSection(kind: .alwaysFix)
             LayoutFixWordSection(kind: .neverChange)
         }
@@ -113,6 +126,13 @@ struct LayoutFixSettings: View {
             permissions.refresh()
             LayoutFixService.shared.syncWithPreferences()
         }
+    }
+
+    private var tallySummary: String {
+        let counts = service.recent
+        guard let rate = counts.revertRate else { return String(format: s.layoutFixTallyNoneFormat, LayoutFixTally.window) }
+        return String(format: s.layoutFixTallyFormat, LayoutFixTally.window, counts.changes, counts.reverts,
+                      rate.formatted(.percent.precision(.fractionLength(1))))
     }
 
     private func pickApplication() {

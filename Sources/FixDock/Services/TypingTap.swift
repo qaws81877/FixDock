@@ -365,7 +365,8 @@ final class TypingTap {
                 let posted = kickWaiters.map(\.done)
                 kickWaiters = []
                 skips = gate.takeSkips()
-                return (response.start, failed, posted, response.notices)
+                let changes = [LayoutFixNotice](repeating: .changed, count: gate.takeChanges())
+                return (response.start, failed, posted, response.notices + changes)
             }
             Self.logSkips(skips)
             if !failed.isEmpty || !posted.isEmpty || !notices.isEmpty {

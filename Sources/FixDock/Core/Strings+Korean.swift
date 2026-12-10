@@ -962,6 +962,12 @@ extension Strings {
         layoutFixWordLearnedAlready: "이미 학습해서 친 그대로 두는 낱말입니다.",
         layoutFixWordConflict: "다른 목록에 같은 키를 다른 자판으로 읽은 낱말이 있습니다.",
         layoutFixWordFullFormat: "한 목록에 %d개까지 넣을 수 있습니다.",
+        layoutFixTallyTitle: "이 Mac에서",
+        layoutFixTallyFormat: "최근 %1$d일: 낱말 %2$d개를 바꿨고, 그중 %3$d개를 ⌘Z로 되돌렸습니다(%4$@).",
+        layoutFixTallyNoneFormat: "최근 %d일 동안 바꾼 낱말이 없습니다.",
+        layoutFixTallyCaption: "이 Mac에서만 솅니다. 바꾼 낱말 수와 그중 바로 ⌘Z로 되돌린 수만 세고, 낱말은 저장하지 않으며 어디에도 보내지 않습니다.",
+        layoutFixTallyReset: "횟수 초기화",
+        layoutFixTallyResetConfirm: "횟수를 0부터 다시 셀까요?",
         featureScannerReceiverName: "바코드 스캐너 수신",
         featureScannerReceiverSummary: "연결한 아이폰 바코드 스캐너 앱이 보낸 값을 지금 입력 중인 칸에 쳐 줍니다.",
         // Scanner receiver, typing and guards: add strings below this line.
