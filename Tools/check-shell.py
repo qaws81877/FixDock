@@ -392,6 +392,8 @@ def main():
         ("TypingTap.shared.setLayoutFix", ["Services/LayoutFixService.swift"]),
         # The other fixer's identifier is known in one place (docs/typo-switch.md, section 6).
         ("com.hebbianai.catchtype", ["Core/LayoutFixSupport.swift"]),
+        # The marked-text range is read in one place, on an element already held.
+        ("kAXMarkedTextRangeAttribute", ["Services/SelectedTextReader.swift"]),
         # Layout fix: one owner of the learned-words file, the guard's only constructor.
         ('"LayoutFix.json"', ["Core/LayoutFixLearnedStore.swift"]),
         ("LayoutFixLearnedRecords(", ["Core/LayoutFixLearnedStore.swift"]),

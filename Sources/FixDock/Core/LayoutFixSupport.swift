@@ -441,6 +441,19 @@ enum KeepReason: Equatable {
 enum LayoutFixSkip: Equatable {
     case ignoredApp
     case rule(KeepReason)
+    /// A plan stopped. The reason names no word and no learned key.
+    case stopped(StopReason)
+}
+
+/// Why a layout-fix plan stopped, for the debug log. Never a word: a reverted
+/// notice carries the learned key, so a stop is not one.
+enum StopReason: Equatable {
+    /// The erase did not land, or a composing field could not be selected back.
+    case landing
+    /// Secure input is on. The field is not read and the rest is not posted.
+    case secure
+    /// The app changed before a word-end plan posted anything.
+    case `switch`
 }
 
 enum LayoutFixDecision: Equatable {
@@ -1368,6 +1381,77 @@ enum LayoutFixPlanner {
         let word = LayoutToken(keys).keys
         let text = typedIn == .latin ? word.map(\.typed).joined() : String(word.compactMap(\.keySpaceLetter))
         return LearnedKey(keys: text, source: typedIn)
+    }
+
+    /// What a re-read of the focused field saw. Accessibility counts in UTF-16
+    /// units. The whole value nil is a failed read; a nil field is a question
+    /// the field did not answer.
+    struct FieldReread: Equatable {
+        var caret: Int?
+        var textBeforeCaret: String?
+        var selectionLength: Int?
+        var selectedText: String?
+    }
+
+    /// What the erase was meant to do, measured before it went out.
+    struct EraseExpect: Equatable {
+        var shownBefore: String
+        /// The text the erase was meant to take, or to select.
+        var removed: String
+        var caretBefore: Int?
+        /// True when the erase selected back instead of sending backspaces.
+        var selectBack: Bool
+    }
+
+    /// Whether the erase can be told, and whether the replacement may follow.
+    /// `unreadable` does not say to withhold the replacement: a field that
+    /// cannot be read cannot be told apart from one the erase landed in.
+    enum EraseLanding: Equatable {
+        case unreadable
+        case landed
+        case stopped
+    }
+
+    /// How to take the text down. A marked range is still composing, so a
+    /// backspace would take one jamo; select back over the whole word, or
+    /// abandon when the length to select is not known.
+    enum EraseShape: Equatable {
+        case backspaces
+        case selectBack
+        case abandon
+    }
+
+    /// `markedLength` 0 is not composing, including a field that does not
+    /// give a marked range. A length with no select-back count cannot be
+    /// taken down safely.
+    static func eraseShape(markedLength: Int, selectBackLength: Int?) -> EraseShape {
+        guard markedLength > 0 else { return .backspaces }
+        return selectBackLength == nil ? .abandon : .selectBack
+    }
+
+    /// Whether `read` shows the erase `expecting` describes. Compared in
+    /// UTF-16 units, which is how Accessibility counts a range. A nil read
+    /// is unreadable; this does not decide to withhold the replacement.
+    static func afterErase(_ read: FieldReread?, expecting: EraseExpect) -> EraseLanding {
+        guard let read else { return .unreadable }
+        let removed = Array(expecting.removed.utf16)
+        if expecting.selectBack {
+            guard read.selectionLength == removed.count, read.selectedText == expecting.removed else { return .stopped }
+            return .landed
+        }
+        if let before = expecting.caretBefore, read.caret == before, read.selectionLength == 0 {
+            return .stopped
+        }
+        guard let text = read.textBeforeCaret else { return .unreadable }
+        let have = Array(text.utf16)
+        if !removed.isEmpty, hasUTF16Suffix(have, removed) { return .stopped }
+        let shown = Array(expecting.shownBefore.utf16)
+        guard hasUTF16Suffix(shown, removed) else { return .stopped }
+        return have == Array(shown.dropLast(removed.count)) ? .landed : .stopped
+    }
+
+    private static func hasUTF16Suffix(_ text: [UInt16], _ suffix: [UInt16]) -> Bool {
+        text.count >= suffix.count && text.suffix(suffix.count).elementsEqual(suffix)
     }
 }
 

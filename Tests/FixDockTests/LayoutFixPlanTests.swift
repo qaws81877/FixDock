@@ -1098,4 +1098,130 @@ final class LayoutFixPlanTests: XCTestCase {
     }
     }
 
+    func testEraseLandingWhenSuffixGone() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hi hello", removed: "hello", caretBefore: 8, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 3, textBeforeCaret: "hi ", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .landed,
+               "caret moved and the removed suffix is gone: landed")
+    }
+
+    func testEraseLandingStopsWhenCaretUnmoved() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 5, textBeforeCaret: "", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .stopped,
+               "same caret and an empty selection: stopped")
+    }
+
+    func testEraseLandingStopsWhenSuffixRemains() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 4, textBeforeCaret: "hello", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .stopped,
+               "the removed suffix is still there: stopped")
+    }
+
+    func testEraseLandingUnreadable() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
+        expect(LayoutFixPlanner.afterErase(nil, expecting: expecting) == .unreadable, "a nil read is unreadable")
+        let moved = LayoutFixPlanner.FieldReread(caret: 2, textBeforeCaret: nil, selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(moved, expecting: expecting) == .unreadable,
+               "text missing after the caret moved is unreadable, not a refusal to insert")
+    }
+
+    func testSelectBackLanding() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "안녕", removed: "안녕", caretBefore: 2, selectBack: true)
+        let selected = LayoutFixPlanner.FieldReread(caret: 0, textBeforeCaret: nil, selectionLength: 2, selectedText: "안녕")
+        expect(LayoutFixPlanner.afterErase(selected, expecting: expecting) == .landed,
+               "the selection is the removed text: landed")
+        let empty = LayoutFixPlanner.FieldReread(caret: 2, textBeforeCaret: "안녕", selectionLength: 0, selectedText: "")
+        expect(LayoutFixPlanner.afterErase(empty, expecting: expecting) == .stopped,
+               "a selection of length 0: stopped")
+    }
+
+    func testEraseShape() {
+        expect(LayoutFixPlanner.eraseShape(markedLength: 0, selectBackLength: 3) == .backspaces, "marked 0: backspaces")
+        expect(LayoutFixPlanner.eraseShape(markedLength: 0, selectBackLength: nil) == .backspaces, "marked 0 and no length: backspaces")
+        expect(LayoutFixPlanner.eraseShape(markedLength: 1, selectBackLength: 2) == .selectBack, "marked and a length: select back")
+        expect(LayoutFixPlanner.eraseShape(markedLength: 1, selectBackLength: nil) == .abandon, "marked and no length: abandon")
+    }
+
+    func testWordEndDroppedBeforePost() {
+        var started = unpostedWordEnd()
+        expect(started.gate.reset(), "an unposted word end is dropped")
+        let kick = started.gate.kick(secureInput: false, now: 101)
+        expect(!postsOutput(kick), "the kick posts no output")
+        expect(kick.commands.contains(.sendOn(started.swallowed)), "the swallowed key goes on")
+        expect(started.gate.submit(started.id, [.text("안녕")], last: true) == false, "submit is refused after the drop")
+        expect(started.gate.takeSkips() == [.stopped(.`switch`)], "one switch stop, and it names no word")
+    }
+
+    func testPostedWordEndSurvivesReset() {
+        var started = unpostedWordEnd()
+        expect(started.gate.submit(started.id, [.key(deleteStroke)], last: false), "the erase is pending")
+        let kick = started.gate.kick(secureInput: false, now: 101)
+        expect(kick.commands.contains(.output(.key(deleteStroke))), "the erase went out")
+        expect(started.gate.reset() == false, "a posted word end is not dropped")
+        expect(started.gate.isHolding(started.id), "the hold remains for the landing check")
+    }
+
+    func testKickDropsPendingWhenSecure() {
+        var started = unpostedWordEnd()
+        expect(started.gate.submit(started.id, [.text("안녕")], last: false), "output is pending")
+        let kick = started.gate.kick(secureInput: true, now: 101)
+        expect(!postsOutput(kick), "a secure kick posts no output")
+        expect(!started.gate.isHolding, "the hold ends")
+        let next = started.gate.kick(secureInput: true, now: 102)
+        expect(next.commands.isEmpty && next.start == nil, "the next kick is empty")
+        expect(started.gate.takeSkips() == [.stopped(.secure)], "the skip is secure, and it names no word")
+    }
+
+    func testKickStillPostsWhenNotSecure() {
+        var started = unpostedWordEnd()
+        expect(started.gate.submit(started.id, [.text("안녕")], last: false), "output is pending")
+        let kick = started.gate.kick(secureInput: false, now: 101)
+        expect(kick.commands.contains(.output(.text("안녕"))), "the same pending is posted when input is not secure")
+    }
+
+    func testSecureKickDoesNotStartPlan() {
+        var started = unpostedWordEnd()
+        let held = started.gate.receive(latinDown("x"), secureInput: false, now: 100)
+        expect(held.pass == false && held.start == nil, "a key during the hold is swallowed")
+        expect(started.gate.submit(started.id, [.text("x")], last: true), "output is pending")
+        let kick = started.gate.kick(secureInput: true, now: 101)
+        expect(kick.start == nil, "a secure kick does not start a plan")
+    }
+
+}
+
+/// A word-end hold that has not posted: "dkssud " claimed and begun.
+private func unpostedWordEnd() -> (gate: TypingGate, id: PlanID, swallowed: Int) {
+    var gate = TypingGate()
+    gate.layoutFix = LayoutFixConsumer(config: .init(rules: undoRules, ignoredApps: []))
+    gate.frontApp = "com.example.editor"
+    // An app change or a fresh field anchors the chunk. Unanchored, N1 keeps the word.
+    gate.reset()
+    for character in "dkssud" {
+        let response = gate.receive(latinDown(character), secureInput: false, now: 100)
+        expect(response.start == nil && response.pass, "\(character) is typed, not claimed")
+    }
+    let claim = gate.receive(spaceDown(), secureInput: false, now: 100)
+    expect(claim.start != nil && claim.keep != nil, "the space claims a word-end plan")
+    guard let start = claim.start, let swallowed = claim.keep else { return (gate, PlanID(raw: 0), 0) }
+    expect(start.plan.midWord == nil, "word end is not a mid-word plan")
+    expect(gate.begin(start.id), "the executor picks the plan up")
+    return (gate, start.id, swallowed)
+}
+
+private func latinDown(_ character: Character) -> RawKey {
+    let code = keyCodes[Character(character.lowercased())]!
+    return RawKey(kind: .keyDown, origin: .physical,
+                  stroke: KeyStroke(keyCode: code, rawFlags: character.isUppercase ? shiftFlag : 0),
+                  isRepeat: false, characters: String(character))
+}
+
+private func spaceDown() -> RawKey {
+    RawKey(kind: .keyDown, origin: .physical, stroke: space.stroke, isRepeat: false, characters: " ")
+}
+
+private func postsOutput(_ response: GateResponse) -> Bool {
+    response.commands.contains { if case .output = $0 { return true } else { return false } }
 }

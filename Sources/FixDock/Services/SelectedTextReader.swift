@@ -44,6 +44,10 @@ enum SelectedTextReader {
     /// range cannot be asked for directly.
     static let wholeValueLimit = 4096
 
+    /// Not in the public SDK headers. The attribute Accessibility answers for
+    /// the range still being composed.
+    private static let kAXMarkedTextRangeAttribute = "AXMarkedTextRange"
+
     /// The selection of the focused text in the app `processID`. Nil when
     /// nothing is selected or the app does not say, and for this process: it
     /// answers from its main thread, so asking it from there would only wait
@@ -95,6 +99,66 @@ enum SelectedTextReader {
         textBeforeCaret(processID: processID, length: length, timeout: timeout, withUnitInFront: true)
     }
 
+    /// The expect read and the caret probe from one walk of the focused
+    /// element. `text` is what `textBeforeCaret` or `wordBeforeCaret` would
+    /// return. A missing marked range, or one of length 0, is not composing.
+    struct ExpectProbe {
+        let text: String
+        let atFieldStart: Bool
+        let caret: Int
+        let markedLength: Int
+        /// The whole text before the caret when the field answered and was
+        /// short enough to read. Nil when it was not: the landing check then
+        /// cannot compare text.
+        let textBeforeCaret: String?
+    }
+
+    static func expectProbe(processID: pid_t, length: Int, timeout: TimeInterval,
+                            withUnitInFront: Bool) -> ExpectProbe? {
+        guard length > 0, let opened = openFocused(processID: processID, timeout: timeout),
+              opened.range.location >= length else { return nil }
+        let front = withUnitInFront && opened.range.location > length ? 1 : 0
+        let holder = FocusedTextSelection(range: NSRange(location: opened.range.location, length: opened.range.length),
+                                         textLength: opened.textLength, element: opened.element, deadline: opened.deadline)
+        guard let text = holder.text(in: NSRange(location: opened.range.location - length - front, length: length + front))
+        else { return nil }
+        let probed = probe(opened.element, caret: opened.range.location, deadline: opened.deadline)
+        let whole: String?
+        if opened.range.location == 0 {
+            whole = ""
+        } else if front == 0, opened.range.location == length {
+            whole = text
+        } else if opened.textLength <= wholeValueLimit {
+            whole = holder.text(in: NSRange(location: 0, length: opened.range.location))
+        } else {
+            whole = nil
+        }
+        return ExpectProbe(text: text, atFieldStart: front == 0, caret: probed.caret,
+                           markedLength: probed.markedLength, textBeforeCaret: whole)
+    }
+
+    /// The focused field after an erase, for the landing check. Nil when the
+    /// walk fails. No role: a role query switches a Chromium renderer into
+    /// full accessibility mode. The caller has already seen that secure input
+    /// is off.
+    static func reread(processID: pid_t, timeout: TimeInterval) -> LayoutFixPlanner.FieldReread? {
+        guard let opened = openFocused(processID: processID, timeout: timeout) else { return nil }
+        let selection = NSRange(location: opened.range.location, length: max(opened.range.length, 0))
+        let holder = FocusedTextSelection(range: selection, textLength: opened.textLength,
+                                         element: opened.element, deadline: opened.deadline)
+        let selected: String? = opened.range.length > 0 ? holder.text(in: selection) : nil
+        let before: String?
+        if opened.range.location <= 0 {
+            before = ""
+        } else if opened.textLength <= wholeValueLimit {
+            before = holder.text(in: NSRange(location: 0, length: opened.range.location))
+        } else {
+            before = nil
+        }
+        return LayoutFixPlanner.FieldReread(caret: opened.range.location, textBeforeCaret: before,
+                                            selectionLength: opened.range.length, selectedText: selected)
+    }
+
     private static func textBeforeCaret(processID: pid_t, length: Int, timeout: TimeInterval,
                                         withUnitInFront: Bool) -> (text: String, atFieldStart: Bool)? {
         guard AXIsProcessTrusted(), processID != ProcessInfo.processInfo.processIdentifier, length > 0
@@ -119,6 +183,47 @@ enum SelectedTextReader {
         guard let text = caret.text(in: NSRange(location: range.location - length - front, length: length + front))
         else { return nil }
         return (text, front == 0)
+    }
+
+    private struct OpenedField {
+        let element: AXUIElement
+        let range: CFRange
+        let textLength: Int
+        let deadline: TimeInterval
+    }
+
+    /// The focused element's selected range. Does not ask a role.
+    private static func openFocused(processID: pid_t, timeout: TimeInterval) -> OpenedField? {
+        guard AXIsProcessTrusted(), processID != ProcessInfo.processInfo.processIdentifier else { return nil }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let app = AXUIElementCreateApplication(processID)
+        var range = CFRange()
+        guard limit(app, to: deadline),
+              let focused = copyElement(app, kAXFocusedUIElementAttribute),
+              !CFEqual(focused, app),
+              limit(focused, to: deadline),
+              let rawRange = copyValue(focused, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(rawRange) == AXValueGetTypeID(),
+              AXValueGetValue(rawRange as! AXValue, .cfRange, &range),
+              limit(focused, to: deadline),
+              let textLength = copyValue(focused, kAXNumberOfCharactersAttribute) as? Int
+        else { return nil }
+        return OpenedField(element: focused, range: range, textLength: textLength, deadline: deadline)
+    }
+
+    /// Caret and marked length on an element the walk already holds. One
+    /// attribute. Missing, or length 0, is not composing.
+    private static func probe(_ element: AXUIElement, caret: Int, deadline: TimeInterval) -> (caret: Int, markedLength: Int) {
+        (caret, markedLength(element, deadline: deadline))
+    }
+
+    private static func markedLength(_ element: AXUIElement, deadline: TimeInterval) -> Int {
+        guard limit(element, to: deadline),
+              let raw = copyValue(element, kAXMarkedTextRangeAttribute),
+              CFGetTypeID(raw) == AXValueGetTypeID() else { return 0 }
+        var range = CFRange()
+        guard AXValueGetValue(raw as! AXValue, .cfRange, &range), range.length > 0 else { return 0 }
+        return range.length
     }
 
     /// Gives `element` what is left until `deadline` to answer, set on each

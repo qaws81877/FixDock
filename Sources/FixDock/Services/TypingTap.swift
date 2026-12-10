@@ -505,6 +505,8 @@ final class TypingTap {
             switch skip {
             case .ignoredApp: log.debug("layout fix: kept, ignored app")
             case .rule(let reason): log.debug("layout fix: kept, rule \(String(describing: reason), privacy: .public)")
+            case .stopped(let reason):
+                log.debug("layout fix: stopped, \(String(describing: reason), privacy: .public)")
             }
         }
     }
@@ -677,28 +679,42 @@ final class TypingTap {
             submit(id, [], last: true, abandoned: true)
             return
         }
+        // Secure input is never read and never corrected.
+        if IsSecureEventInputEnabled() {
+            submit(id, [], last: true, abandoned: true)
+            return
+        }
         // Fail closed: a field that does not say, or says something else,
         // keeps its text (owner's Discord, 2026-11-13: correct Korean was
         // erased because the keys had been read as Latin letters).
+        let front = Self.keyTaker
+        var markedLength = 0
+        var caretBefore: Int?
+        var shownBefore: String?
+        var expectText: String?
+        var compareText = false
         if case .expect(let shown)? = steps.first {
-            let front = Self.keyTaker
             let read = front.flatMap {
-                SelectedTextReader.textBeforeCaret(processID: $0, length: shown.utf16.count, timeout: 0.15)
+                SelectedTextReader.expectProbe(processID: $0, length: shown.utf16.count, timeout: 0.15, withUnitInFront: false)
             }
-            guard read == shown else {
+            guard let probed = read, probed.text == shown else {
                 Self.log.debug("layout fix: kept, field \(read == nil ? "unreadable" : "mismatch", privacy: .public)")
                 submit(id, [], last: true, abandoned: true)
                 return
             }
+            markedLength = probed.markedLength
+            caretBefore = probed.caret
+            shownBefore = probed.textBeforeCaret
+            expectText = shown
+            compareText = probed.textBeforeCaret != nil
         }
         // A word typed since an edit: the field also says where it starts
         // (7.10). Anything else in front of it keeps the text as it is.
         if case .expectWordStart(let word)? = steps.first {
-            let front = Self.keyTaker
             let read = front.flatMap {
-                SelectedTextReader.wordBeforeCaret(processID: $0, length: word.utf16.count, timeout: 0.15)
+                SelectedTextReader.expectProbe(processID: $0, length: word.utf16.count, timeout: 0.15, withUnitInFront: true)
             }
-            guard let read, LayoutFixPlanner.showsWordStart(word, read: read.text, atFieldStart: read.atFieldStart) else {
+            guard let probed = read, LayoutFixPlanner.showsWordStart(word, read: probed.text, atFieldStart: probed.atFieldStart) else {
                 var why = "unreadable"
                 if let read {
                     why = (read.atFieldStart ? read.text : String(read.text.dropFirst())) == word ? "not a word start" : "mismatch"
@@ -707,20 +723,34 @@ final class TypingTap {
                 submit(id, [], last: true, abandoned: true)
                 return
             }
+            markedLength = probed.markedLength
+            caretBefore = probed.caret
+            shownBefore = probed.textBeforeCaret
+            expectText = word
+            compareText = probed.textBeforeCaret != nil
         }
-        // In Spotlight's panel a backspace only ends a composing jamo at a
-        // word's start ("ㅗhello", owner 2026-11-25), and at a person's pace
-        // one of a Latin word's went missing ("hello d안녕"): there the
-        // characters the backspaces would take are selected back instead and
-        // typed over.
-        let selection = Self.spotlightPanel == nil ? nil : Self.selectBackLength(steps)
-        var events: [OutputEvent] = selection.map {
-            Array(repeating: .key(KeyStroke(keyCode: UInt16(kVK_LeftArrow), rawFlags: CGEventFlags.maskShift.rawValue)), count: $0)
-        } ?? []
+        // A marked range is still composing: a backspace takes one jamo.
+        // Select back over the word, as Spotlight already does, or abandon
+        // when the length to select is not known. Spotlight keeps select-back
+        // even with no marked range ("ㅗhello", owner 2026-11-25; a Latin word
+        // lost a letter at a person's pace).
+        let selectLen = Self.selectBackLength(steps)
+        let shape = LayoutFixPlanner.eraseShape(markedLength: markedLength, selectBackLength: selectLen)
+        if shape == .abandon {
+            stopAndKick(id, .landing)
+            return
+        }
+        let spotlightSelect = Self.spotlightPanel == nil ? nil : selectLen
+        let useSelectBack = shape == .selectBack || spotlightSelect != nil
+        let selectCount = shape == .selectBack ? selectLen : spotlightSelect
+        var events: [OutputEvent] = []
+        if useSelectBack, let selectCount {
+            events = Array(repeating: .key(KeyStroke(keyCode: UInt16(kVK_LeftArrow), rawFlags: CGEventFlags.maskShift.rawValue)), count: selectCount)
+        }
         for step in steps {
             switch step {
             case .backspaces(let count, let completionCheck):
-                if selection == nil { events += Self.deletes(count, typed: completionCheck ?? "") }
+                if !useSelectBack { events += Self.deletes(count, typed: completionCheck ?? "") }
             case .text(let text):
                 events += OutputEvent.typing(text)
             case .key(let stroke):
@@ -729,24 +759,36 @@ final class TypingTap {
                 break
             }
         }
+        let removed: String
+        if useSelectBack, let selectCount, let expectText {
+            removed = String(expectText.suffix(selectCount))
+        } else {
+            removed = expectText ?? ""
+        }
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: shownBefore ?? removed, removed: removed,
+                                                    caretBefore: caretBefore, selectBack: useSelectBack)
         if let midWord {
-            runMidWord(id, events, midWord)
+            runMidWord(id, events, midWord, expecting: expecting, compareText: compareText)
             return
         }
         // Safari's fields with the Korean input method drop text that
         // comes right behind the backspaces taking down an open
         // syllable (owner list A, 2026-11-13: the word went, the
         // English never came). The text follows 40 ms later, as the
-        // paste's key up does; keys typed meanwhile stay held.
-        guard let split = events.firstIndex(where: { if case .text = $0 { return true } else { return false } }),
+        // paste's key up does; keys typed meanwhile stay held. One re-read
+        // in that gap: if the erase did not land, the replacement does not go.
+        guard expectText != nil,
+              let split = events.firstIndex(where: { if case .text = $0 { return true } else { return false } }),
               split > 0 else {
             finish(id, events, handOff: handOff)
             return
         }
+        let rest = Array(events[split...])
+        let origin = front
         submit(id, Array(events[..<split]), last: false) { [weak self] posted in
-            guard posted else { return }
+            guard let self, posted else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-                self?.finish(id, Array(events[split...]), handOff: handOff)
+                self.finishIfLanded(id, rest, handOff: handOff, origin: origin, expecting: expecting, compareText: compareText)
             }
         }
     }
@@ -774,7 +816,8 @@ final class TypingTap {
     /// it landed (`LayoutFixPlanner.afterHandOff`), with the keys typed
     /// meanwhile held behind them. If another app is in front by then,
     /// nothing more goes out (D16).
-    private func runMidWord(_ id: PlanID, _ erase: [OutputEvent], _ step: MidWordStep) {
+    private func runMidWord(_ id: PlanID, _ erase: [OutputEvent], _ step: MidWordStep,
+                            expecting: LayoutFixPlanner.EraseExpect, compareText: Bool) {
         let front = Self.keyTaker
         submit(id, erase, last: false) { [weak self] posted in
             guard let self, posted, self.stateLock.withLock({ self.gate.handingOff(id) }) else { return }
@@ -785,7 +828,9 @@ final class TypingTap {
                 // source changed lose one (owner, 2026-11-23: pushㅏ and
                 // 싸ㅣ버거 in 19 of 66 real tries, 2 of 31 after 20 ms, none
                 // of 33 after 40 ms). Both wait 40 ms, as at a word end.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { self.endMidWord(id, step, outcome: outcome, front: front) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                    self.endMidWord(id, step, outcome: outcome, front: front, expecting: expecting, compareText: compareText)
+                }
             }
             guard AppFeature.inputSwitch.isAvailable else { return landed(.unavailable) }
             InputSwitchService.shared.handOff(to: step.target == .latin ? .english : .korean,
@@ -794,10 +839,20 @@ final class TypingTap {
     }
 
     /// Main thread. The last batch of a mid-word plan, by where the source
-    /// landed; nothing if another app is in front now (D16).
-    private func endMidWord(_ id: PlanID, _ step: MidWordStep, outcome: InputSwitchHandOff.Outcome, front: pid_t?) {
+    /// landed; nothing if another app is in front now (D16). The same landing
+    /// check as a word end, before the replacement keys are built.
+    private func endMidWord(_ id: PlanID, _ step: MidWordStep, outcome: InputSwitchHandOff.Outcome, front: pid_t?,
+                            expecting: LayoutFixPlanner.EraseExpect, compareText: Bool) {
         guard Self.keyTaker == front else {
             submit(id, [], last: true, unjudged: true, midWord: .dropped)
+            return
+        }
+        if IsSecureEventInputEnabled() {
+            stopAndKick(id, .secure)
+            return
+        }
+        if let front, readLanding(origin: front, expecting: expecting, compareText: compareText) == .stopped {
+            stopAndKick(id, .landing)
             return
         }
         // A third source is never read as one of the two.
@@ -813,6 +868,52 @@ final class TypingTap {
         }
         // As text, nothing tells the source the held keys land in.
         submit(id, events, last: true, unjudged: after.result == .text, midWord: after.result)
+    }
+
+    /// Main thread. The replacement follows only when the erase landed, or
+    /// when the field cannot be read. A switch after the erase does not type
+    /// into the app now in front: the tap cannot address a pid. Secure input
+    /// is not read.
+    private func finishIfLanded(_ id: PlanID, _ events: [OutputEvent], handOff: TypedSource?,
+                                origin: pid_t?, expecting: LayoutFixPlanner.EraseExpect, compareText: Bool) {
+        if IsSecureEventInputEnabled() {
+            stopAndKick(id, .secure)
+            return
+        }
+        guard let origin, Self.keyTaker == origin else {
+            stopAndKick(id, .landing)
+            return
+        }
+        switch readLanding(origin: origin, expecting: expecting, compareText: compareText) {
+        case .unreadable, .landed:
+            finish(id, events, handOff: handOff)
+        case .stopped:
+            stopAndKick(id, .landing)
+        }
+    }
+
+    /// One re-read. No retry. When the text before the erase was not read,
+    /// only an unmoved caret stops the replacement; anything else is unreadable.
+    private func readLanding(origin: pid_t, expecting: LayoutFixPlanner.EraseExpect,
+                             compareText: Bool) -> LayoutFixPlanner.EraseLanding {
+        let read = SelectedTextReader.reread(processID: origin, timeout: 0.15)
+        if !compareText, !expecting.selectBack {
+            if let read, read.caret == expecting.caretBefore, read.selectionLength == 0 { return .stopped }
+            return .unreadable
+        }
+        return LayoutFixPlanner.afterErase(read, expecting: expecting)
+    }
+
+    /// The replacement must not follow. Logs the stop on this thread, the
+    /// same line the tap logs, and kicks so the swallowed key is discarded
+    /// rather than sent on.
+    private func stopAndKick(_ id: PlanID, _ reason: StopReason) {
+        let accepted = stateLock.withLock { () -> Bool in
+            guard gate.stopRemainder(id, reason) else { return false }
+            Self.logSkips(gate.takeSkips())
+            return true
+        }
+        if accepted { postKick() }
     }
 
     /// Main thread. `then(true)` once ⌘ is up, checked every 15 ms as the
