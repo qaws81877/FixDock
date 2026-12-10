@@ -70,11 +70,14 @@ if (( DEV )); then
     EXECUTABLE="FixDockDeveloper"
     APP_BUNDLE_ID="io.github.qaws81877.fixdock.dev"
     OPTIMIZATION=(-Onone)
+    # Developer-only code (the scanner receiver's typing check) exists only here.
+    DEV_FLAGS=(-D FIXDOCK_DEVELOPER)
 else
     APP_NAME="FixDock"
     EXECUTABLE="FixDock"
     APP_BUNDLE_ID="io.github.qaws81877.fixdock"
     OPTIMIZATION=(-O)
+    DEV_FLAGS=()
 fi
 
 if ! xcrun --show-sdk-path >/dev/null 2>&1; then
@@ -130,8 +133,9 @@ fi
 
 if (( TYPECHECK )); then
     echo "▸ Typechecking ${#APP_SOURCES} files against $(basename "$SDK")…"
+    # With the developer flag, so developer-only code is checked too.
     TYPECHECK_OUT="$(swiftc -typecheck -swift-version 5 \
-        -target arm64-apple-macosx14.0 -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${LOCAL_FEED_FLAGS[@]}" \
+        -target arm64-apple-macosx14.0 -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${LOCAL_FEED_FLAGS[@]}" -D FIXDOCK_DEVELOPER \
         "${APP_SOURCES[@]}" 2>&1)" || { print -r -- "$TYPECHECK_OUT"; exit 1; }
     print -r -- "$TYPECHECK_OUT"
     if [[ "$TYPECHECK_OUT" == *"warning:"* ]]; then
@@ -145,7 +149,7 @@ fi
 mkdir -p build
 echo "▸ Compiling ${#APP_SOURCES} files against $(basename "$SDK")…"
 swiftc "${OPTIMIZATION[@]}" -swift-version 5 \
-    -target arm64-apple-macosx14.0 -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${LOCAL_FEED_FLAGS[@]}" \
+    -target arm64-apple-macosx14.0 -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${LOCAL_FEED_FLAGS[@]}" "${DEV_FLAGS[@]}" \
     "${APP_SOURCES[@]}" -o "build/$EXECUTABLE"
 
 echo "▸ Assembling $APP_NAME.app…"
