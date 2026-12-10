@@ -187,7 +187,7 @@ final class LayoutFixWordListTests: XCTestCase {
         let words = [LayoutFixWord(text: "fixdock", kind: .alwaysFix), LayoutFixWord(text: "주말", kind: .alwaysFix),
                      LayoutFixWord(text: "dkdk", kind: .neverChange)]
         do {
-            let data = try SettingsBackup.exportData(settings: ["layoutFixEnabled": true], layoutFixWords: words,
+            let data = try SettingsBackup.exportData(.full, domain: ["layoutFixEnabled": true], layoutFixWords: words,
                                                      appVersion: "0.0.0", exportedAt: Date(timeIntervalSince1970: 0))
             guard case .success(let contents) = SettingsBackup.parse(data) else { throw NSError(domain: "parse", code: 1) }
             expect(contents.layoutFixWords == words && contents.plain["layoutFixEnabled"] as? Bool == true,

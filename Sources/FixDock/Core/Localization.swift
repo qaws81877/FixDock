@@ -991,11 +991,14 @@ struct Strings {
     let backupTitle: String
     let backupCaption: String
     let backupExport: String
+    let backupExportPreset: String
     let backupImport: String
     let backupExportFailed: String
     let backupImportInvalid: String
     let backupImportConfirmTitle: String
     let backupImportConfirmMessageFormat: String
+    let backupImportPresetConfirmTitle: String
+    let backupImportPresetConfirmMessageFormat: String
     let backupImportConfirm: String
     let backupSafetyFailed: String
     let backupLayoutFixWordsSkipped: String
@@ -1980,13 +1983,16 @@ struct Strings {
         tabAdvanced: "Advanced",
         advancedCancel: "Cancel",
         backupTitle: "Settings backup",
-        backupCaption: "Save FixDock's settings to a file, or bring them back from one: installed tools, each tool's options, snippets and shortcuts. Window positions, update checks and this Mac's permissions stay out.",
+        backupCaption: "Save FixDock's settings to a file, or bring them back from one: installed tools, each tool's options, snippets and shortcuts. Window positions, update checks and this Mac's permissions stay out. A preset holds only the setup, to hand to a colleague: no snippets, word lists, picked apps, sites, folders or pictures.",
         backupExport: "Export…",
+        backupExportPreset: "Export Preset…",
         backupImport: "Import…",
         backupExportFailed: "The settings file could not be saved.",
         backupImportInvalid: "This file is not a FixDock settings backup, or a newer FixDock made it. Nothing was changed.",
         backupImportConfirmTitle: "Import settings from this file?",
         backupImportConfirmMessageFormat: "The settings in the file overwrite the current ones, and FixDock relaunches. The current settings are saved first in %@.",
+        backupImportPresetConfirmTitle: "Import the setup from this preset?",
+        backupImportPresetConfirmMessageFormat: "Only the setup changes: installed tools, each tool's options, shortcuts and the panel layout. Your snippets, word lists, picked apps, sites, folders and pictures stay as they are, and permissions are still yours to grant. FixDock relaunches. The current settings are saved first in %@.",
         backupImportConfirm: "Import and Relaunch",
         backupSafetyFailed: "The current settings could not be saved first, so nothing was imported.",
         backupLayoutFixWordsSkipped: "The settings were imported, but the layout fix's word list file could not be read, so its words were left as they were.",
