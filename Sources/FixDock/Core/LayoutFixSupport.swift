@@ -105,6 +105,7 @@ struct Lexicon {
     /// the while-typing rank limit, or a Korean added word.
     private let commonBefore: [Int32]
     let keyModel: KeyTrigram
+    private let held = HeldCounts()
 
     var count: Int { words.count }
 
@@ -205,14 +206,17 @@ struct Lexicon {
         ranks[range(startingWith: keys)].min().map(Int.init)
     }
 
-    /// How many words end with `keys` (`atEnd`) or hold them anywhere. A scan:
-    /// rules C8 and M9 ask only once everything else agreed.
+    /// How many words end with `keys` (`atEnd`) or hold them anywhere. A scan
+    /// the first time `keys` are asked, then kept: rules C8 and M9 ask about
+    /// the same few tails, at a key, under the typing tap's lock.
     func count(holding keys: [UInt8], atEnd: Bool) -> Int {
-        words.reduce(0) { total, word in
-            let holds = atEnd ? word.count > keys.count && word.suffix(keys.count).elementsEqual(keys)
-                : word.count > keys.count && word.indices.dropLast(keys.count - 1)
-                    .contains { word[$0..<$0 + keys.count].elementsEqual(keys) }
-            return total + (holds ? 1 : 0)
+        held.count(keys, atEnd: atEnd) {
+            words.reduce(0) { total, word in
+                let holds = atEnd ? word.count > keys.count && word.suffix(keys.count).elementsEqual(keys)
+                    : word.count > keys.count && word.indices.dropLast(keys.count - 1)
+                        .contains { word[$0..<$0 + keys.count].elementsEqual(keys) }
+                return total + (holds ? 1 : 0)
+            }
         }
     }
 
@@ -220,6 +224,27 @@ struct Lexicon {
     func hasCommonWord(startingWith keys: [UInt8]) -> Bool {
         let range = range(startingWith: keys)
         return commonBefore[range.upperBound] > commonBefore[range.lowerBound]
+    }
+}
+
+/// What `Lexicon.count(holding:atEnd:)` found, by keys, shared by the
+/// lexicon's copies. Its callers ask only about the Korean tails' keys, so it
+/// stays small.
+private final class HeldCounts {
+    private struct Asked: Hashable {
+        let keys: [UInt8]
+        let atEnd: Bool
+    }
+
+    private let lock = NSLock()
+    private var counts: [Asked: Int] = [:]
+
+    func count(_ keys: [UInt8], atEnd: Bool, scan: () -> Int) -> Int {
+        let asked = Asked(keys: keys, atEnd: atEnd)
+        if let known = lock.withLock({ counts[asked] }) { return known }
+        let found = scan()
+        lock.withLock { counts[asked] = found }
+        return found
     }
 }
 
@@ -776,23 +801,31 @@ struct LayoutFixRules {
     /// P2 (owner rule P2-3: no Korean slip may change): the keys, in key space,
     /// are one slip from a Korean word, a key added, dropped or two neighbours
     /// swapped (gladdmf is 힘을 with ㅇ twice); `prefix`: from the start of one.
-    private func readsAsKoreanSlip(_ keySpace: [Character], prefix: Bool = false) -> Bool {
-        let isKorean = { (variant: [Character]) -> Bool in
-            let bytes = Array(String(variant).utf8)
-            return prefix ? self.hangul.hasWord(startingWith: bytes) : self.hangulReading(bytes).rank != nil
+    /// The keys a slip may add, in key space.
+    private static let slipKeys = Array("qwertyuiopasdfghjklzxcvbnmQWERTOP".utf8)
+
+    /// `keys` is key space, which is ASCII. Each variant is made in one
+    /// buffer and put back, as this runs at a key under the tap's lock.
+    private func readsAsKoreanSlip(_ keys: [UInt8], prefix: Bool = false) -> Bool {
+        func isKorean(_ variant: [UInt8]) -> Bool {
+            prefix ? hangul.hasWord(startingWith: variant) : hangulReading(variant).rank != nil
         }
-        let alphabet = Array("qwertyuiopasdfghjklzxcvbnmQWERTOP")
-        for i in 0...keySpace.count {
-            for key in alphabet {
-                var added = keySpace; added.insert(key, at: i)
-                if isKorean(added) { return true }
+        var variant = keys
+        variant.reserveCapacity(keys.count + 1)
+        for i in 0...keys.count {
+            for key in Self.slipKeys {
+                variant.insert(key, at: i)
+                if isKorean(variant) { return true }
+                variant.remove(at: i)
             }
-            guard i < keySpace.count else { continue }
-            var dropped = keySpace; dropped.remove(at: i)
-            if !dropped.isEmpty, isKorean(dropped) { return true }
-            if i + 1 < keySpace.count {
-                var swapped = keySpace; swapped.swapAt(i, i + 1)
-                if isKorean(swapped) { return true }
+            guard i < keys.count else { continue }
+            let dropped = variant.remove(at: i)
+            if !variant.isEmpty, isKorean(variant) { return true }
+            variant.insert(dropped, at: i)
+            if i + 1 < keys.count {
+                variant.swapAt(i, i + 1)
+                if isKorean(variant) { return true }
+                variant.swapAt(i, i + 1)
             }
         }
         return false
@@ -859,7 +892,7 @@ struct LayoutFixRules {
             if typedIn == .hangul2 {
                 let shortStem = stem.count < 5 && !stem.allSatisfy(\.isUppercase) && !stem.contains(where: \.isNumber)
                 guard !shortStem || isShortStemOn2Set(stem) else { continue }
-                if shortStem, readsAsKoreanSlip(korean.compactMap { $0 }) { continue }
+                if shortStem, readsAsKoreanSlip(Array(String(korean.compactMap { $0 }).utf8)) { continue }
                 let read = HangulTwoSet.hangul(fromKeySpace: String(korean[..<split].map { $0.map(String.init) ?? "" }.joined()))
                 // A version name (v2, ㅍ2) is no laugh: the digit says so.
                 let consonantsOnly = !stem.contains(where: \.isNumber)
@@ -968,7 +1001,7 @@ struct LayoutFixRules {
             if command || latin.hasWord(startingWith: readings.english) { return nil }
             return .change(to: .hangul2, text: HangulTwoSet.hangul(fromKeySpace: other.keys))
         case .hangul2:
-            if hangul.hasWord(startingWith: readings.korean) || readsAsKoreanSlip(Array(typed.keys), prefix: true) { return nil }
+            if hangul.hasWord(startingWith: readings.korean) || readsAsKoreanSlip(Array(typed.keys.utf8), prefix: true) { return nil }
             return .change(to: .latin, text: readings.englishText)
         }
     }
@@ -1120,7 +1153,7 @@ struct LayoutFixRules {
             let typed = HangulTwoSet.hangul(fromKeySpace: String(decoding: readings.korean, as: UTF8.self))
             let command = Self.technicalWords.contains(english) && !hangul.hasWord(startingWith: readings.korean)
                 && !Self.isHangulSyllables(typed)
-                && !readsAsKoreanSlip(Array(String(decoding: readings.korean, as: UTF8.self)), prefix: true)
+                && !readsAsKoreanSlip(readings.korean, prefix: true)
             // M8c: a common English word starts with the keys, and the Korean
             // reading opens with a jamo on its own (ㄴㅅㅁ sta, ㅛㅐㅕ you, ㅎㄷㅅ get),
             // which no Korean word typed on purpose does, unless it is chat:
@@ -1138,7 +1171,7 @@ struct LayoutFixRules {
                 } else if Self.isChatShape(typed) {
                     return false
                 }
-                return !readsAsKoreanSlip(Array(String(decoding: readings.korean, as: UTF8.self)), prefix: true)
+                return !readsAsKoreanSlip(readings.korean, prefix: true)
             } ?? false
             guard command || word else { return .keep(.m1) }
         }
@@ -1170,7 +1203,7 @@ struct LayoutFixRules {
             // M3a: a whole command counts too (node), unless the keys are a Korean slip.
             guard latin.hasCommonWord(startingWith: readings.english)
                     || (Self.technicalWords.contains(String(decoding: readings.english, as: UTF8.self))
-                        && !readsAsKoreanSlip(Array(String(decoding: readings.korean, as: UTF8.self)), prefix: true))
+                        && !readsAsKoreanSlip(readings.korean, prefix: true))
             else { return .keep(.m3) }
             return .change(to: .latin, text: readings.englishText)
         }
