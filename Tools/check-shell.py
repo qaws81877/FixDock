@@ -63,6 +63,7 @@ URL_SCAN_ROOTS = [
     ".github",
     "build.sh",
     "Package.swift",
+    "Tests",
     "README.md",
     "NOTICE",
     "CHANGELOG.md",
@@ -253,7 +254,6 @@ def main():
         "Sources/NowPlayingAdapter",
         "Sources/HIDEventSystem",
         "Sources/VMStatisticsCompat",
-        "Tests",
         "ReleaseAssets",
     ):
         if (ROOT / leftover).exists():
@@ -570,8 +570,9 @@ def main():
             errors += fail(f"{path.name} calls NSLog; remove temporary log lines before committing")
 
     package = (ROOT / "Package.swift").read_text(encoding="utf-8")
-    if package.count("Target(") != 1 or "dependencies:" in package:
-        errors += fail("Package.swift must keep one target and no dependencies")
+    # The app target and its one test target (Tests/FixDockTests); no package dependencies.
+    if package.count("Target(") != 2 or package.count(".testTarget(") != 1 or ".package(" in package:
+        errors += fail("Package.swift must keep the app target, one test target and no package dependencies")
 
     # Words a person reads come from the string tables, in both languages.
     lexicon = set((ROOT / "Resources/Lexicon/en.txt").read_text(encoding="utf-8").split())
