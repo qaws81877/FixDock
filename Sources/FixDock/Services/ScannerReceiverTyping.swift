@@ -25,8 +25,9 @@ struct HIDEventSink: ScannerKeySink {
 /// events, the way text snippets type, so the input source does not matter.
 enum ScannerReceiverTyping {
     /// The live half of the conditions. The receiver's switch, pause and app
-    /// list come from its settings.
-    static func conditions(receiving: Bool, paused: Bool, frontAppAllowed: Bool) -> ScannerTypingConditions {
+    /// list come from its settings, the focus from a `ScannerFocusTracker`.
+    static func conditions(receiving: Bool, paused: Bool, frontAppAllowed: Bool,
+                           focusInPlace: Bool) -> ScannerTypingConditions {
         ScannerTypingConditions(
             receiving: receiving, paused: paused,
             sessionOnScreen: SessionActivity.shared.isActive,
@@ -34,32 +35,47 @@ enum ScannerReceiverTyping {
             secureInput: IsSecureEventInputEnabled(),
             accessibility: AXIsProcessTrusted(),
             frontAppAllowed: frontAppAllowed,
+            focusInPlace: focusInPlace,
             modifiersHeld: CGEventSource.flagsState(.combinedSessionState).rawValue & ScannerTyping.modifierMask != 0)
     }
 
-    /// Types `fields` once every condition holds. A held modifier is waited
-    /// out, re-reading every condition on each check; anything else answers
-    /// at once. `done(nil)` after posting, `done(block)` with nothing posted.
+    /// Types `fields` one part at a time (`ScannerTyping.parts`), each once
+    /// every condition for that part (`conditions(part)`) holds, with
+    /// `ScannerTyping.partPause` after each. A held modifier is waited out,
+    /// re-reading every condition on each check; anything else answers at
+    /// once: `held` before the first part, `stopped` before a later one, and
+    /// nothing more of the record is typed.
     static func typeWhenReady(_ fields: [ScannerLinkField], between: ScannerLinkOutputKey, end: ScannerLinkOutputKey,
-                              conditions: @escaping () -> ScannerTypingConditions, sink: ScannerKeySink,
+                              conditions: @escaping (_ part: Int) -> ScannerTypingConditions, sink: ScannerKeySink,
                               after: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
                                   DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
                               },
-                              polls: Int = ScannerTyping.modifierPolls,
-                              done: @escaping (ScannerTypingConditions.Block?) -> Void) {
-        let block = conditions().block(for: fields)
+                              done: @escaping (ScannerTypingOutcome) -> Void) {
+        typePart(0, of: ScannerTyping.parts(fields, between: between, end: end), fields: fields,
+                 conditions: conditions, sink: sink, after: after, polls: ScannerTyping.modifierPolls, done: done)
+    }
+
+    private static func typePart(_ part: Int, of parts: [[OutputEvent]], fields: [ScannerLinkField],
+                                 conditions: @escaping (Int) -> ScannerTypingConditions, sink: ScannerKeySink,
+                                 after: @escaping (TimeInterval, @escaping () -> Void) -> Void,
+                                 polls: Int, done: @escaping (ScannerTypingOutcome) -> Void) {
+        guard part < parts.count else { return done(.typed) }
+        let block = conditions(part).block(for: fields)
         if block == .modifierHeld, polls > 0 {
             after(ScannerTyping.modifierPoll) {
-                typeWhenReady(fields, between: between, end: end, conditions: conditions, sink: sink,
-                              after: after, polls: polls - 1, done: done)
+                typePart(part, of: parts, fields: fields, conditions: conditions, sink: sink,
+                         after: after, polls: polls - 1, done: done)
             }
             return
         }
-        if let block { return done(block) }
-        for event in events(for: ScannerTyping.output(fields, between: between, end: end)) {
+        if let block { return done(part == 0 ? .held(block) : .stopped(block, beforePart: part)) }
+        for event in events(for: parts[part]) {
             sink.post(event)
         }
-        done(nil)
+        after(ScannerTyping.partPause) {
+            typePart(part + 1, of: parts, fields: fields, conditions: conditions, sink: sink,
+                     after: after, polls: ScannerTyping.modifierPolls, done: done)
+        }
     }
 
     /// A key down and up for each output event, from a source carrying the
@@ -83,7 +99,7 @@ enum ScannerReceiverTyping {
                     events.append(withoutModifiers(event))
                 }
             case .keyDown, .keyUp:
-                // The receiver never holds a key; `ScannerTyping.output` makes neither.
+                // The receiver never holds a key; `ScannerTyping.parts` makes neither.
                 continue
             }
         }
@@ -94,5 +110,57 @@ enum ScannerReceiverTyping {
     static func withoutModifiers(_ event: CGEvent) -> CGEvent {
         event.flags = []
         return event
+    }
+}
+
+/// The focus of the front app before each part of one record, compared with
+/// where the record's first part went. Asks no role (`ScannerFocusReading`).
+final class ScannerFocusTracker {
+    private var start: AXUIElement?
+    /// The latest reading, for the diagnostics log; nil with no focused element.
+    private(set) var last: ScannerFocusReading?
+
+    /// Part 0 takes the focused element as the record's start.
+    func reading(part: Int, processID: pid_t) -> ScannerFocusReading? {
+        last = read(part: part, processID: processID)
+        return last
+    }
+
+    private func read(part: Int, processID: pid_t) -> ScannerFocusReading? {
+        let app = AXUIElementCreateApplication(processID)
+        AXUIElementSetMessagingTimeout(app, Self.timeout)
+        guard let focused = Self.element(app, kAXFocusedUIElementAttribute), !CFEqual(focused, app) else { return nil }
+        AXUIElementSetMessagingTimeout(focused, Self.timeout)
+        if part == 0 { start = focused }
+        guard let start else { return nil }
+        let isText = Self.value(focused, kAXSelectedTextRangeAttribute) != nil
+        if CFEqual(focused, start) { return ScannerFocusReading(isStart: true, isText: isText, nearStart: true) }
+        // Ancestors strictly below the window (or the app, for an element without one).
+        let top = Self.element(start, kAXWindowAttribute) ?? app
+        func ancestors(_ element: AXUIElement) -> [AXUIElement] {
+            var chain: [AXUIElement] = [], current = element
+            while chain.count < Self.maxDepth, let parent = Self.element(current, kAXParentAttribute),
+                  !CFEqual(parent, top), !CFEqual(parent, app) {
+                chain.append(parent)
+                current = parent
+            }
+            return chain
+        }
+        let startAncestors = ancestors(start)
+        let near = ancestors(focused).contains { mine in startAncestors.contains { CFEqual($0, mine) } }
+        return ScannerFocusReading(isStart: false, isText: isText, nearStart: near)
+    }
+
+    private static let timeout: Float = 0.25
+    private static let maxDepth = 64
+
+    private static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+        guard let raw = value(element, attribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        return (raw as! AXUIElement)
+    }
+
+    private static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
     }
 }

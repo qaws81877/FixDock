@@ -5,9 +5,10 @@
 import Foundation
 
 // The pure half of the scanner receiver's typing: what a record becomes as
-// output (the typing tap's own `OutputEvent`), and the checks that must all
-// pass right before anything is typed. `Services/ScannerReceiverTyping.swift`
-// reads the live state and posts the events.
+// output (the typing tap's own `OutputEvent`), cut into the parts typed one
+// at a time, and the checks that must all pass right before each part.
+// `Services/ScannerReceiverTyping.swift` reads the live state and posts the
+// events.
 
 enum ScannerTyping {
     /// `kVK_Tab` and `kVK_Return`: the same physical keys on every layout.
@@ -18,17 +19,23 @@ enum ScannerTyping {
     static let modifierPolls = 66
     /// Shift, Control, Option and Command among `CGEventFlags`.
     static let modifierMask: UInt64 = 1 << 17 | 1 << 18 | 1 << 19 | 1 << 20
+    /// The wait after each part, so the app has handled a Tab or Return (and
+    /// moved its focus) before the next part's checks read where the focus is.
+    /// Posted in one burst, a browser took the next value before the Tab.
+    static let partPause: TimeInterval = 0.15
 
     /// Every value as Unicode text, `between` after each value but the last
-    /// and `end` after the last. No key carries a modifier.
-    static func output(_ fields: [ScannerLinkField], between: ScannerLinkOutputKey,
-                       end: ScannerLinkOutputKey) -> [OutputEvent] {
-        var events: [OutputEvent] = []
+    /// and `end` after the last, each value and each key a part of its own:
+    /// the focus can move only between parts, never inside a value. No key
+    /// carries a modifier.
+    static func parts(_ fields: [ScannerLinkField], between: ScannerLinkOutputKey,
+                      end: ScannerLinkOutputKey) -> [[OutputEvent]] {
+        var parts: [[OutputEvent]] = []
         for (index, field) in fields.enumerated() {
-            events += OutputEvent.typing(field.value)
-            if let key = stroke(index == fields.count - 1 ? end : between) { events.append(.key(key)) }
+            parts.append(OutputEvent.typing(field.value))
+            if let key = stroke(index == fields.count - 1 ? end : between) { parts.append([.key(key)]) }
         }
-        return events
+        return parts
     }
 
     private static func stroke(_ key: ScannerLinkOutputKey) -> KeyStroke? {
@@ -40,10 +47,38 @@ enum ScannerTyping {
     }
 }
 
-/// What is true right before a record is typed. `block(for:)` checks it in
-/// the order of the receiver's design: on and not paused, the session on
-/// screen and unlocked, no secure input, Accessibility granted, the front app
-/// allowed, the values valid, no modifier held.
+/// Where the focus is right before a part of a record, as Accessibility
+/// answers it without asking a role (a role query switches a Chromium app's
+/// renderers into full accessibility mode).
+struct ScannerFocusReading: Equatable {
+    /// The element the record's first part went to.
+    var isStart: Bool
+    /// It answers a selected text range: a field with a caret.
+    var isText: Bool
+    /// It has an ancestor in common with the start element below their window,
+    /// such as the same web page. A browser's address bar shares only the window.
+    var nearStart: Bool
+
+    /// A part goes to the element the record started in, or to a field next
+    /// to it: the next field of a form. Never to a field elsewhere in the
+    /// window, nor to a button.
+    var allowsTyping: Bool { isStart || (isText && nearStart) }
+}
+
+/// How a record went: typed whole; held back with nothing typed, to be tried
+/// again; or stopped before part `beforePart` (0-based), the parts before it
+/// typed, so trying it again would type them twice.
+enum ScannerTypingOutcome: Equatable {
+    case typed
+    case held(ScannerTypingConditions.Block)
+    case stopped(ScannerTypingConditions.Block, beforePart: Int)
+}
+
+/// What is true right before a part of a record is typed. `block(for:)`
+/// checks it in the order of the receiver's design: on and not paused, the
+/// session on screen and unlocked, no secure input, Accessibility granted, the
+/// front app allowed and the focus still in place, the values valid, no
+/// modifier held.
 struct ScannerTypingConditions: Equatable {
     var receiving: Bool
     var paused: Bool
@@ -52,20 +87,23 @@ struct ScannerTypingConditions: Equatable {
     var secureInput: Bool
     var accessibility: Bool
     var frontAppAllowed: Bool
+    /// `ScannerFocusReading.allowsTyping` for this part; false with no focused element.
+    var focusInPlace: Bool
     var modifiersHeld: Bool
 
     enum Block: Equatable {
         case off, paused, locked, secureInput, noPermission, focusBlocked, invalid, modifierHeld
     }
 
-    /// Nil when `fields` may be typed now; otherwise the first check that fails.
+    /// Nil when the next part of `fields` may be typed now; otherwise the
+    /// first check that fails.
     func block(for fields: [ScannerLinkField]) -> Block? {
         if !receiving { return .off }
         if paused { return .paused }
         if !sessionOnScreen || screenLocked { return .locked }
         if secureInput { return .secureInput }
         if !accessibility { return .noPermission }
-        if !frontAppAllowed { return .focusBlocked }
+        if !frontAppAllowed || !focusInPlace { return .focusBlocked }
         if !ScannerLink.isValidRecord(fields) { return .invalid }
         if modifiersHeld { return .modifierHeld }
         return nil
