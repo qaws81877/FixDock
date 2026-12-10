@@ -6,7 +6,8 @@
 import PackageDescription
 
 // FixDock is built with build.sh, which pins the macOS SDK and assembles the
-// .app bundle. `swift build` compiles the executable only.
+// .app bundle. `swift build` compiles the executable only. `swift test` runs
+// the pure-logic tests in Tests/FixDockTests against it (no signing, no app run).
 let package = Package(
     name: "FixDock",
     platforms: [.macOS(.v14)],
@@ -17,6 +18,12 @@ let package = Package(
         .executableTarget(
             name: "FixDock",
             path: "Sources/FixDock"
+        ),
+        .testTarget(
+            name: "FixDockTests",
+            dependencies: ["FixDock"],
+            path: "Tests/FixDockTests",
+            exclude: ["Corpus"]
         )
     ]
 )

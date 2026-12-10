@@ -1,0 +1,350 @@
+# Broad corpus, written for FixDock (2026-11-15). Replayed by LayoutFixBroadTests.
+# '# category: <name>' starts a category. Every other '#' line is a comment.
+# A plain line is typed word by word, each word in its own layout (right) and,
+# when it is one script, in the other layout (wrong).
+# '@ <script> => <meant>' is an edit script: plain text keys in the live source,
+# {ko} {en} pick the source, {bs} Backspace, {obs} Option-Backspace,
+# {ca} Command-A, {left} {right} arrows, {click} a click in the field.
+# The harness types one Space after the script; <meant> is the text before it.
+# '@! ' marks a wrong change accepted by design (D12, risk 14 of
+# docs/typo-switch.md): reported, but the run does not fail on it.
+
+# category: everyday
+오늘 진짜 피곤했어
+밥 먹었어? 나는 아직
+내일 몇 시에 볼까
+그럼 이따가 연락할게요
+아까 말한 거 됐는데 다시 확인해 줄래?
+ㅇㅋ 알겠어
+ㄱㄱ 지금 출발
+ㅋㅋ 그게 말이 돼?
+ㅎㅎ 고마워
+헐 진짜?
+왜 아직도 안 와
+집에 도착하면 문자 줘
+주말에 뭐 해?
+비가 와서 그냥 집에 있었어
+엄마한테 전화 좀 해 봐
+이거 너무 비싼 것 같아요
+저 잠깐 화장실 다녀올게요
+그냥 내가 할게
+다음 주에 다시 얘기하자
+배터리 다 돼서 꺼졌었어
+요즘 일이 너무 많아서 정신없어
+그거 내가 어제 보냈잖아
+혹시 이 근처에 약국 있어요?
+지금 막 끝났어 곧 갈게
+어디야? 다 왔어?
+괜찮으면 같이 가자
+나중에 사진 보내 줄게
+아 깜빡했다 미안
+오늘은 일찍 자야겠다
+그래서 결국 어떻게 됐어?
+됐어 신경 쓰지 마
+할게요 걱정 마세요
+했어요 방금
+안돼 그건 좀
+몰라 나도 처음 들어
+
+# category: counter
+아이폰15 프로 배터리 교체 문의드립니다
+맥북 에어 M3 화면 깨짐 접수했습니다
+액정 수리는 2시간 정도 걸립니다
+배터리 성능 최대치 78퍼센트입니다
+메인보드 교체 비용은 별도로 안내드릴게요
+11월 20일 오후 3시에 방문 예약 잡아 드렸어요
+시리얼 번호 C02XK1ABJG5J 확인 부탁드립니다
+수리 완료되면 문자로 알려 드리겠습니다
+후면 카메라 렌즈만 교체하면 됩니다
+충전 포트에 이물질이 있어서 청소했습니다
+리퍼 제품으로 교환 가능합니다
+보증 기간이 지나서 유상 수리입니다
+견적은 189,000원 나왔습니다
+아이패드 프로 11인치 터치 불량
+애플워치 시리즈9 배터리 부풀어 올랐어요
+에어팟 프로 2세대 왼쪽 소리 안 남
+데이터 백업하고 오셔야 해요
+점검 결과 침수 흔적이 있습니다
+키보드 일부 키 안 눌림 증상
+트랙패드 클릭이 안 돼요
+부품 주문 들어갔고 이틀 걸립니다
+고객님 성함과 연락처 남겨 주세요
+접수번호 R2611150042 입니다
+오늘 영업은 오후 7시까지입니다
+화면 밝기 자동 조절 끄고 다시 확인해 보세요
+진단 프로그램 돌려 보니 정상입니다
+스피커 그릴 막혀서 소리가 작아요
+카메라 초점이 안 잡힙니다
+배터리 교체 후 재부팅 한 번 해 주세요
+수리 기사님이 직접 연락드릴 예정입니다
+
+# category: loanwords
+디스코드에서 얘기해
+깃허브에 올려 놨어
+유튜브 보다가 잤어
+스타벅스 앞에서 만나
+카카오톡으로 보내 줘
+넷플릭스 새로 나온 거 봤어?
+인스타그램 스토리 올렸어
+노트북 충전기 챙겼어?
+블루투스 연결이 자꾸 끊겨
+와이파이 비밀번호 뭐야
+업데이트 하고 나서 느려졌어
+앱스토어에서 다운로드 받아
+스마트폰 케이스 바꿨어
+키보드 마우스 세트로 샀어
+프린터 잉크 떨어졌어
+슬랙에 링크 남겨 둘게
+노션 페이지 공유해 줄게
+피그마 파일 확인해 주세요
+줌 회의 링크 보내 드렸어요
+크롬 브라우저 캐시 지워 봐
+
+# category: names
+김민수 씨 계세요?
+이지은 고객님 수리 완료되었습니다
+박서준이랑 같이 왔어
+서울역에서 기다릴게
+부산 해운대 가 봤어?
+강남역 11번 출구
+판교 테크노밸리 근처
+제주도 여행 계획 짜자
+삼성전자 서비스센터
+현대자동차 판매점
+네이버 지도에서 찾아봐
+당근마켓에 올렸어
+쿠팡 로켓배송 시켰어
+배달의민족으로 주문했어
+대구 동성로에서 만나
+최유진 팀장님께 전달해 주세요
+정하늘 매니저님 오늘 휴무예요
+광화문 교보문고 앞
+인천공항 제2터미널
+성수동 카페 거리
+
+# category: english
+Thanks for waiting, the repair is done.
+Could you bring the charger next time?
+I don't think it's broken.
+It's under warranty until March.
+We've replaced the battery and the screen.
+Please back up your data before you come in.
+The technician will call you tomorrow morning.
+Sorry, we're closed on Sundays.
+Your device is ready for pickup.
+Let me check the serial number again.
+Unfortunately the logic board needs replacing.
+She's waiting at the front desk.
+They'll ship the parts on Monday.
+I can't hear anything from the left earbud.
+The keyboard keys are sticky and unresponsive.
+Approximately two hours, maybe less.
+Congratulations on your new MacBook!
+Accessibility settings are under System Settings.
+That was surprisingly straightforward.
+Absolutely, no problem at all.
+The NASA and FBI files were declassified.
+Ask the IT team about VPN access.
+Bring your ID and the receipt, please.
+John, Emily and Michael are coming too.
+Seoul is colder than London this week.
+The quick brown fox jumps over the lazy dog.
+Mmm, sounds delicious.
+Whatever works for you works for me.
+These photographs are extraordinary.
+I'm sure we'll figure it out.
+hello again
+yes please
+okay thanks
+see you later
+good morning everyone
+
+# category: technical
+git status
+git commit -m "fix typo"
+git push origin main
+ls -la
+cd ~/Developer
+npm install --save-dev
+brew install ripgrep
+sudo shutdown -h now
+python3 -m venv .venv
+open README.md
+let userName = getUserName()
+func fetchData(completion:)
+max_retry_count = 3
+const isReady = true;
+self.view.backgroundColor
+print(error.localizedDescription)
+http://github.com/qaws81877/fixdock
+support@example.com
+version 1.1.2 build 14
+macOS 14.5 Sonoma
+iOS 18.1 beta
+#fixdock @minsu
+config.yaml
+Package.swift
+index.html
+main.py
+docker compose up -d
+kubectl get pods
+curl -I localhost:8080
+ssh user@192.168.0.10
+
+# category: mixed
+PR을 올렸어요
+API는 아직 안 바뀜
+iOS 업데이트 했어?
+macOS에서만 생겨요
+USB-C 케이블 있어?
+Wi-Fi가 자꾸 끊겨요
+"확인" 버튼을 눌러 주세요
+(오후 3시 예정)
+[긴급] 서버 점검 안내
+이거 진짜 good idea 같아
+오늘 meeting 몇 시야?
+deadline이 내일이라 바빠
+그 버그 fix 했어
+code review 부탁드려요
+Slack 말고 Discord로 와
+README 파일 좀 읽어 봐
+FixDock 새 버전 나왔어
+그거 OK 했어
+일단 backup 먼저 하자
+'수리 중' 상태입니다
+
+# category: short
+나
+너
+그
+이
+저
+네
+응
+왜
+뭐
+안
+잘
+꼭
+좀
+또
+다
+제
+더
+I
+a
+an
+is
+it
+to
+go
+up
+we
+so
+do
+no
+ok
+by
+on
+in
+at
+of
+my
+me
+he
+us
+or
+if
+as
+be
+yes
+hi
+yo
+eh
+ah
+oh
+wow
+why
+cat
+run
+key
+fix
+mac
+pro
+app
+tab
+log
+bug
+dev
+
+# category: edits
+@ {en}dkssx{bs}ud => 안녕 
+@ {en}dkssud{bs}{bs}ud => 안녕 
+@ {en}gksrmf {bs}{bs}{bs}{bs}{bs}{bs}{bs}gksrmf => 한글 
+@ {en}x {ca}dkssud => 안녕 
+@ {en}hello {obs}dkssud => 안녕 
+@ {en}rkatk{left}{right}gkqslek => 감사합니다 
+@! {en}rkatk{click}gkqslek => 감사합니다 
+@ {ko}hellp{bs}o => hello 
+@ {ko}hello{bs}{bs}lo => hello 
+@ {ko}x {ca}please => please 
+@ {ko}thanks {obs}thanks => thanks 
+@ {ko}wor{left}{right}k => work 
+@ {en}qkxjfl{bs}{bs}{bs}{bs}{bs}oxjfl => 배터리
+@ {en}tnfl {bs}{bs}{bs}{bs}{bs}tnfl => 수리 
+@ {ko}batteru{bs}y => battery
+@ {ko}screen{ca}screen => screen 
+@ {en}gkfrp{bs}{bs}rp => 할게 
+@ {en}dho dksdhr{bs}k => 왜 안와
+@ {ko}don't => don't 
+@ {ko}it's{bs}{bs}{bs}s => is 
+
+# category: code-switch
+# Rules C8 and M9 (2026-11-20): an English word with a Korean tail glued on,
+# typed in one source. Plain lines are typed right and must stay; '@' lines
+# are typed in one source and must split.
+ㅋㅋㅋ했어 ㅋㅋㅋㅋ했어 ㅁㄴㅇㄹ에 아이폰15에 폰15에 3번에 맥북에 애교에
+cargo desk task dark kiosk husk embargo
+오늘 staging에 deploy할게요
+@ {en}stagingdp => staging에
+@ {en}deploygkfrpdy => deploy할게요
+@ {en}mergegowntpdy => merge해주세요
+@ {en}commitgoTdj => commit했어
+@ {en}pushgoTdjdy => push했어요
+@ {en}buildgkfrpdy => build할게요
+@ {en}serverdp => server에
+@ {en}serverdptj => server에서
+@ {en}testfmf => test를
+@ {en}releasesms => release는
+@ {en}PRdp => PR에
+@ {en}PRdmf => PR을
+@ {en}APIdptj => API에서
+@ {en}Githubdp => Github에
+@ {en}Reactfh => React로
+@ {en}v2dp => v2에
+@ {en}claudedprp => claude에게
+@ {en}dockerfh => docker로
+@ {en}reviewwnd => review중
+@ {en}updateehoTdjdy => update됐어요
+@ {ko}stagingdp => staging에
+@ {ko}deploygkfrpdy => deploy할게요
+@ {ko}mergegowntpdy => merge해주세요
+@ {ko}serverdptj => server에서
+@ {ko}PRdmf => PR을
+@ {ko}Reactfh => React로
+@ {en}dhsmf stagingdp deploygkfrpdy => 오늘 staging에 deploy할게요
+@ {ko}dhsmf stagingdp deploygkfrpdy => 오늘 staging에 deploy할게요
+
+# category: context
+# Rule C9 (2026-11-20): two keys typed in the Latin source right after a
+# Korean word. Common Korean words change; English words and commands stay.
+@ {en}dkssud {en}dl => 안녕 이
+@ {ko}rmrj {en}rj => 그거 거
+@ {ko}dhsmf {en}rj => 오늘 거
+@ {ko}dho {en}dk => 왜 아
+@ {ko}gksrnr {en}vs => 한국 vs
+@ {ko}tjqj {en}rm => 서버 rm
+@ {ko}rmrj {en}go => 그거 go
+@ {ko}dhsmf {en}ok => 오늘 ok
+@ {ko}gkskeh {en}at => 하나도 at
+@ {en}hello {en}dl => hello dl

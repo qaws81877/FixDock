@@ -88,13 +88,22 @@ fi
 # Prefer the macOS 26 SDK when the Command Line Tools have it. The 27 SDK
 # turns SwiftUI property wrappers into macros the Command Line Tools cannot
 # load yet. Kept from the upstream build.
-PINNED_SDK="/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk"
+PINNED_SDK_MAJOR=26
+PINNED_SDK="/Library/Developer/CommandLineTools/SDKs/MacOSX${PINNED_SDK_MAJOR}.sdk"
 if [[ -d "$PINNED_SDK" ]]; then
     # A DEVELOPER_DIR naming a newer Xcode breaks SwiftUI macros against this SDK.
     unset DEVELOPER_DIR
     SDK="$PINNED_SDK"
 else
     SDK="$(xcrun --show-sdk-path)"
+fi
+SDK_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :Version' "$SDK/SDKSettings.plist" 2>/dev/null || echo unknown)"
+echo "▸ macOS SDK $SDK_VERSION: $SDK"
+# CI sets FIXDOCK_REQUIRE_PINNED_SDK so a runner without a macOS 26 SDK fails
+# instead of quietly building against another one.
+if [[ -n "${FIXDOCK_REQUIRE_PINNED_SDK:-}" && "${SDK_VERSION%%.*}" != "$PINNED_SDK_MAJOR" ]]; then
+    echo "✗ macOS SDK $SDK_VERSION, but build.sh expects $PINNED_SDK_MAJOR" >&2
+    exit 1
 fi
 SDK_COMPAT_FLAGS=()
 if [[ "$SDK" == "$PINNED_SDK" ]]; then

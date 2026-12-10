@@ -1,0 +1,42 @@
+# Risk words (2026-11-15), typed right in their own layout.
+# A wrong change on any of them is reported. '# category: <name>' as in broad.txt.
+# category: abbreviations
+asap fyi btw lol omg idk imo tbh brb ttyl wtf lgtm ptal wip eta faq ceo cto cfo kpi okr roi sns kfc bts mbti ktx
+nft gpt llm cdn crm erp saas paas iaas mvp poc ux ui seo sem rsvp aka diy tba tbd etc pls plz thx thnx ty np gg
+gl hf afk dm pm irl ootd ftw smh tmi jmt kbs mbc sbs jtbc tvn lck lck mlb nba nfl ufc fifa dlc rpg fps mmo moba
+cs gs ms ps vs xs ok yt fb ig kt sk lg cj gs hd fhd uhd nfc rfid gps lte wcdma esim
+# category: code
+npm ssh cd ls mv cp rm pwd cat env sed awk tar zip vim git brew make cmake node deno bun tsc jsx tsx kotlin rust
+cargo rustc gcc lldb gdb ffmpeg grep less more tail head sort uniq wc chmod chown kill pkill ps top htop df du
+mount umount sudo su man which whereis echo printf export alias unset source exec eval nohup xargs find locate
+ping dig nslookup curl wget scp rsync ftp sftp tmux screen zsh fish bash dash ksh csh tcsh pip pipx uv poetry
+conda venv pytest jest vite tsx swc esbuild rollup webpack babel eslint prettier mypy ruff black isort tox nox
+fn def let var val mut pub impl dyn ref ptr vec str int uint bool char enum struct trait mod use crate self
+nil null none true false void async await defer go goto chan func return break continue yield lambda
+kbd nav div img src href alt rel btn btn lbl txt cfg conf ini toml yaml json xml csv tsv md rst adoc
+dev prd stg qa uat ci cd pr mr wip fix feat chore refactor docs perf hotfix rebase merge squash stash
+xcrun xcodebuild swiftc swiftpm spm plutil defaults launchctl codesign notarytool hdiutil ditto otool lipo
+# category: ids
+qaws admin root guest user test demo xyz abc qwe asd zxc wer sdf xcv ert dfg cvb rty fgh vbn tyu ghj bnm
+qwer asdf zxcv wasd hjkl jkl uio iop dkdlel rltjr tkdyd wkd xpzm ghkd gks rbf rbfdl dbf qkq cor
+jdoe jsmith kimdh leejw parksh choi lee kim park jung kang cho yoon jang lim han oh seo shin kwon hwang
+# category: short-english
+the and you for are but not can was all any had her his him how its may new now old one our out own say she
+too two use way who why yes yet ago add age air arm art ask bad bag bar bed big bit box boy bus buy car cat
+cut day did die dog dry ear eat egg end eye far fat few fit fly fun gas get got gun guy hat hit hot ice job
+key kid lay leg let lie lot low man map men mix mom net nor odd off oil pay pen per pet pop put raw red rid
+row run sad sat sea see set sex sit six sky son sun tax tea ten tie tip top toy try van war wet win won
+# category: korean-jamo
+ㅋㅋ ㅋㅋㅋ ㅋㅋㅋㅋ ㅎㅎ ㅎㅎㅎ ㅇㅋ ㅇㅇ ㅇㅇㅇ ㄱㄱ ㄱㄱㄱ ㅠㅠ ㅠㅠㅠ ㅜㅜ ㅜㅜㅜ ㄷㄷ ㄷㄷㄷ ㅊㅋ ㅊㅋㅊㅋ
+ㄴㄴ ㄴㄴㄴ ㅅㄱ ㅂㅂ ㅂㅂㅂ ㅎㅇ ㅎㅇㅎㅇ ㄱㅅ ㅈㅅ ㅇㅈ ㅇㅈㅇㅈ ㅁㅊ ㅅㅂ ㅗㅗ ㅡㅡ ㅇㅁㅇ ㅎㄷㄷ ㄹㅇ ㅈㄴ ㅋㄷ
+# elongated chat vowels (re-review N1)
+새ㅐㅐ 해ㅐㅐ 개ㅐㅐ 미ㅣㅣ 새ㅐ 미ㅣ 아ㅏㅏ 네ㅔㅔ
+# category: korean-short
+귤 밥 책 집 물 술 꿈 돈 길 눈 말 몸 문 발 밤 방 빵 산 살 상 섬 손 숲 실 쌀 약 옷 일 잠 장 줄 짐 창 춤 칼 콩 탑 털 팔 펜 풀 핀 학 형
+갈 갑 갔 강 같 걸 겁 곧 곳 굳 굴 금 깃 낫 낮 넋 넓 녹 늘 닭 담 덕 덤 독 돌 동 둘 들 딸 땀 땅 떡 똥 뜻 막 맛 멋 목 묵 밖 벌 법 별 복 볼 봄 북 붓 빛 뼈 뿔 삶 생 선 성 속 솔 쇠 숨 쑥 씨 앞 양 역 엿 열 왕 욕 웃 원 윷 은 음 잔 절 점 정 좀 죽 쥐 즙 찜 철 첫 총 칠 침 탕 톱 통 틈 판 편 폭 표 품 학 한 함 핫 혼 홈 활 흙 힘
+# category: third-key-chat (2026-11-23: a lone jamo before a syllable, typed on purpose)
+ㅇ케 ㅇ케이 ㄱ사 ㄱ사해요 ㅎ하 ㅎ하하 ㅋ큐 ㄴ나 ㅇ아 ㅎ히 ㄱ그 ㅂ바 ㅅ사 ㄷ다 ㅇㅋ요 ㄱㅊ아 ㅁㅊ다 ㅈㅅ해요 ㅎㅇ요 ㅜ와 ㅗ오 ㅏ아 ㅇ어 ㅋ키 ㅎ헤 ㅎ흐 ㅠ비 ㅜ부 ㅇ요 ㅇ예 ㄴ네 ㅈ저 ㅇ왜 ㅇ음 ㅇ응 ㅎ흠 ㅁ뭐 ㄱ걍 ㄱ고 ㅂ빠 ㅉ짱
+# category: third-key-korean-start (a syllable and a jamo)
+가ㄱ 안ㄴ 밥ㅂ 와ㅏ 응ㅇ 음ㅁ 넹ㅇ 헐ㄹ 헉ㄱ 앗ㅅ
+# category: third-key-english
+sta dep her hel start stage deploy herd hello help here state step depth

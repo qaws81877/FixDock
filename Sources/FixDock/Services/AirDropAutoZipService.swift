@@ -181,11 +181,11 @@ final class AirDropAutoZipService: NSObject, ObservableObject, UNUserNotificatio
     }
 
     private func runBatch() {
+        let folder = self.folder
         let files = pending.keys.map { folder.appendingPathComponent($0) }
         pending = [:]
         isProcessing = true
         let options = AirDropAutoZipSettings.options
-        let folder = self.folder
         queue.async { [weak self] in
             let outcome = AirDropBatch.run(files, in: folder, options: options)
             DispatchQueue.main.async {

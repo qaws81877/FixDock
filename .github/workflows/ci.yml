@@ -1,4 +1,5 @@
-# Static checks only. A macOS compile is not run here.
+# Static checks on Linux; the typecheck and the pure-logic tests on macOS.
+# Nothing here signs or notarizes.
 name: Static checks
 
 on:
@@ -21,3 +22,29 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
         run: python3 Tools/check-diff.py "$BASE...HEAD"
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      # build.sh fails when its SDK is not the macOS SDK major it pins.
+      FIXDOCK_REQUIRE_PINNED_SDK: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcode-select -p
+          swift --version
+      - name: Typecheck every source (build.sh --typecheck)
+        run: ./build.sh --typecheck
+      - name: Tests (swift test) on the SDK major build.sh pins
+        run: |
+          expected="$(sed -n 's/^PINNED_SDK_MAJOR=//p' build.sh)"
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          echo "swift test SDK: macOS $sdk at $(xcrun --sdk macosx --show-sdk-path); build.sh expects $expected"
+          if [[ -z "$expected" || "${sdk%%.*}" != "$expected" ]]; then
+            echo "::error::swift test would use macOS SDK $sdk, build.sh expects $expected"
+            exit 1
+          fi
+          # Unoptimised: -O made the runner's compiler stall on the app for over 30 minutes.
+          swift test --parallel
