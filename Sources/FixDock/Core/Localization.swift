@@ -1461,7 +1461,7 @@ struct Strings {
         screenshotNoLastRegion: "No earlier area on this display.",
         screenshotColorNeedsLoupe: "Turn on the loupe (Z) to pick a colour.",
         screenshotColorCopied: "Copied %@",
-        screenshotScrollingPrompt: "Scroll the area, then press Done.",
+        screenshotScrollingPrompt: "Scroll the area, then press Done. Esc cancels.",
         screenshotScrollingHeight: "%ld px so far",
         screenshotScrollingDone: "Done",
         screenshotScrollingSkipped: "%ld frames did not line up and were skipped. Scroll more slowly.",

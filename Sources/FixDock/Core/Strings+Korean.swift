@@ -384,7 +384,7 @@ extension Strings {
         screenshotNoLastRegion: "이 디스플레이에 이전 영역이 없습니다.",
         screenshotColorNeedsLoupe: "색상을 고르려면 확대경(Z)을 켜세요.",
         screenshotColorCopied: "%@ 복사됨",
-        screenshotScrollingPrompt: "영역을 스크롤한 뒤 완료를 누르세요.",
+        screenshotScrollingPrompt: "영역을 스크롤한 뒤 완료를 누르세요. Esc를 누르면 취소됩니다.",
         screenshotScrollingHeight: "지금까지 %ld px",
         screenshotScrollingDone: "완료",
         screenshotScrollingSkipped: "%ld개 프레임이 맞지 않아 건너뛰었습니다. 더 천천히 스크롤하세요.",

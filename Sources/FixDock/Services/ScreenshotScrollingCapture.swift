@@ -3,6 +3,7 @@
 // Copyright (C) 2026 FixDock contributors
 
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import os
 import SwiftUI
@@ -30,6 +31,7 @@ final class ScreenshotScrollingSession: ObservableObject {
     private var finishRequested = false
     private var controls: NSPanel?
     private var border: NSPanel?
+    private var keyMonitors: [Any] = []
     var onFinish: ((Result) -> Void)?
 
     /// Columns kept per row for matching.
@@ -55,6 +57,7 @@ final class ScreenshotScrollingSession: ObservableObject {
 
     func start() {
         showWindows()
+        installEscape()
         task = Task { [weak self] in await self?.run() }
     }
 
@@ -62,6 +65,23 @@ final class ScreenshotScrollingSession: ObservableObject {
 
     func cancel() {
         task?.cancel()
+    }
+
+    /// Esc cancels, as it does in the overlay. The bar never becomes key, so
+    /// Esc is heard from whichever app has the keys, as the overlay hears it
+    /// once its panel lost key status.
+    private func installEscape() {
+        let isEscape = { (event: NSEvent) in event.keyCode == UInt16(kVK_Escape) }
+        keyMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                if isEscape(event) { self?.cancel() }
+            },
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard isEscape(event) else { return event }
+                self?.cancel()
+                return nil
+            },
+        ].compactMap { $0 }
     }
 
     // MARK: - Loop
@@ -237,6 +257,8 @@ final class ScreenshotScrollingSession: ObservableObject {
         border?.orderOut(nil)
         controls = nil
         border = nil
+        keyMonitors.forEach(NSEvent.removeMonitor)
+        keyMonitors = []
         let handler = onFinish
         onFinish = nil
         handler?(result)
