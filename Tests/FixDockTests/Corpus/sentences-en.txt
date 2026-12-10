@@ -1,0 +1,130 @@
+Hey, are you still coming tonight?
+I'm running a bit late, sorry!
+Sounds good to me.
+Can you send me the photos from Saturday?
+lol that's hilarious
+Let's grab lunch around 12:30.
+Did you see the game last night?
+I'll be there in 10 minutes.
+No worries, take your time.
+Happy birthday, Sarah! Hope it's a great one.
+What time does the store close on Sundays?
+I can't believe it's already November.
+Thanks a lot, you're a lifesaver.
+Are we still on for the weekend trip?
+My phone died, so I couldn't reply earlier.
+Want me to pick up some coffee on the way?
+It's way too cold to go out today.
+Let me know when you get home.
+That new ramen place downtown is really good.
+Okay, see you tomorrow!
+I've got a dentist appointment at 3.
+Who's bringing the snacks?
+Hi Tom, please find the updated invoice attached.
+Could we push the meeting to Thursday afternoon?
+I'll follow up with the client by end of day.
+Thanks for the quick turnaround on this.
+The Q4 report is due next Friday.
+Please review the draft and let me know your thoughts.
+I'm out of office until Monday, Nov 17.
+Can you loop in the finance team?
+Just a quick reminder about tomorrow's 10 AM call.
+We've received your payment of $240, thank you.
+Sorry for the delay, I was tied up with a customer.
+Let's set up a short sync next week.
+I've shared the spreadsheet with edit access.
+Please send questions to support@example.com.
+Our new office address is listed at www.example.com/contact.
+The PDF is called quote-2026-11.pdf in the shared folder.
+Per our conversation, I've updated the timeline.
+Looking forward to working with you.
+Could you confirm the shipping address?
+FYI, the vendor raised prices by 8% this quarter.
+Best regards, and have a good weekend.
+I'll CC Mike on the next email.
+The deadline is non-negotiable, unfortunately.
+Your MacBook is ready for pickup after 4 PM.
+The screen replacement costs $180 including parts.
+Battery health is at 71%, so we recommend a replacement.
+We found liquid damage on the logic board.
+Diagnosis takes about 1-2 business days.
+Please back up your data before dropping off the device.
+The part is on back-order, sorry for the wait.
+iPhone 13 back glass is cracked, needs a full housing swap.
+Customer says the trackpad clicks but doesn't respond.
+Cleaned the fan and reapplied thermal paste.
+No power, no charging LED, checked with a USB-C meter.
+Replaced the charging port, tested OK.
+The warranty covers parts for 90 days.
+We accept cards and bank transfers.
+Device passcode is needed to run the full test.
+Keyboard has 3 sticky keys after a coffee spill.
+Estimated repair time is around 2 hours.
+Please bring your receipt when you pick it up.
+Hinge is broken, the bottom case has to be replaced too.
+Swapped the SSD to 1TB and reinstalled macOS.
+Wi-Fi drops every few minutes, couldn't reproduce it here.
+We'll call you once the repair is done.
+Data recovery isn't guaranteed on water-damaged drives.
+Ticket number 2041, Galaxy S23, cracked screen.
+Is it okay if we order an aftermarket part?
+Buy milk, eggs and bread.
+Call the landlord about the leaky faucet.
+Renew domain before Dec 1.
+Update the price list on the front desk.
+Order 5 more screen protectors.
+Pay electricity bill.
+Gym at 7 tomorrow morning.
+Return the library books.
+Back up the shop laptop to the NAS.
+Clean the soldering station.
+Reply to Jenny's email about the quote.
+Check stock of USB-C cables.
+best thermal paste for laptops
+how to reset SMC on MacBook Pro
+weather Seoul this weekend
+swift async await tutorial
+git undo last commit
+cheap flights to Tokyo
+python read csv file
+macOS keyboard shortcut screenshot
+iPhone won't turn on after update
+difference between SSD and NVMe
+how long to boil eggs
+zsh command not found fix
+used iPad Air price
+coffee shop near me open now
+Run swift build and paste the error here.
+The app crashes on launch with a nil unwrap.
+Fix typo in README
+Add retry logic to the network client
+Refactor settings view into smaller components
+Bump version to 1.2.3
+git rebase -i HEAD~3 is not working in this shell.
+Merge conflict in AppDelegate.swift, can you take a look?
+The CI job timed out after 30 minutes.
+TypeError: undefined is not a function
+Permission denied when running ./build.sh, try chmod +x.
+Don't force-push to main, please.
+The API returns 404 for valid user IDs.
+We should cache the response for at least 5 minutes.
+Memory usage spikes to 2 GB when the list scrolls.
+Remove unused imports and dead code
+Can you review my PR before lunch?
+The test passes locally but fails on CI.
+Set the log level to DEBUG and rerun.
+Use a guard statement instead of nested if-lets.
+The config lives in config.yaml under the project root.
+Deploy to staging first, then production.
+JSON parsing fails when the field is null.
+The event tap stops receiving keys after sleep.
+Handle the edge case where the input is empty.
+I'll write a quick script to rename the files.
+Docs are at docs.example.com/setup if you need them.
+It's a race condition between the two threads.
+Update dependencies and regenerate the lock file
+Ping me on Slack if the build breaks again.
+Revert the last change, it broke dark mode.
+Add a unit test for the parser.
+The Swift compiler hangs on this long expression.
+Login fails with a 401 after the token expires.
