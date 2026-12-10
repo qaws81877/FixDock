@@ -170,7 +170,20 @@ final class ScannerFocusTracker {
             return mine.contains { parent in theirs.contains { CFEqual($0, parent) } }
         }
         func window(_ element: AXUIElement) -> AXUIElement? {
-            Self.element(element, kAXWindowAttribute) ?? Self.element(element, kAXTopLevelUIElementAttribute)
+            if let window = Self.element(element, kAXWindowAttribute) ?? Self.element(element, kAXTopLevelUIElementAttribute) {
+                return window
+            }
+            var current = element
+            for _ in 0..<Self.maxDepth {
+                guard let parent = Self.element(current, kAXParentAttribute) else {
+                    // No parent at all, as Excel's cell editor: it is in the window that has the app's focus.
+                    return CFEqual(current, element) ? Self.element(app, kAXFocusedWindowAttribute) : current
+                }
+                if CFEqual(parent, app) { return current }
+                AXUIElementSetMessagingTimeout(parent, Self.timeout)
+                current = parent
+            }
+            return nil
         }
         let sameWindow = window(focused).flatMap { mineWindow in window(start).map { CFEqual(mineWindow, $0) } } ?? false
         return (focused, ScannerFocusReading(isStart: false, isText: isText, nearStart: near, sameWindow: sameWindow,
