@@ -309,6 +309,22 @@ enum ScreenshotPinLayout {
         return clamp(CGRect(x: x, y: y, width: panelSize.width, height: panelSize.height), into: inner)
     }
 
+    /// A short notice (a toast) that must not cover `avoiding` (the pin and
+    /// its bar): bottom centre `inset` above the edge as usual, else top
+    /// centre, else a bottom or top corner. Bottom centre when nothing is free.
+    static func noticeFrame(size: CGSize, avoiding: [CGRect], visibleFrame: CGRect, inset: CGFloat) -> CGRect {
+        let left = visibleFrame.minX + edgeInset
+        let centre = (visibleFrame.midX - size.width / 2).rounded()
+        let right = visibleFrame.maxX - edgeInset - size.width
+        let bottom = visibleFrame.minY + inset
+        let top = visibleFrame.maxY - inset - size.height
+        let spots = [(centre, bottom), (centre, top), (left, bottom), (right, bottom), (left, top), (right, top)]
+            .map { CGRect(origin: CGPoint(x: $0.0, y: $0.1), size: size) }
+        return spots.first { spot in
+            !avoiding.contains { $0.insetBy(dx: -satelliteGap, dy: -satelliteGap).intersects(spot) }
+        } ?? spots[0]
+    }
+
     /// Edge-drag resize limits; the window locks the aspect. Min brings the
     /// shorter side down to `minimumSide` (or its own length when smaller);
     /// max fits the visible frame.

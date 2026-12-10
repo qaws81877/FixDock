@@ -388,6 +388,7 @@ extension Strings {
         screenshotScrollingHeight: "지금까지 %ld px",
         screenshotScrollingDone: "완료",
         screenshotScrollingSkipped: "%ld개 프레임이 맞지 않아 건너뛰었습니다. 더 천천히 스크롤하세요.",
+        screenshotScrollingLimited: "스크롤 캡처가 한계(%@ px 또는 %ld분)에 걸려 멈췄습니다. 그 뒤는 캡처에 없습니다.",
         screenshotNeedsPermission: "스크린샷에는 \(koNames.screenRecordingGrant)이 필요합니다.",
         screenshotGrantPermission: "\(koNames.screenRecording) 허용…",
         screenshotShortcutsTitle: "단축키",
