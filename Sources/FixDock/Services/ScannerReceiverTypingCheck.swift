@@ -13,13 +13,18 @@ import AppKit
 /// Every 5 seconds it types one test record (`TEST-0001`, Tab, `ABCD1234EF01`,
 /// Return; the serial counts up) through the same checks a received record
 /// gets, into TextEdit, Excel, Numbers or Safari only. A record that is held
-/// back is tried again at the next tick. It stops after 30 typed records
-/// (`-scannerReceiverTypingCheckCount` lowers that) or 300 tries.
-/// `-scannerReceiverTypingCheckValue` replaces `TEST-0001`. Results go to the
-/// diagnostics log by number and outcome, never the typed text.
+/// back is tried again at the next tick. One that stops partway, the focus
+/// having left the field, ends the check, so nothing goes where it moved. It
+/// stops after 30 typed records (`-scannerReceiverTypingCheckCount` lowers
+/// that) or 300 tries. `-scannerReceiverTypingCheckValue` replaces
+/// `TEST-0001`. Results go to the diagnostics log by number and outcome, with
+/// the focus reading of a focus block, never the typed text.
 enum ScannerReceiverTypingCheck {
     static let allowedApps: Set<String> = [
-        "com.apple.TextEdit", "com.microsoft.Excel", "com.apple.iWork.Numbers", "com.apple.Safari",
+        "com.apple.TextEdit", "com.microsoft.Excel", "com.apple.Safari",
+        // Numbers.app and Numbers Creator Studio.app, which can be installed
+        // side by side, carry different IDs.
+        "com.apple.iWork.Numbers", "com.apple.Numbers",
     ]
     static let maxRecords = 30
     static let maxTries = 300
@@ -42,14 +47,30 @@ enum ScannerReceiverTypingCheck {
         DispatchQueue.main.asyncAfter(deadline: .now() + interval) {
             let fields = [ScannerLinkField(kind: "part", value: value),
                           ScannerLinkField(kind: "serial", value: String(format: "ABCD1234EF%02d", number))]
-            ScannerReceiverTyping.typeWhenReady(fields, between: .tab, end: .enter, conditions: {
-                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+            let focus = ScannerFocusTracker()
+            ScannerReceiverTyping.typeWhenReady(fields, between: .tab, end: .enter, conditions: { part, afterValue in
+                let front = NSWorkspace.shared.frontmostApplication
+                let focusInPlace = front.map {
+                    focus.allows(part: part, afterValue: afterValue, processID: $0.processIdentifier)
+                } ?? false
                 return ScannerReceiverTyping.conditions(receiving: true, paused: false,
-                                                        frontAppAllowed: allowedApps.contains(front))
-            }, sink: HIDEventSink()) { block in
-                DiagnosticsJournal.shared.record("scanner typing check \(number): \(block.map { "\($0)" } ?? "typed")")
-                tick(number: block == nil ? number + 1 : number, count: count, triesLeft: triesLeft - 1,
-                     interval: interval, value: value)
+                                                        frontAppAllowed: allowedApps.contains(front?.bundleIdentifier ?? ""),
+                                                        focusInPlace: focusInPlace)
+            }, sink: HIDEventSink()) { outcome in
+                let reading = focus.last.map {
+                    "focus start \($0.isStart), text \($0.isText), near \($0.nearStart), window \($0.sameWindow), toolbar \($0.inToolbar)"
+                } ?? "no focused element"
+                switch outcome {
+                case .typed:
+                    DiagnosticsJournal.shared.record("scanner typing check \(number): typed")
+                    tick(number: number + 1, count: count, triesLeft: triesLeft - 1, interval: interval, value: value)
+                case .held(let block):
+                    DiagnosticsJournal.shared.record("scanner typing check \(number): \(block)\(block == .focusBlocked ? ", \(reading)" : "")")
+                    tick(number: number, count: count, triesLeft: triesLeft - 1, interval: interval, value: value)
+                case .stopped(let block, let part):
+                    DiagnosticsJournal.shared.record(
+                        "scanner typing check \(number): \(block) before part \(part + 1), \(reading); stop after \(number - 1) records")
+                }
             }
         }
     }
