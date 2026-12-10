@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings backup: a full backup no longer carries this Mac's barcode scanner receiver id and network name, so a Mac that imports it keeps its own and a paired iPhone never finds two receivers with one name. Older backup files that hold them import without them.
+
 ## 1.2.0
 
 - Korean/English auto-fix is marked Beta, an experimental feature: a badge in the feature hub, "(Beta)" in its Settings page title, and one line on that page. The README says so too.

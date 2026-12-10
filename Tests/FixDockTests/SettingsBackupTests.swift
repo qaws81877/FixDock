@@ -14,7 +14,7 @@ final class SettingsBackupTests: XCTestCase {
         DefaultsKey.urlCleanerSiteParameters, DefaultsKey.cleanerExceptions, DefaultsKey.screenshotSaveFolder,
         DefaultsKey.screenshotBackdropStyle, DefaultsKey.screenshotBackdropPresets,
         DefaultsKey.screenshotWatermarkStyle, DefaultsKey.screenshotWatermarkPresets,
-        DefaultsKey.recorderEditorPresets, DefaultsKey.scannerReceiverId, DefaultsKey.scannerReceiverName,
+        DefaultsKey.recorderEditorPresets, DefaultsKey.scannerReceiverAllowedApps,
     ]
     private let setup: [String: Any] = [
         DefaultsKey.language: "ko",
@@ -83,6 +83,26 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(parsed.scope, .preset)
         for key in personal { XCTAssertNil(parsed.plain[key], "\(key) is not imported from a preset") }
         XCTAssertNil(parsed.layoutFixWords)
+    }
+
+    /// A full backup from before this version carried the scanner receiver's
+    /// id and network name; imported on another Mac, they gave two Macs one
+    /// receiver. Neither is read from such a file, nor written to a new one.
+    func testScannerReceiverIdentityNeverTravels() throws {
+        let identity: [String: Any] = [DefaultsKey.scannerReceiverId: "F00DCAFE-0002-4000-8000-000000000002",
+                                       DefaultsKey.scannerReceiverName: ScannerLink.instanceName(digits: 427)]
+        let old: [String: Any] = ["format": SettingsBackup.format, "formatVersion": SettingsBackup.formatVersion,
+                                  "appVersion": "1.2.0", "exportedAt": Date(timeIntervalSince1970: 0),
+                                  "settings": setup.merging(identity) { $1 }]
+        let parsed = try contents(try PropertyListSerialization.data(fromPropertyList: old, format: .xml, options: 0))
+        XCTAssertEqual(parsed.scope, .full)
+        for key in identity.keys { XCTAssertNil(parsed.plain[key], "\(key) is not imported") }
+        XCTAssertEqual(parsed.plain[DefaultsKey.language] as? String, "ko", "the rest of the file still imports")
+
+        let exported = try SettingsBackup.exportData(.full, domain: domain.merging(identity) { $1 }, layoutFixWords: words,
+                                                     appVersion: "0.0.0", exportedAt: Date(timeIntervalSince1970: 0))
+        let settings = try XCTUnwrap(try document(exported)["settings"] as? [String: Any])
+        for key in identity.keys { XCTAssertNil(settings[key], "\(key) is not exported") }
     }
 
     func testUnknownScopeIsRefused() throws {

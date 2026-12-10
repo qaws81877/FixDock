@@ -52,6 +52,10 @@ enum SettingsBackup {
         DefaultsKey.inputSwitchDeveloperClaim,
         DefaultsKey.layoutFixDeveloperClaim,
         DefaultsKey.permissionListNamesLegacy,
+        // This Mac's scanner receiver: the id a paired phone knows it by and
+        // the name it shows on the network. Another Mac makes its own.
+        DefaultsKey.scannerReceiverId,
+        DefaultsKey.scannerReceiverName,
     ]
 
     /// AppKit and other system frameworks write window frames, panel sizes
@@ -67,6 +71,7 @@ enum SettingsBackup {
         // Apps the person left out or picked.
         DefaultsKey.layoutFixIgnoredApps,
         DefaultsKey.clipboardHistoryIgnoredApps,
+        DefaultsKey.scannerReceiverAllowedApps,
         DefaultsKey.quitProtectionQuitExceptions,
         DefaultsKey.quitProtectionCloseExceptions,
         // Sites by host name, which can be internal addresses.
@@ -80,9 +85,6 @@ enum SettingsBackup {
         DefaultsKey.screenshotWatermarkStyle,
         DefaultsKey.screenshotWatermarkPresets,
         DefaultsKey.recorderEditorPresets,
-        // The scanner receiver's id and the name it shows on the network.
-        DefaultsKey.scannerReceiverId,
-        DefaultsKey.scannerReceiverName,
     ]
 
     private static let availabilityPrefix = DefaultsKey.featureAvailable("")
