@@ -83,6 +83,16 @@ INFO_PLIST_KEYS = [
     "NSAudioCaptureUsageDescription", "NSMicrophoneUsageDescription",
     "NSHumanReadableCopyright", "NSPrincipalClass",
 ]
+# The scanner receiver's network: one file listens, and only paired devices
+# get through its handshake (scanner link v1, SEC-3).
+SCANNER_LINK = "Services/ScannerReceiverLink.swift"
+SCANNER_LINK_GUARDS = (
+    "sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)",
+    "sec_protocol_options_set_max_tls_protocol_version(options, .TLSv12)",
+    "sec_protocol_options_set_tls_resumption_enabled(options, false)",
+    "sec_protocol_metadata_get_negotiated_tls_ciphersuite(metadata).rawValue",
+    "sec_protocol_options_set_pre_shared_key_selection_block(",
+)
 UI_LITERAL_ALLOWED = {"Space", "JPEG", "PNG", "GIF", "HEIC", "TIFF", "GPL"}
 HEADER = (
     "SPDX-License-Identifier: GPL-3.0-or-later",
@@ -388,6 +398,9 @@ def main():
         ("OwnKeyEvent.typingRelayMarker", ["Services/TypingTap.swift"]),
         # The scanner receiver's typing is the only poster of its marker.
         ("OwnKeyEvent.scannerReceiverMarker", ["Services/ScannerReceiverTyping.swift"]),
+        ("import Network", [SCANNER_LINK]),
+        ("NWListener", [SCANNER_LINK]),
+        ("sec_protocol_options_add_pre_shared_key", [SCANNER_LINK]),
         ("TypingTap.shared.setSnippets", ["Services/TextSnippetService.swift"]),
         ("TypingTap.shared.setLayoutFix", ["Services/LayoutFixService.swift"]),
         # The other fixer's identifier is known in one place (docs/typo-switch.md, section 6).
@@ -605,6 +618,10 @@ def main():
     # is a new permission and needs the owner first.
     if keys != INFO_PLIST_KEYS:
         errors += fail(f"Info.plist keys are {keys}, expected {INFO_PLIST_KEYS}")
+    link = (sources / SCANNER_LINK).read_text(encoding="utf-8")
+    for needle in SCANNER_LINK_GUARDS:
+        if needle not in link:
+            errors += fail(f"{SCANNER_LINK} lost {needle}")
 
     # The update log (Settings › Update log) gains an entry with every release.
     top = list(plist.getroot().find("dict"))
