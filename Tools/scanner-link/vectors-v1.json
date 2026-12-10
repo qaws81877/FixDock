@@ -1,0 +1,2205 @@
+{
+  "protocol": "scanner-link",
+  "version": 1,
+  "about": "Test vectors for scanner link protocol v1. Every identifier, key and value is made up for testing. Hex is lowercase; base64url has no padding. Each vector lists the rule IDs it exercises.",
+  "limits": {
+    "maxFrameBytes": 8192,
+    "maxValueLength": 128,
+    "maxFields": 2,
+    "maxNameBytes": 64,
+    "pairingWindowMs": 120000,
+    "pingAfterQuietMs": 15000,
+    "pongTimeoutMs": 5000,
+    "ackTimeoutMs": 5000,
+    "sessionsKeptPerDevice": 8
+  },
+  "discovery": [
+    {
+      "id": "dis-service-type",
+      "rules": [
+        "DIS-1"
+      ],
+      "serviceType": "_fixdock-scan._tcp",
+      "transport": "tcp",
+      "portChosenBySystem": true
+    },
+    {
+      "id": "dis-name-ok",
+      "rules": [
+        "DIS-2"
+      ],
+      "input": "FixDock-0427",
+      "expect": true
+    },
+    {
+      "id": "dis-name-three-digits",
+      "rules": [
+        "DIS-2"
+      ],
+      "input": "FixDock-427",
+      "expect": false
+    },
+    {
+      "id": "dis-name-hex",
+      "rules": [
+        "DIS-2"
+      ],
+      "input": "FixDock-04A7",
+      "expect": false
+    },
+    {
+      "id": "dis-name-computer-name",
+      "rules": [
+        "DIS-2"
+      ],
+      "input": "Test Mac",
+      "expect": false
+    },
+    {
+      "id": "dis-txt",
+      "rules": [
+        "DIS-3"
+      ],
+      "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+      "txt": [
+        "v=1",
+        "rid=F00DCAFE"
+      ],
+      "txtHex": "03763d310c7269643d4630304443414645"
+    },
+    {
+      "id": "dis-rid-is-hint",
+      "rules": [
+        "DIS-4"
+      ],
+      "input": {
+        "ridMatches": true,
+        "handshakeOk": false
+      },
+      "expect": false
+    },
+    {
+      "id": "dis-rid-mismatch-but-key-ok",
+      "rules": [
+        "DIS-4"
+      ],
+      "input": {
+        "ridMatches": false,
+        "handshakeOk": true
+      },
+      "expect": true
+    },
+    {
+      "id": "dis-listen-on",
+      "rules": [
+        "DIS-5"
+      ],
+      "input": {
+        "installed": true,
+        "receiveOn": true
+      },
+      "expect": true
+    },
+    {
+      "id": "dis-listen-switch-off",
+      "rules": [
+        "DIS-5"
+      ],
+      "input": {
+        "installed": true,
+        "receiveOn": false
+      },
+      "expect": false
+    },
+    {
+      "id": "dis-listen-not-installed",
+      "rules": [
+        "DIS-5"
+      ],
+      "input": {
+        "installed": false,
+        "receiveOn": true
+      },
+      "expect": false
+    },
+    {
+      "id": "dis-browse-while-searching",
+      "rules": [
+        "DIS-6"
+      ],
+      "input": "searching",
+      "expect": true
+    },
+    {
+      "id": "dis-stop-browse-when-connected",
+      "rules": [
+        "DIS-6"
+      ],
+      "input": "connected",
+      "expect": false
+    }
+  ],
+  "channel": [
+    {
+      "id": "sec-choose-ecdhe-psk",
+      "rules": [
+        "SEC-1"
+      ],
+      "input": {
+        "ecdhePsk": {
+          "rightKey": true,
+          "wrongKeyRejected": true,
+          "noKeyRejected": true,
+          "peerToPeer": true
+        },
+        "psk": {
+          "rightKey": true,
+          "wrongKeyRejected": true,
+          "noKeyRejected": true,
+          "peerToPeer": true
+        }
+      },
+      "expect": "tls12-ecdhe-psk"
+    },
+    {
+      "id": "sec-ecdhe-fails-p2p-choose-psk",
+      "rules": [
+        "SEC-1"
+      ],
+      "input": {
+        "ecdhePsk": {
+          "rightKey": true,
+          "wrongKeyRejected": true,
+          "noKeyRejected": true,
+          "peerToPeer": false
+        },
+        "psk": {
+          "rightKey": true,
+          "wrongKeyRejected": true,
+          "noKeyRejected": true,
+          "peerToPeer": true
+        }
+      },
+      "expect": "tls12-psk"
+    },
+    {
+      "id": "sec-both-fail-choose-noise",
+      "rules": [
+        "SEC-1",
+        "SEC-5"
+      ],
+      "input": {
+        "ecdhePsk": {
+          "rightKey": false,
+          "wrongKeyRejected": true,
+          "noKeyRejected": true,
+          "peerToPeer": false
+        },
+        "psk": {
+          "rightKey": true,
+          "wrongKeyRejected": false,
+          "noKeyRejected": true,
+          "peerToPeer": true
+        }
+      },
+      "expect": "noise-nnpsk0"
+    },
+    {
+      "id": "sec-variants",
+      "rules": [
+        "SEC-3",
+        "SEC-4",
+        "SEC-5"
+      ],
+      "variants": [
+        {
+          "name": "tls12-ecdhe-psk",
+          "transport": "tcp",
+          "tlsMin": "1.2",
+          "tlsMax": "1.2",
+          "cipherSuite": "chosen at the P3 gate from candidateSuites",
+          "candidateSuites": [
+            "TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256 (0xCCAC, RFC 7905)",
+            "TLS_ECDHE_PSK_WITH_AES_128_GCM_SHA256 (0xD001, RFC 8442)"
+          ]
+        },
+        {
+          "name": "tls12-psk",
+          "transport": "tcp",
+          "tlsMin": "1.2",
+          "tlsMax": "1.2",
+          "cipherSuite": "TLS_PSK_WITH_AES_128_GCM_SHA256 (0x00A8, RFC 5487)"
+        },
+        {
+          "name": "noise-nnpsk0",
+          "transport": "tcp",
+          "protocolName": "Noise_NNpsk0_25519_ChaChaPoly_SHA256"
+        }
+      ]
+    },
+    {
+      "id": "sec-linked-psk",
+      "rules": [
+        "SEC-2",
+        "PAIR-6"
+      ],
+      "pskIdentity": "A1B2C3D4-0001-4000-8000-000000000001",
+      "pskHex": "bb23c2a40cc86f231365fb90f2204c8c8384591ef5dc8e265080583d76dd2428"
+    }
+  ],
+  "pairing": [
+    {
+      "id": "pair-qr",
+      "rules": [
+        "PAIR-2"
+      ],
+      "qr": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:VGVzdCBNYWM",
+      "parsed": {
+        "ok": true,
+        "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "secret": "8da529510e0e3224c16a31ab2f26fe1f7caa11d8ade94583970f9ce192c2e482",
+        "name": "Test Mac"
+      }
+    },
+    {
+      "id": "pair-qr-ok",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:VGVzdCBNYWM",
+      "expect": true
+    },
+    {
+      "id": "pair-qr-name-with-colon",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:TWFjOkxhYiAy",
+      "expect": true
+    },
+    {
+      "id": "pair-qr-three-fields",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-five-fields",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:VGVzdCBNYWM:extra",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-raw-name",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:Test Mac",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-wrong-prefix",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN2:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:VGVzdCBNYWM",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-lowercase-id",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:f00dcafe-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:VGVzdCBNYWM",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-short-secret",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5A:VGVzdCBNYWM",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-padded-secret",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II=:VGVzdCBNYWM",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-empty-name",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:",
+      "expect": false
+    },
+    {
+      "id": "pair-qr-name-64-bytes",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:TU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTQ",
+      "expect": true
+    },
+    {
+      "id": "pair-qr-name-65-bytes",
+      "rules": [
+        "PAIR-2"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:TU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU0",
+      "expect": false
+    },
+    {
+      "id": "pair-window-open",
+      "rules": [
+        "PAIR-1",
+        "PAIR-3"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "secretUsed": false,
+        "atMs": 0
+      },
+      "expect": "handshakeOk"
+    },
+    {
+      "id": "pair-window-last-ms",
+      "rules": [
+        "PAIR-1"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "secretUsed": false,
+        "atMs": 119999
+      },
+      "expect": "handshakeOk"
+    },
+    {
+      "id": "pair-window-expired",
+      "rules": [
+        "PAIR-1"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "secretUsed": false,
+        "atMs": 120000
+      },
+      "expect": "handshakeFails"
+    },
+    {
+      "id": "pair-secret-reused",
+      "rules": [
+        "PAIR-1"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "secretUsed": true,
+        "atMs": 1000
+      },
+      "expect": "handshakeFails"
+    },
+    {
+      "id": "pair-normal-identity",
+      "rules": [
+        "PAIR-3",
+        "SEC-2"
+      ],
+      "input": {
+        "identity": "A1B2C3D4-0001-4000-8000-000000000001",
+        "secretUsed": false,
+        "atMs": 0
+      },
+      "expect": "notPairing"
+    },
+    {
+      "id": "pair-derive",
+      "rules": [
+        "PAIR-3",
+        "PAIR-4",
+        "PAIR-5",
+        "PAIR-6"
+      ],
+      "input": {
+        "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+        "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "pskIdentity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "secretHex": "8da529510e0e3224c16a31ab2f26fe1f7caa11d8ade94583970f9ce192c2e482",
+        "devicePrivateHex": "56192e563e367732e54fdf2c88aa76d103bac76470335a81a19f1368417031a8",
+        "receiverPrivateHex": "eddbeddb0f5ed3c4d8677efdb7253f9b38f9816d852e3f8a8b7bf137f3978f08"
+      },
+      "devicePubHex": "1f572a522e1fccbf40cd2587feb2e0e83949da0b5a1dd1b85fd40c61a5d1cd2e",
+      "receiverPubHex": "853c50238c2523efdda2f9e0371b7828bb58a311aafed96283f2c34b12c3aa32",
+      "sharedHex": "d6a2cceaaa9bd2aa46dd5fa4fb0f3c873eb049aaa4f80c3b28d794a02f8bf61f",
+      "infoHex": "66647363616e20763141314232433344342d303030312d343030302d383030302d30303030303030303030303146303044434146452d303030322d343030302d383030302d3030303030303030303030321f572a522e1fccbf40cd2587feb2e0e83949da0b5a1dd1b85fd40c61a5d1cd2e853c50238c2523efdda2f9e0371b7828bb58a311aafed96283f2c34b12c3aa32",
+      "longTermKeyHex": "bb23c2a40cc86f231365fb90f2204c8c8384591ef5dc8e265080583d76dd2428",
+      "checkCode": "0167",
+      "fingerprint": "1B9D",
+      "listName": "iPhone 1B9D"
+    },
+    {
+      "id": "pair-mitm-codes-differ",
+      "rules": [
+        "PAIR-4",
+        "PAIR-5"
+      ],
+      "input": {
+        "secretHex": "8da529510e0e3224c16a31ab2f26fe1f7caa11d8ade94583970f9ce192c2e482",
+        "attackerPrivateHex": "3dcff29ec993701eec4baede4c4307371e1f53d8c856fd0fd4f1a8ed151ab563"
+      },
+      "attackerPubHex": "f57fabdb48cfad4eec3104813f57d4a4341b9ed0f28930e222d861720b2d6568",
+      "phoneSideKeyHex": "c79090254c111f3d5c7688d2f130a66d5da509f42f8f80b24896559bc4665b2e",
+      "phoneSideCheckCode": "3352",
+      "receiverSideKeyHex": "cfc01cbb9dff9ff263f001ebbd2f9ebf91b6c88f42baa49796fb193225790a38",
+      "receiverSideCheckCode": "8542"
+    },
+    {
+      "id": "pair-flow-allowed",
+      "rules": [
+        "PAIR-4",
+        "PAIR-5",
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          },
+          {
+            "atMs": 9000,
+            "user": "allow"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          }
+        },
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "allowed"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-denied-by-user",
+      "rules": [
+        "PAIR-5",
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          },
+          {
+            "atMs": 9000,
+            "user": "deny"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          }
+        },
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "denied"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-expired-before-allow",
+      "rules": [
+        "PAIR-1",
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          },
+          {
+            "atMs": 120000,
+            "user": "allow"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          }
+        },
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "expired"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-duplicate-hello",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          },
+          {
+            "atMs": 1200,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          }
+        },
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "denied"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-record-first",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "record",
+              "session": "5E0C0000-0003-4000-8000-000000000003",
+              "seq": 1,
+              "id": "9B1D0000-0004-4000-8000-000000000004",
+              "fields": [
+                {
+                  "kind": "serial",
+                  "value": "ABCD1234EFGH"
+                }
+              ],
+              "capturedAt": "2026-12-10T05:12:44Z"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "denied"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-identity-mismatch",
+      "rules": [
+        "PAIR-3",
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:B2C3D4E5-0005-4000-8000-000000000005",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "denied"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-short-device-pub",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "iPhone",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzQ"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "denied"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-flow-name-too-long",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "identity": "pair:A1B2C3D4-0001-4000-8000-000000000001",
+        "events": [
+          {
+            "atMs": 1000,
+            "phone": {
+              "v": 1,
+              "type": "pairHello",
+              "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+              "name": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+              "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "send": {
+            "v": 1,
+            "type": "pairResult",
+            "result": "denied"
+          }
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "id": "pair-phone-ok",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "qrReceiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "messages": [
+          {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          },
+          {
+            "v": 1,
+            "type": "pairResult",
+            "result": "allowed"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "paired"
+      }
+    },
+    {
+      "id": "pair-phone-result-before-offer",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "qrReceiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "messages": [
+          {
+            "v": 1,
+            "type": "pairResult",
+            "result": "allowed"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "abort"
+      }
+    },
+    {
+      "id": "pair-phone-offer-other-receiver",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "qrReceiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "messages": [
+          {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "B2C3D4E5-0005-4000-8000-000000000005",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "abort"
+      }
+    },
+    {
+      "id": "pair-phone-expired",
+      "rules": [
+        "PAIR-7"
+      ],
+      "input": {
+        "qrReceiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "messages": [
+          {
+            "v": 1,
+            "type": "pairOffer",
+            "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+            "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+          },
+          {
+            "v": 1,
+            "type": "pairResult",
+            "result": "expired"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "expired"
+      }
+    },
+    {
+      "id": "pair-unpair-both-keep",
+      "rules": [
+        "PAIR-8"
+      ],
+      "input": {
+        "receiverHasKey": true,
+        "phoneHasKey": true
+      },
+      "expect": true
+    },
+    {
+      "id": "pair-unpair-receiver-removed",
+      "rules": [
+        "PAIR-8"
+      ],
+      "input": {
+        "receiverHasKey": false,
+        "phoneHasKey": true
+      },
+      "expect": false
+    },
+    {
+      "id": "pair-unpair-phone-removed",
+      "rules": [
+        "PAIR-8"
+      ],
+      "input": {
+        "receiverHasKey": true,
+        "phoneHasKey": false
+      },
+      "expect": false
+    },
+    {
+      "id": "pair-one-active-device",
+      "rules": [
+        "PAIR-9"
+      ],
+      "input": {
+        "activeDevice": "A1B2C3D4-0001-4000-8000-000000000001",
+        "from": "A1B2C3D4-0001-4000-8000-000000000001"
+      },
+      "expect": "accept"
+    },
+    {
+      "id": "pair-second-device-busy",
+      "rules": [
+        "PAIR-9",
+        "MSG-6"
+      ],
+      "input": {
+        "activeDevice": "A1B2C3D4-0001-4000-8000-000000000001",
+        "from": "B2C3D4E5-0005-4000-8000-000000000005"
+      },
+      "expect": "nack busy"
+    },
+    {
+      "id": "pair-payload-filtered",
+      "rules": [
+        "PAIR-10"
+      ],
+      "input": "FDSCAN1:F00DCAFE-0002-4000-8000-000000000002:jaUpUQ4OMiTBajGrLyb-H3yqEdit6UWDlw-c4ZLC5II:VGVzdCBNYWM",
+      "expect": true
+    },
+    {
+      "id": "pair-payload-prefix-only",
+      "rules": [
+        "PAIR-10"
+      ],
+      "input": "FDSCAN1:",
+      "expect": true
+    },
+    {
+      "id": "pair-payload-part-number",
+      "rules": [
+        "PAIR-10"
+      ],
+      "input": "TEST-0001",
+      "expect": false
+    },
+    {
+      "id": "pair-payload-not-at-start",
+      "rules": [
+        "PAIR-10"
+      ],
+      "input": "XFDSCAN1:TEST",
+      "expect": false
+    }
+  ],
+  "frames": [
+    {
+      "id": "frame-hello",
+      "rules": [
+        "MSG-3",
+        "MSG-4"
+      ],
+      "frameHex": "000000bb7b2276223a312c2274797065223a2268656c6c6f222c226d696e56223a312c22646576696365223a7b226964223a2241314232433344342d303030312d343030302d383030302d303030303030303030303031222c226e616d65223a226950686f6e65222c22617070223a225363616e6e657241707020312e30227d2c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c226e657874536571223a31327d",
+      "message": {
+        "v": 1,
+        "type": "hello",
+        "minV": 1,
+        "device": {
+          "id": "A1B2C3D4-0001-4000-8000-000000000001",
+          "name": "iPhone",
+          "app": "ScannerApp 1.0"
+        },
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "nextSeq": 12
+      }
+    },
+    {
+      "id": "frame-welcome",
+      "rules": [
+        "MSG-3",
+        "MSG-4",
+        "MSG-5"
+      ],
+      "frameHex": "000000c37b2276223a312c2274797065223a2277656c636f6d65222c227265636569766572223a7b226964223a2246303044434146452d303030322d343030302d383030302d303030303030303030303032222c226e616d65223a2254657374204d6163222c22617070223a22466978446f636b20312e302e30227d2c227374617465223a227265616479222c226c617374536571223a31312c226f7574707574223a7b226669656c644b6579223a22746162222c22656e644b6579223a22656e746572227d7d",
+      "message": {
+        "v": 1,
+        "type": "welcome",
+        "receiver": {
+          "id": "F00DCAFE-0002-4000-8000-000000000002",
+          "name": "Test Mac",
+          "app": "FixDock 1.0.0"
+        },
+        "state": "ready",
+        "lastSeq": 11,
+        "output": {
+          "fieldKey": "tab",
+          "endKey": "enter"
+        }
+      }
+    },
+    {
+      "id": "frame-record",
+      "rules": [
+        "MSG-1",
+        "MSG-3",
+        "MSG-4"
+      ],
+      "frameHex": "000000f97b2276223a312c2274797065223a227265636f7264222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31322c226964223a2239423144303030302d303030342d343030302d383030302d303030303030303030303034222c226669656c6473223a5b7b226b696e64223a2270617274222c2276616c7565223a22544553542d30303031227d2c7b226b696e64223a2273657269616c222c2276616c7565223a22414243443132333445464748227d5d2c2263617074757265644174223a22323032362d31322d31305430353a31323a34345a227d",
+      "message": {
+        "v": 1,
+        "type": "record",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 12,
+        "id": "9B1D0000-0004-4000-8000-000000000004",
+        "fields": [
+          {
+            "kind": "part",
+            "value": "TEST-0001"
+          },
+          {
+            "kind": "serial",
+            "value": "ABCD1234EFGH"
+          }
+        ],
+        "capturedAt": "2026-12-10T05:12:44Z"
+      }
+    },
+    {
+      "id": "frame-ack-typed",
+      "rules": [
+        "MSG-4"
+      ],
+      "frameHex": "000000707b2276223a312c2274797065223a2261636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31322c22726573756c74223a227479706564222c22617070223a225465787445646974227d",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 12,
+        "result": "typed",
+        "app": "TextEdit"
+      }
+    },
+    {
+      "id": "frame-ack-duplicate",
+      "rules": [
+        "MSG-4"
+      ],
+      "frameHex": "000000637b2276223a312c2274797065223a2261636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31322c22726573756c74223a226475706c6963617465227d",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 12,
+        "result": "duplicate"
+      }
+    },
+    {
+      "id": "frame-ack-uncertain",
+      "rules": [
+        "MSG-4"
+      ],
+      "frameHex": "000000637b2276223a312c2274797065223a2261636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31332c22726573756c74223a22756e6365727461696e227d",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 13,
+        "result": "uncertain"
+      }
+    },
+    {
+      "id": "frame-nack-out-of-order",
+      "rules": [
+        "MSG-4",
+        "MSG-6"
+      ],
+      "frameHex": "000000837b2276223a312c2274797065223a226e61636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31342c22726561736f6e223a226f75744f664f72646572222c227265747279223a747275652c226578706563746564536571223a31337d",
+      "message": {
+        "v": 1,
+        "type": "nack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 14,
+        "reason": "outOfOrder",
+        "retry": true,
+        "expectedSeq": 13
+      }
+    },
+    {
+      "id": "frame-nack-paused",
+      "rules": [
+        "MSG-6"
+      ],
+      "frameHex": "0000006e7b2276223a312c2274797065223a226e61636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31332c22726561736f6e223a22706175736564222c227265747279223a747275657d",
+      "message": {
+        "v": 1,
+        "type": "nack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 13,
+        "reason": "paused",
+        "retry": true
+      }
+    },
+    {
+      "id": "frame-nack-invalid",
+      "rules": [
+        "MSG-6"
+      ],
+      "frameHex": "000000707b2276223a312c2274797065223a226e61636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31332c22726561736f6e223a22696e76616c6964222c227265747279223a66616c73657d",
+      "message": {
+        "v": 1,
+        "type": "nack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 13,
+        "reason": "invalid",
+        "retry": false
+      }
+    },
+    {
+      "id": "frame-nack-busy",
+      "rules": [
+        "MSG-6"
+      ],
+      "frameHex": "0000006b7b2276223a312c2274797065223a226e61636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a312c22726561736f6e223a2262757379222c227265747279223a747275657d",
+      "message": {
+        "v": 1,
+        "type": "nack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 1,
+        "reason": "busy",
+        "retry": true
+      }
+    },
+    {
+      "id": "frame-nack-version",
+      "rules": [
+        "MSG-6",
+        "MSG-7"
+      ],
+      "frameHex": "000000817b2276223a312c2274797065223a226e61636b222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a302c22726561736f6e223a2276657273696f6e222c227265747279223a66616c73652c226d696e56223a312c226d617856223a317d",
+      "message": {
+        "v": 1,
+        "type": "nack",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 0,
+        "reason": "version",
+        "retry": false,
+        "minV": 1,
+        "maxV": 1
+      }
+    },
+    {
+      "id": "frame-status",
+      "rules": [
+        "MSG-4",
+        "MSG-5"
+      ],
+      "frameHex": "0000002d7b2276223a312c2274797065223a22737461747573222c227374617465223a22736563757265496e707574227d",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "state": "secureInput"
+      }
+    },
+    {
+      "id": "frame-ping",
+      "rules": [
+        "MSG-4"
+      ],
+      "frameHex": "000000157b2276223a312c2274797065223a2270696e67227d",
+      "message": {
+        "v": 1,
+        "type": "ping"
+      }
+    },
+    {
+      "id": "frame-pong",
+      "rules": [
+        "MSG-4"
+      ],
+      "frameHex": "000000157b2276223a312c2274797065223a22706f6e67227d",
+      "message": {
+        "v": 1,
+        "type": "pong"
+      }
+    },
+    {
+      "id": "frame-bye",
+      "rules": [
+        "MSG-4"
+      ],
+      "frameHex": "000000147b2276223a312c2274797065223a22627965227d",
+      "message": {
+        "v": 1,
+        "type": "bye"
+      }
+    },
+    {
+      "id": "frame-pair-hello",
+      "rules": [
+        "PAIR-7",
+        "MSG-3"
+      ],
+      "frameHex": "000000967b2276223a312c2274797065223a227061697248656c6c6f222c226465766963654964223a2241314232433344342d303030312d343030302d383030302d303030303030303030303031222c226e616d65223a226950686f6e65222c22646576696365507562223a2248316371556934667a4c39417a5357485f724c6736446c4a32677461486447345839514d596158527a5334227d",
+      "message": {
+        "v": 1,
+        "type": "pairHello",
+        "deviceId": "A1B2C3D4-0001-4000-8000-000000000001",
+        "name": "iPhone",
+        "devicePub": "H1cqUi4fzL9AzSWH_rLg6DlJ2gtaHdG4X9QMYaXRzS4"
+      }
+    },
+    {
+      "id": "frame-pair-offer",
+      "rules": [
+        "PAIR-7",
+        "MSG-3"
+      ],
+      "frameHex": "0000008a7b2276223a312c2274797065223a22706169724f66666572222c2272656365697665724964223a2246303044434146452d303030322d343030302d383030302d303030303030303030303032222c227265636569766572507562223a22685478514934776c492d5f646f766e674e7874344b4c74596f7847715f746c69675f4c4453784c44716a49227d",
+      "message": {
+        "v": 1,
+        "type": "pairOffer",
+        "receiverId": "F00DCAFE-0002-4000-8000-000000000002",
+        "receiverPub": "hTxQI4wlI-_dovngNxt4KLtYoxGq_tlig_LDSxLDqjI"
+      }
+    },
+    {
+      "id": "frame-pair-result",
+      "rules": [
+        "PAIR-7",
+        "MSG-3"
+      ],
+      "frameHex": "0000002e7b2276223a312c2274797065223a2270616972526573756c74222c22726573756c74223a22616c6c6f776564227d",
+      "message": {
+        "v": 1,
+        "type": "pairResult",
+        "result": "allowed"
+      }
+    },
+    {
+      "id": "frame-unknown-field-ignored",
+      "rules": [
+        "MSG-8"
+      ],
+      "frameHex": "0000010a7b2276223a312c2274797065223a227265636f7264222c2273657373696f6e223a2235453043303030302d303030332d343030302d383030302d303030303030303030303033222c22736571223a31322c226964223a2239423144303030302d303030342d343030302d383030302d303030303030303030303034222c226669656c6473223a5b7b226b696e64223a2270617274222c2276616c7565223a22544553542d30303031227d2c7b226b696e64223a2273657269616c222c2276616c7565223a22414243443132333445464748227d5d2c2263617074757265644174223a22323032362d31322d31305430353a31323a34345a222c22667574757265223a7b2261223a317d7d",
+      "message": {
+        "v": 1,
+        "type": "record",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "seq": 12,
+        "id": "9B1D0000-0004-4000-8000-000000000004",
+        "fields": [
+          {
+            "kind": "part",
+            "value": "TEST-0001"
+          },
+          {
+            "kind": "serial",
+            "value": "ABCD1234EFGH"
+          }
+        ],
+        "capturedAt": "2026-12-10T05:12:44Z"
+      },
+      "action": "process"
+    },
+    {
+      "id": "frame-unknown-type-ignored",
+      "rules": [
+        "MSG-8"
+      ],
+      "frameHex": "000000227b2276223a312c2274797065223a226675747572655468696e67222c2278223a317d",
+      "action": "ignore"
+    },
+    {
+      "id": "frame-pair-message-on-linked-connection-ignored",
+      "rules": [
+        "MSG-8",
+        "PAIR-7"
+      ],
+      "frameHex": "000000967b2276223a312c2274797065223a227061697248656c6c6f222c226465766963654964223a2241314232433344342d303030312d343030302d383030302d303030303030303030303031222c226e616d65223a226950686f6e65222c22646576696365507562223a2248316371556934667a4c39417a5357485f724c6736446c4a32677461486447345839514d596158527a5334227d",
+      "connection": "linked",
+      "action": "ignore"
+    },
+    {
+      "id": "frame-length-max",
+      "rules": [
+        "MSG-2"
+      ],
+      "input": "00002000",
+      "expect": true
+    },
+    {
+      "id": "frame-length-over",
+      "rules": [
+        "MSG-2"
+      ],
+      "input": "00002001",
+      "expect": false
+    },
+    {
+      "id": "frame-length-huge",
+      "rules": [
+        "MSG-2"
+      ],
+      "input": "ffffffff",
+      "expect": false
+    },
+    {
+      "id": "frame-version-same",
+      "rules": [
+        "MSG-7"
+      ],
+      "input": {
+        "v": 1,
+        "supported": [
+          1,
+          1
+        ]
+      },
+      "expect": "continue"
+    },
+    {
+      "id": "frame-version-newer",
+      "rules": [
+        "MSG-7"
+      ],
+      "input": {
+        "v": 2,
+        "supported": [
+          1,
+          1
+        ]
+      },
+      "expect": "nack version, close"
+    },
+    {
+      "id": "frame-version-zero",
+      "rules": [
+        "MSG-7"
+      ],
+      "input": {
+        "v": 0,
+        "supported": [
+          1,
+          1
+        ]
+      },
+      "expect": "nack version, close"
+    },
+    {
+      "id": "frame-states",
+      "rules": [
+        "MSG-5",
+        "MSG-6"
+      ],
+      "states": [
+        "ready",
+        "paused",
+        "locked",
+        "secureInput",
+        "noPermission",
+        "focusBlocked"
+      ],
+      "retryReasons": [
+        "paused",
+        "locked",
+        "secureInput",
+        "noPermission",
+        "focusBlocked",
+        "outOfOrder",
+        "busy"
+      ],
+      "finalReasons": [
+        "invalid",
+        "version"
+      ]
+    }
+  ],
+  "values": [
+    {
+      "id": "value-part",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST-0001",
+      "expect": true
+    },
+    {
+      "id": "value-serial",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "ABCD1234EFGH",
+      "expect": true
+    },
+    {
+      "id": "value-one-char",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "0",
+      "expect": true
+    },
+    {
+      "id": "value-128",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expect": true
+    },
+    {
+      "id": "value-all-symbols",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "T 0_1.2/3#4:5-6",
+      "expect": true
+    },
+    {
+      "id": "value-trailing-space",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST-0001 ",
+      "expect": true
+    },
+    {
+      "id": "value-empty",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "",
+      "expect": false
+    },
+    {
+      "id": "value-129",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expect": false
+    },
+    {
+      "id": "value-leading-minus",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "-TEST",
+      "expect": false
+    },
+    {
+      "id": "value-formula-equals",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "=SUM(A1)",
+      "expect": false
+    },
+    {
+      "id": "value-formula-plus",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "+1",
+      "expect": false
+    },
+    {
+      "id": "value-formula-at",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "@A1",
+      "expect": false
+    },
+    {
+      "id": "value-leading-space",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": " TEST",
+      "expect": false
+    },
+    {
+      "id": "value-tab",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST\t1",
+      "expect": false
+    },
+    {
+      "id": "value-newline",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST\n",
+      "expect": false
+    },
+    {
+      "id": "value-carriage-return",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST\r1",
+      "expect": false
+    },
+    {
+      "id": "value-nul",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST\u00001",
+      "expect": false
+    },
+    {
+      "id": "value-escape",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST\u001b[A",
+      "expect": false
+    },
+    {
+      "id": "value-comma",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST,1",
+      "expect": false
+    },
+    {
+      "id": "value-quote",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST'1",
+      "expect": false
+    },
+    {
+      "id": "value-accented",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TÉST",
+      "expect": false
+    },
+    {
+      "id": "value-fullwidth",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "ＴＥＳＴ",
+      "expect": false
+    },
+    {
+      "id": "value-hangul",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "테스트1",
+      "expect": false
+    },
+    {
+      "id": "value-nbsp",
+      "rules": [
+        "MSG-10"
+      ],
+      "input": "TEST 1",
+      "expect": false
+    }
+  ],
+  "records": [
+    {
+      "id": "record-part-and-serial",
+      "rules": [
+        "MSG-11"
+      ],
+      "input": [
+        {
+          "kind": "part",
+          "value": "TEST-0001"
+        },
+        {
+          "kind": "serial",
+          "value": "ABCD1234EFGH"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "record-serial-only",
+      "rules": [
+        "MSG-11"
+      ],
+      "input": [
+        {
+          "kind": "serial",
+          "value": "ABCD1234EFGH"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "record-other",
+      "rules": [
+        "MSG-11"
+      ],
+      "input": [
+        {
+          "kind": "other",
+          "value": "TEST-0001"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "record-no-fields",
+      "rules": [
+        "MSG-11"
+      ],
+      "input": [],
+      "expect": false
+    },
+    {
+      "id": "record-three-fields",
+      "rules": [
+        "MSG-11"
+      ],
+      "input": [
+        {
+          "kind": "part",
+          "value": "TEST-0001"
+        },
+        {
+          "kind": "serial",
+          "value": "ABCD1234EFGH"
+        },
+        {
+          "kind": "other",
+          "value": "X1"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "record-unknown-kind",
+      "rules": [
+        "MSG-11"
+      ],
+      "input": [
+        {
+          "kind": "qty",
+          "value": "3"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "record-bad-value",
+      "rules": [
+        "MSG-10",
+        "MSG-11"
+      ],
+      "input": [
+        {
+          "kind": "serial",
+          "value": "=1+1"
+        }
+      ],
+      "expect": false
+    }
+  ],
+  "sequence": [
+    {
+      "id": "seq-first",
+      "rules": [
+        "SEQ-1",
+        "SEQ-3",
+        "SEQ-4"
+      ],
+      "input": {
+        "lastSeq": 0,
+        "seq": 1
+      },
+      "expect": {
+        "reply": {
+          "type": "ack",
+          "result": "typed"
+        },
+        "typed": true,
+        "lastSeq": 1,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-next",
+      "rules": [
+        "SEQ-3",
+        "SEQ-4"
+      ],
+      "input": {
+        "lastSeq": 11,
+        "seq": 12
+      },
+      "expect": {
+        "reply": {
+          "type": "ack",
+          "result": "typed"
+        },
+        "typed": true,
+        "lastSeq": 12,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-same-again",
+      "rules": [
+        "SEQ-3"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "seq": 12
+      },
+      "expect": {
+        "reply": {
+          "type": "ack",
+          "result": "duplicate"
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-old",
+      "rules": [
+        "SEQ-3"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "seq": 5
+      },
+      "expect": {
+        "reply": {
+          "type": "ack",
+          "result": "duplicate"
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-gap",
+      "rules": [
+        "SEQ-1",
+        "SEQ-3",
+        "MSG-6"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "seq": 14
+      },
+      "expect": {
+        "reply": {
+          "type": "nack",
+          "reason": "outOfOrder",
+          "retry": true,
+          "expectedSeq": 13
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-not-ready",
+      "rules": [
+        "SEQ-3",
+        "MSG-6"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "seq": 13,
+        "state": "paused"
+      },
+      "expect": {
+        "reply": {
+          "type": "nack",
+          "reason": "paused",
+          "retry": true
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-locked",
+      "rules": [
+        "SEQ-3",
+        "MSG-6"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "seq": 13,
+        "state": "locked"
+      },
+      "expect": {
+        "reply": {
+          "type": "nack",
+          "reason": "locked",
+          "retry": true
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-invalid-consumes-number",
+      "rules": [
+        "SEQ-3",
+        "MSG-6",
+        "MSG-10"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "seq": 13,
+        "valid": false
+      },
+      "expect": {
+        "reply": {
+          "type": "nack",
+          "reason": "invalid",
+          "retry": false
+        },
+        "typed": false,
+        "lastSeq": 13,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-in-progress-after-restart",
+      "rules": [
+        "SEQ-4",
+        "SEQ-5"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "inProgress": 13,
+        "seq": 13
+      },
+      "expect": {
+        "reply": {
+          "type": "ack",
+          "result": "uncertain"
+        },
+        "typed": false,
+        "lastSeq": 13,
+        "inProgress": null
+      }
+    },
+    {
+      "id": "seq-in-progress-old-number",
+      "rules": [
+        "SEQ-5"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "inProgress": 13,
+        "seq": 12
+      },
+      "expect": {
+        "reply": {
+          "type": "ack",
+          "result": "duplicate"
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": 13
+      }
+    },
+    {
+      "id": "seq-in-progress-gap",
+      "rules": [
+        "SEQ-5"
+      ],
+      "input": {
+        "lastSeq": 12,
+        "inProgress": 13,
+        "seq": 14
+      },
+      "expect": {
+        "reply": {
+          "type": "nack",
+          "reason": "outOfOrder",
+          "retry": true,
+          "expectedSeq": 13
+        },
+        "typed": false,
+        "lastSeq": 12,
+        "inProgress": 13
+      }
+    },
+    {
+      "id": "seq-welcome-reports-last",
+      "rules": [
+        "SEQ-2",
+        "SEQ-5"
+      ],
+      "stored": {
+        "device": "A1B2C3D4-0001-4000-8000-000000000001",
+        "session": "5E0C0000-0003-4000-8000-000000000003",
+        "lastSeq": 12,
+        "inProgress": 13
+      },
+      "welcomeLastSeq": 12
+    },
+    {
+      "id": "seq-keep-eight-sessions",
+      "rules": [
+        "SEQ-2"
+      ],
+      "input": [
+        {
+          "session": "5E0C0000-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-01T09:00:00Z"
+        },
+        {
+          "session": "5E0C0001-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-02T09:00:00Z"
+        },
+        {
+          "session": "5E0C0002-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-03T09:00:00Z"
+        },
+        {
+          "session": "5E0C0003-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-04T09:00:00Z"
+        },
+        {
+          "session": "5E0C0004-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-05T09:00:00Z"
+        },
+        {
+          "session": "5E0C0005-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-06T09:00:00Z"
+        },
+        {
+          "session": "5E0C0006-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-07T09:00:00Z"
+        },
+        {
+          "session": "5E0C0007-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-08T09:00:00Z"
+        },
+        {
+          "session": "5E0C0008-0003-4000-8000-000000000003",
+          "lastRecordAt": "2026-12-09T09:00:00Z"
+        }
+      ],
+      "expect": [
+        "5E0C0001-0003-4000-8000-000000000003",
+        "5E0C0002-0003-4000-8000-000000000003",
+        "5E0C0003-0003-4000-8000-000000000003",
+        "5E0C0004-0003-4000-8000-000000000003",
+        "5E0C0005-0003-4000-8000-000000000003",
+        "5E0C0006-0003-4000-8000-000000000003",
+        "5E0C0007-0003-4000-8000-000000000003",
+        "5E0C0008-0003-4000-8000-000000000003"
+      ]
+    },
+    {
+      "id": "seq-resume-marks-sent",
+      "rules": [
+        "SEQ-7"
+      ],
+      "input": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "sent"
+          },
+          {
+            "seq": 2,
+            "state": "sent"
+          },
+          {
+            "seq": 3,
+            "state": "sent"
+          },
+          {
+            "seq": 4,
+            "state": "pending"
+          },
+          {
+            "seq": 5,
+            "state": "pending"
+          }
+        ],
+        "welcomeLastSeq": 4
+      },
+      "expect": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "sent"
+          },
+          {
+            "seq": 2,
+            "state": "sent"
+          },
+          {
+            "seq": 3,
+            "state": "sent"
+          },
+          {
+            "seq": 4,
+            "state": "sent"
+          },
+          {
+            "seq": 5,
+            "state": "pending"
+          }
+        ],
+        "nextSeq": 5
+      }
+    },
+    {
+      "id": "seq-resume-nothing-new",
+      "rules": [
+        "SEQ-7"
+      ],
+      "input": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "sent"
+          },
+          {
+            "seq": 2,
+            "state": "pending"
+          },
+          {
+            "seq": 3,
+            "state": "pending"
+          }
+        ],
+        "welcomeLastSeq": 1
+      },
+      "expect": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "sent"
+          },
+          {
+            "seq": 2,
+            "state": "pending"
+          },
+          {
+            "seq": 3,
+            "state": "pending"
+          }
+        ],
+        "nextSeq": 2
+      }
+    },
+    {
+      "id": "seq-resume-new-session",
+      "rules": [
+        "SEQ-1",
+        "SEQ-7"
+      ],
+      "input": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "pending"
+          }
+        ],
+        "welcomeLastSeq": 0
+      },
+      "expect": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "pending"
+          }
+        ],
+        "nextSeq": 1
+      }
+    },
+    {
+      "id": "seq-resume-keeps-uncertain",
+      "rules": [
+        "SEQ-7"
+      ],
+      "input": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "uncertain"
+          },
+          {
+            "seq": 2,
+            "state": "pending"
+          }
+        ],
+        "welcomeLastSeq": 1
+      },
+      "expect": {
+        "rows": [
+          {
+            "seq": 1,
+            "state": "uncertain"
+          },
+          {
+            "seq": 2,
+            "state": "pending"
+          }
+        ],
+        "nextSeq": 2
+      }
+    },
+    {
+      "id": "seq-ack-wait",
+      "rules": [
+        "SEQ-6"
+      ],
+      "input": {
+        "waitedMs": 4999
+      },
+      "expect": "wait"
+    },
+    {
+      "id": "seq-ack-timeout",
+      "rules": [
+        "SEQ-6"
+      ],
+      "input": {
+        "waitedMs": 5000
+      },
+      "expect": "reconnect, resend same seq"
+    }
+  ],
+  "timers": [
+    {
+      "id": "timer-quiet",
+      "rules": [
+        "MSG-9"
+      ],
+      "input": {
+        "quietMs": 14999
+      },
+      "expect": false
+    },
+    {
+      "id": "timer-ping",
+      "rules": [
+        "MSG-9"
+      ],
+      "input": {
+        "quietMs": 15000
+      },
+      "expect": true
+    },
+    {
+      "id": "timer-pong-wait",
+      "rules": [
+        "MSG-9"
+      ],
+      "input": {
+        "sincePingMs": 4999
+      },
+      "expect": "alive"
+    },
+    {
+      "id": "timer-pong-timeout",
+      "rules": [
+        "MSG-9"
+      ],
+      "input": {
+        "sincePingMs": 5000
+      },
+      "expect": "disconnected"
+    }
+  ]
+}
