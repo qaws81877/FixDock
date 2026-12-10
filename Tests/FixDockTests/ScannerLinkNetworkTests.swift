@@ -517,6 +517,18 @@ final class ScannerLinkNetworkTests: XCTestCase {
         XCTAssertEqual(receiver.finished.take()?.result, .denied)
     }
 
+    func testPhoneLeavingBeforeTheResultEndsThePairing() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen") }
+        let phone = pairingClient(port, window)
+        XCTAssertTrue(phone.connect())
+        XCTAssertNotNil(offered(phone, window))
+        phone.connection.cancel()
+        let finished = receiver.finished.take()
+        XCTAssertEqual(finished?.result, .denied)
+        XCTAssertNil(finished?.device ?? nil)
+    }
+
     /// G16: the secret opens one handshake; the listener drops it after that.
     func testSecretIsUsedUpByItsFirstHandshake() {
         _ = listen(keys: [:])

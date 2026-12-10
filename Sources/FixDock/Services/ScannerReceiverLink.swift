@@ -362,6 +362,13 @@ final class ScannerReceiverLink {
     private func forget(_ peer: Peer) {
         peers[ObjectIdentifier(peer.connection)] = nil
         peer.quiet += 1
+        // A phone that leaves before pairResult ends its pairing: the window
+        // stops asking, and nothing is kept.
+        if let flow = peer.flow, flow.result == nil {
+            peer.flow = nil
+            if pairing?.secret == flow.window.secret { pairing = nil }
+            delegate?.linkPairingFinished(.denied, device: nil)
+        }
         if let device = activeDevice, !peers.values.contains(where: { $0.device == device }) {
             activeDevice = nil
         }
