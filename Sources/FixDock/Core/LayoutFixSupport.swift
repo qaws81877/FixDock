@@ -44,6 +44,10 @@ struct LayoutFixThresholds: Equatable {
     /// left over and no list word either way, the keys must score this much
     /// higher as English than as Korean typing. nil: off.
     var keyScoreMargin: Double? = 2.47
+    /// C13. Own key score minus the other language's: the minimum over the
+    /// leave-out wrong changes, with the key model rebuilt without the corpus
+    /// words. Do not raise it. nil: off.
+    var plausibleGuardMargin: Double? = -0.5517035425377359
     var undoWindowSeconds: TimeInterval = 5
     var handOffTimeout: TimeInterval = 0.5
 }
@@ -431,6 +435,7 @@ struct LayoutToken: Equatable {
 
 enum KeepReason: Equatable {
     case n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, m1, m2, m3, m5, m6, m7, m8
+    case c13
     /// An always-fix word of the person's, typed in its own layout.
     case ownWord
     /// The usual case: what was typed is a word and the other reading is not.
@@ -968,6 +973,25 @@ struct LayoutFixRules {
         }
     }
 
+    private func ownMinusOther(_ readings: Readings) -> Double {
+        let english = latin.keyModel.score(readings.english)
+        let korean = hangul.keyModel.score(readings.english)
+        return readings.typedIn == .hangul2 ? korean - english : english - korean
+    }
+
+    /// C13: typed reading is not a list word. Keep it, instead of a C5, C6, or
+    /// unlisted-final change, when its own key score minus the other language's
+    /// is at least `plausibleGuardMargin`. A change to Korean jamo or a chat
+    /// shape is not guarded. nil: that change stands.
+    private func guardUnlisted(_ change: LayoutFixDecision, _ readings: Readings) -> LayoutFixDecision {
+        guard let margin = thresholds.plausibleGuardMargin, ownMinusOther(readings) >= margin else { return change }
+        if case .change(to: .hangul2, text: let text) = change,
+           text.allSatisfy(HangulTwoSet.isJamo) || Self.isChatShape(text) {
+            return change
+        }
+        return .keep(.c13)
+    }
+
     /// Rules N1–N12 and C1–C12, at a whitespace key after `token`.
     /// `previous`: the language the word before it in the same field ended in.
     func decideAtWordEnd(_ token: LayoutToken, anchored: Bool, earlier: EarlierClaim,
@@ -1032,7 +1056,9 @@ struct LayoutFixRules {
         // compose (the is 솓). Only a common English word wins.
         if readings.typedIn == .hangul2, korean.rank == nil, Self.isHangulSyllables(korean.text) {
             guard let rank = english else { return .keep(.typedIsAWord) }
-            return rank < thresholds.commonRank ? .change(to: .latin, text: readings.englishText) : .keep(.n7)
+            return rank < thresholds.commonRank
+                ? guardUnlisted(.change(to: .latin, text: readings.englishText), readings)
+                : .keep(.n7)
         }
         let typed = readings.typedIn == .latin ? english : korean.rank
         let other = readings.typedIn == .latin ? korean.rank : english
@@ -1048,7 +1074,7 @@ struct LayoutFixRules {
         // letters almost never fall into whole syllables by chance.
         if typed == nil, other == nil, readings.typedIn == .latin, let needed = thresholds.wholeSyllables,
            korean.text.count >= needed, Self.isHangulSyllables(korean.text) {
-            return .change(to: .hangul2, text: korean.text)
+            return guardUnlisted(.change(to: .hangul2, text: korean.text), readings)
         }
         // C7: typed in the Korean source, a jamo left over, neither reading a
         // list word (herdr is ㅗㄷㄱㅇㄱ). A slip or a chat tail (안녕ㅎ, 웃겨ㅋㅋ)
@@ -1073,9 +1099,10 @@ struct LayoutFixRules {
             // C2: both are words; only a rare one gives way to a common one.
             guard typedRank > thresholds.rareRank, otherRank < thresholds.commonRank else { return .keep(.n7) }
         }
-        return readings.typedIn == .latin
+        let change: LayoutFixDecision = readings.typedIn == .latin
             ? .change(to: .hangul2, text: korean.text)
             : .change(to: .latin, text: readings.englishText)
+        return typed == nil ? guardUnlisted(change, readings) : change
     }
 
     /// Rules M1–M4 and M7, on a letter key; `token` includes that key. M5
