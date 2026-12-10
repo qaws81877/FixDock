@@ -965,6 +965,18 @@ extension Strings {
         // These two lines keep the blocks apart so the scanner receiver
         // branches merge without touching each other.
         // Scanner receiver, network and pairing: add strings below this line.
+        scannerPairingTitle: "기기 연결",
+        scannerPairingScanTitle: "아이폰으로 이 코드를 읽으세요",
+        scannerPairingScanCaption: "호환 아이폰 스캐너 앱으로 이 코드를 읽으세요. 아래 시간 안에 한 번만 쓸 수 있습니다.",
+        scannerPairingSecondsLeftFormat: "%d초 남음",
+        scannerPairingCompareTitle: "확인 코드가 같나요?",
+        scannerPairingCompareCaption: "아이폰에 같은 네 자리가 보일 때만 허용하세요.",
+        scannerPairingAllow: "허용",
+        scannerPairingDeny: "거부",
+        scannerPairingAllowed: "연결했습니다. 이제 이 기기가 이 Mac으로 보낼 수 있습니다.",
+        scannerPairingDenied: "연결하지 않았습니다.",
+        scannerPairingExpired: "시간이 지났습니다. 기기 연결을 다시 여세요.",
+        scannerPairingClose: "닫기",
         // These two lines keep the blocks apart so the scanner receiver
         // branches merge without touching each other.
         // Scanner receiver, settings and panel: add strings below this line.

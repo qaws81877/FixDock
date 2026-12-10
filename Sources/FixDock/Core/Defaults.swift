@@ -16,6 +16,9 @@ enum DefaultsKey {
     static let panelQuickActionsOrder = "panelQuickActionsOrder"
     static let panelOnOffOrder = "panelOnOffOrder"
     static let panelHiddenRows = "panelHiddenRows"
+    /// The barcode scanner receiver's own id and Bonjour name, made once.
+    static let scannerReceiverId = "scannerReceiverId"
+    static let scannerReceiverName = "scannerReceiverName"
     static let urlCleanerEnabled = "urlCleanerEnabled"
     static let urlCleanerCustomParameters = "urlCleanerCustomParameters"
     static let urlCleanerSiteParameters = "urlCleanerSiteParameters"

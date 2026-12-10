@@ -6,6 +6,7 @@
 // `sec-linked-psk`, read from Tools/scanner-link at run time. Every wait is
 // for an event, bounded by a timeout.
 
+import CryptoKit
 import Foundation
 import Network
 import Security
@@ -13,32 +14,14 @@ import XCTest
 @testable import FixDock
 
 private enum Vectors {
-    static let root: [String: Any] = {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Tools/scanner-link/vectors-v1.json")
-        guard let data = try? Data(contentsOf: url),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            preconditionFailure("cannot read the scanner link vectors")
-        }
-        return root
-    }()
+    static var root: [String: Any] { ScannerLinkVectors.root }
 
     static func item(_ array: String, _ id: String) -> [String: Any] {
-        guard let item = (root[array] as? [[String: Any]])?.first(where: { $0["id"] as? String == id }) else {
-            preconditionFailure("no vector \(id)")
-        }
-        return item
+        ScannerLinkVectors.item(array, id)
     }
 
     static func bytes(_ hex: String) -> Data {
-        var data = Data()
-        var index = hex.startIndex
-        while index < hex.endIndex {
-            let next = hex.index(index, offsetBy: 2)
-            data.append(UInt8(hex[index..<next], radix: 16)!)
-            index = next
-        }
-        return data
+        ScannerLinkVectors.bytes(hex)
     }
 
     static let device = item("channel", "sec-linked-psk")["pskIdentity"] as! String
@@ -98,12 +81,24 @@ private final class FakeReceiver: ScannerReceiverLinkDelegate {
         records.put((device, seq, fields))
         reply(.ack(session: session, seq: seq, result: .typed, app: "TextEdit"))
     }
+
+    let offers = Inbox<(offer: ScannerPairingFlow.Offer, answer: (Bool) -> Void)>()
+    let finished = Inbox<(result: ScannerPairingMessage.Result, device: ScannerPairedDevice?)>()
+
+    func linkPairingOffer(_ offer: ScannerPairingFlow.Offer, answer: @escaping (Bool) -> Void) {
+        offers.put((offer, answer))
+    }
+
+    func linkPairingFinished(_ result: ScannerPairingMessage.Result, device: ScannerPairedDevice?) {
+        finished.put((result, device))
+    }
 }
 
 /// The phone's side: a connection and the frames it reads.
 private final class TestClient {
     enum Event: Equatable {
         case message(ScannerLinkMessage)
+        case pairing(ScannerPairingMessage)
         case closed
     }
 
@@ -159,6 +154,7 @@ private final class TestClient {
             if let data, let bodies = try? self.reader.append(data) {
                 for body in bodies {
                     if case .message(let message) = ScannerLinkMessage.decode(body) { self.events.put(.message(message)) }
+                    if case .message(let message) = ScannerPairingMessage.decode(body) { self.events.put(.pairing(message)) }
                 }
             }
             if isComplete || error != nil { return self.events.put(.closed) }
@@ -438,6 +434,119 @@ final class ScannerLinkNetworkTests: XCTestCase {
         XCTAssertFalse(client(port).connect(), "refused while throttled, even with the key")
         advance(ScannerReceiverLink.throttleWindow)
         XCTAssertTrue(client(port).connect())
+    }
+
+    // MARK: pairing/*
+
+    /// A phone that read the QR: its `pair:` connection with the one-time secret.
+    private func pairingClient(_ port: UInt16, _ window: ScannerPairingWindow) -> TestClient {
+        client(port, TestClient.psk(identity: "pair:" + Vectors.device, key: window.secret))
+    }
+
+    /// A pairing window and the reopened listener's port.
+    private func openPairing() -> (window: ScannerPairingWindow, port: UInt16)? {
+        let window = link.openPairing()
+        guard let port = nextPort() else { return nil }
+        return (window, port)
+    }
+
+    /// `pairHello` up to the receiver's `pairOffer`: the phone's side of the
+    /// key, the offer the person sees and the answer to give it.
+    private func offered(_ phone: TestClient, _ window: ScannerPairingWindow)
+        -> (key: Data, offer: ScannerPairingFlow.Offer, answer: (Bool) -> Void)? {
+        let phoneKey = Curve25519.KeyAgreement.PrivateKey()
+        let devicePub = phoneKey.publicKey.rawRepresentation
+        phone.sendRaw(ScannerLinkFrame.encode(ScannerPairingMessage.hello(
+            deviceId: Vectors.device, name: "iPhone", devicePub: ScannerPairing.base64url(devicePub)).encoded()))
+        guard case .pairing(.offer(let receiverId, let receiverPub)) = phone.next(),
+              let receiverPubData = ScannerPairing.data(base64url: receiverPub),
+              let theirs = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: receiverPubData),
+              let shared = try? phoneKey.sharedSecretFromKeyAgreement(with: theirs),
+              let (offer, answer) = receiver.offers.take() else { return nil }
+        XCTAssertEqual(receiverId, Vectors.receiver.id)
+        let key = ScannerPairing.longTermKey(shared: shared, secret: window.secret, deviceId: Vectors.device,
+                                             receiverId: Vectors.receiver.id, devicePub: devicePub, receiverPub: receiverPubData)
+        return (key, offer, answer)
+    }
+
+    func testAllowedPairingGivesALongTermKeyThatConnects() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen with the secret") }
+        let phone = pairingClient(port, window)
+        XCTAssertTrue(phone.connect())
+        XCTAssertNotNil(nextPort(), "the listener reopens without the used secret")
+        guard let (key, offer, answer) = offered(phone, window) else { return XCTFail("no offer") }
+        XCTAssertEqual(offer.key, key, "both ends derive the same key")
+        XCTAssertEqual(offer.checkCode, ScannerPairing.checkCode(key), "both screens show the same code")
+        XCTAssertEqual(offer.fingerprint, ScannerPairing.fingerprint(key))
+        answer(true)
+        XCTAssertEqual(phone.next(), .pairing(.result(.allowed)))
+        XCTAssertEqual(phone.next(), .closed)
+        guard let finished = receiver.finished.take(), let device = finished.device else { return XCTFail("nothing to keep") }
+        XCTAssertEqual(finished.result, .allowed)
+        XCTAssertEqual(device.id, Vectors.device)
+        XCTAssertEqual(device.key, key)
+        XCTAssertFalse(logs.all.contains { $0.contains(offer.checkCode) }, "\(logs.all)")
+        link.setKeys([device.id: device.key])
+        guard let reopened = nextPort() else { return XCTFail("the listener did not reopen with the new key") }
+        _ = linked(reopened, key: key)
+        XCTAssertEqual(receiver.welcomes.take(), Vectors.device)
+    }
+
+    func testDeniedPairingKeepsNothing() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen") }
+        let phone = pairingClient(port, window)
+        XCTAssertTrue(phone.connect())
+        guard let (_, _, answer) = offered(phone, window) else { return XCTFail("no offer") }
+        answer(false)
+        XCTAssertEqual(phone.next(), .pairing(.result(.denied)))
+        XCTAssertEqual(phone.next(), .closed)
+        XCTAssertEqual(receiver.finished.take()?.device, .some(nil))
+    }
+
+    func testClosingTheQRDeniesAPairingInProgress() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen") }
+        let phone = pairingClient(port, window)
+        XCTAssertTrue(phone.connect())
+        XCTAssertNotNil(offered(phone, window))
+        link.closePairing()
+        XCTAssertEqual(phone.next(), .pairing(.result(.denied)))
+        XCTAssertEqual(phone.next(), .closed)
+        XCTAssertEqual(receiver.finished.take()?.result, .denied)
+    }
+
+    /// G16: the secret opens one handshake; the listener drops it after that.
+    func testSecretIsUsedUpByItsFirstHandshake() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen") }
+        XCTAssertTrue(pairingClient(port, window).connect())
+        guard let reopened = nextPort() else { return XCTFail("the listener kept the used secret") }
+        XCTAssertFalse(pairingClient(reopened, window).connect())
+    }
+
+    func testSecretIsRefusedOnceTheWindowIsOver() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen") }
+        advance(ScannerPairing.window)
+        XCTAssertFalse(pairingClient(port, window).connect())
+        XCTAssertTrue(receiver.offers.all.isEmpty)
+    }
+
+    func testAllowingAfterTheWindowIsOverIsExpired() {
+        _ = listen(keys: [:])
+        guard let (window, port) = openPairing() else { return XCTFail("the listener did not reopen") }
+        let phone = pairingClient(port, window)
+        XCTAssertTrue(phone.connect())
+        guard let (_, _, answer) = offered(phone, window) else { return XCTFail("no offer") }
+        advance(ScannerPairing.window)
+        answer(true)
+        XCTAssertEqual(phone.next(), .pairing(.result(.expired)))
+        XCTAssertEqual(phone.next(), .closed)
+        let finished = receiver.finished.take()
+        XCTAssertEqual(finished?.result, .expired)
+        XCTAssertNil(finished?.device ?? nil)
     }
 
     // MARK: Discovery (DIS-1 … DIS-3) and timers (MSG-9)
