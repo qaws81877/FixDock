@@ -27,12 +27,14 @@ enum ScannerTyping {
     /// Every value as Unicode text, `between` after each value but the last
     /// and `end` after the last, each value and each key a part of its own:
     /// the focus can move only between parts, never inside a value. No key
-    /// carries a modifier.
+    /// carries a modifier. With `quoteDigits`, a value of digits alone goes
+    /// in after a `'`, so a spreadsheet keeps it as text with its leading zeros.
     static func parts(_ fields: [ScannerLinkField], between: ScannerLinkOutputKey,
-                      end: ScannerLinkOutputKey) -> [[OutputEvent]] {
+                      end: ScannerLinkOutputKey, quoteDigits: Bool = false) -> [[OutputEvent]] {
         var parts: [[OutputEvent]] = []
         for (index, field) in fields.enumerated() {
-            parts.append(OutputEvent.typing(field.value))
+            let digitsOnly = field.value.utf8.allSatisfy { (0x30...0x39).contains($0) }
+            parts.append(OutputEvent.typing(quoteDigits && digitsOnly ? "'" + field.value : field.value))
             if let key = stroke(index == fields.count - 1 ? end : between) { parts.append([.key(key)]) }
         }
         return parts

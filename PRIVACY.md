@@ -39,6 +39,7 @@ While the receiver is on, FixDock listens on your local network and announces it
 - **What comes in.** Scanned values from the paired device: letters, digits and a few symbols, at most 128 characters each, typed into the field you are typing in, and only while an app you chose for it is in front. They go nowhere else. The diagnostics log keeps message types, results, value lengths and connection events, never a value.
 - **What goes back.** The device is told whether each value was typed and, when it was, the name of the app it went into, and whether the receiver is ready, paused or waiting (for example while the screen is locked).
 - **What is kept.** So that a value is never typed twice, each scanning session's progress is kept in FixDock's container on this Mac with owner-only permissions: ids, numbers and times, never a value. Removing a device deletes its sessions too.
+- **The received log.** Unless you turn it off in the receiver's settings, the newest 500 records are kept in a file of their own in FixDock's container, readable only by your account: the time, the device's name, the scanned values, how each went (typed, duplicate, waiting, refused or to check) and the app a value was typed into. Clear Log deletes that file. The log never goes into feedback, the diagnostics log or a settings backup.
 
 ## Copies that never check
 

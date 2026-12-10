@@ -1115,6 +1115,29 @@ struct Strings {
     let scannerReceiverAppsAdd: String
     let scannerReceiverAppsCaption: String
     let scannerReceiverAppsAllWarning: String
+    let scannerReceiverAskFormat: String
+    let scannerReceiverAskCaption: String
+    let scannerReceiverAskAlways: String
+    let scannerReceiverAskOnce: String
+    let scannerReceiverAskDeny: String
+    let scannerReceiverFieldsLabel: String
+    let scannerReceiverFieldsBoth: String
+    let scannerReceiverFieldsSerial: String
+    let scannerReceiverFieldsPart: String
+    let scannerReceiverFieldsCaption: String
+    let scannerReceiverQuoteDigits: String
+    let scannerReceiverQuoteDigitsCaption: String
+    let scannerReceiverLogTitle: String
+    let scannerReceiverLogKeep: String
+    let scannerReceiverLogCaption: String
+    let scannerReceiverLogNone: String
+    let scannerReceiverLogClear: String
+    let scannerReceiverLogClearConfirm: String
+    let scannerReceiverResultTyped: String
+    let scannerReceiverResultDuplicate: String
+    let scannerReceiverResultDeferred: String
+    let scannerReceiverResultRefused: String
+    let scannerReceiverResultUncertain: String
     let versionFormat: String
 
     static func localized(_ language: AppLanguage) -> Strings {
@@ -2138,6 +2161,29 @@ struct Strings {
         scannerReceiverAppsAdd: "Add App…",
         scannerReceiverAppsCaption: "A value is typed only while one of these apps is in front. Otherwise the device keeps it and sends it again later.",
         scannerReceiverAppsAllWarning: "Whatever app is in front gets the values and keys, a chat window included.",
+        scannerReceiverAskFormat: "Type scanned values into %@?",
+        scannerReceiverAskCaption: "Until you answer, the device keeps what it scanned. Just This Time lasts until receiving is turned off.",
+        scannerReceiverAskAlways: "Always",
+        scannerReceiverAskOnce: "Just This Time",
+        scannerReceiverAskDeny: "Don't Allow",
+        scannerReceiverFieldsLabel: "Values to type",
+        scannerReceiverFieldsBoth: "Both",
+        scannerReceiverFieldsSerial: "Serial number only",
+        scannerReceiverFieldsPart: "Part number only",
+        scannerReceiverFieldsCaption: "A record without the chosen kind is not typed, and the device shows it as refused.",
+        scannerReceiverQuoteDigits: "Put ' before values made only of digits",
+        scannerReceiverQuoteDigitsCaption: "A spreadsheet then keeps such a value as text, leading zeros included. Setting the column to Text does the same without changing the value.",
+        scannerReceiverLogTitle: "Received",
+        scannerReceiverLogKeep: "Keep a log of received values",
+        scannerReceiverLogCaption: "The newest 500, on this Mac only and readable only by your account. Values never go into feedback or a settings backup.",
+        scannerReceiverLogNone: "Nothing received yet.",
+        scannerReceiverLogClear: "Clear Log…",
+        scannerReceiverLogClearConfirm: "Clear the received log? This cannot be undone.",
+        scannerReceiverResultTyped: "Typed",
+        scannerReceiverResultDuplicate: "Duplicate",
+        scannerReceiverResultDeferred: "Waiting",
+        scannerReceiverResultRefused: "Refused",
+        scannerReceiverResultUncertain: "Check",
         versionFormat: "Version %@"
     )
 }

@@ -27,6 +27,11 @@ enum DefaultsKey {
     static let scannerReceiverEndKey = "scannerReceiverEndKey"
     static let scannerReceiverAllowAllApps = "scannerReceiverAllowAllApps"
     static let scannerReceiverAllowedApps = "scannerReceiverAllowedApps"
+    /// Which fields it types (`ScannerReceiverFieldChoice`), the `'` before a
+    /// value of digits, and whether it keeps the received log.
+    static let scannerReceiverFields = "scannerReceiverFields"
+    static let scannerReceiverQuoteDigits = "scannerReceiverQuoteDigits"
+    static let scannerReceiverKeepLog = "scannerReceiverKeepLog"
     static let urlCleanerEnabled = "urlCleanerEnabled"
     static let urlCleanerCustomParameters = "urlCleanerCustomParameters"
     static let urlCleanerSiteParameters = "urlCleanerSiteParameters"
@@ -213,6 +218,8 @@ enum Defaults {
             DefaultsKey.scannerReceiverFieldKey: ScannerLinkOutputKey.tab.rawValue,
             DefaultsKey.scannerReceiverEndKey: ScannerLinkOutputKey.enter.rawValue,
             DefaultsKey.scannerReceiverAllowedApps: [String](),
+            DefaultsKey.scannerReceiverFields: ScannerReceiverFieldChoice.both.rawValue,
+            DefaultsKey.scannerReceiverKeepLog: true,
             DefaultsKey.layoutFixToggleShortcutEnabled: true,
             DefaultsKey.clipboardHistoryImageBudgetMB: ClipboardHistoryImageBudget.default.rawValue,
             DefaultsKey.clipboardHistoryRecordsMedia: true,

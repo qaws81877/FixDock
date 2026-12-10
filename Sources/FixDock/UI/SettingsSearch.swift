@@ -157,7 +157,8 @@ extension AppFeature {
         case .scannerReceiver:
             return [\.scannerReceiverEnable, \.scannerReceiverPause, \.scannerReceiverDevicesTitle,
                     \.scannerReceiverConnectButton, \.scannerReceiverOutputTitle, \.scannerReceiverFieldKeyLabel,
-                    \.scannerReceiverEndKeyLabel, \.scannerReceiverAppsTitle]
+                    \.scannerReceiverEndKeyLabel, \.scannerReceiverFieldsLabel, \.scannerReceiverQuoteDigits,
+                    \.scannerReceiverAppsTitle, \.scannerReceiverLogTitle, \.scannerReceiverLogKeep]
         }
     }
 }
