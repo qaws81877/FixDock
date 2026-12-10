@@ -349,6 +349,12 @@ struct TypingState {
     }
     /// Bundle identifier of the app in front, for a tool's per-app switch.
     var frontApp: String?
+    /// A launcher whose panel takes the keys over the app in front
+    /// (Spotlight), while the tap last saw it up.
+    var launcher: String?
+    /// Where the keys go, and so where the plans read and erase: the per-app
+    /// switch and ⌘Z's "same app" are judged by it.
+    private var keyTaker: String? { launcher ?? frontApp }
     private(set) var chunk = TypingChunk()
     /// The layout fix's last change while ⌘Z can take it back (5.7). Any
     /// key or click ends it.
@@ -410,6 +416,7 @@ struct TypingState {
         undo = nil
         previousWord = nil
         keptBefore = nil
+        if !startSeen { endStampedLate() }
     }
 
     /// The tap stopped looking: nothing typed from here on is known.
@@ -419,6 +426,15 @@ struct TypingState {
         chunk.forget()
         undo = nil
         dropClaim()
+        endStampedLate()
+    }
+
+    /// Keys stop being read in the source a hand-off landed in once its
+    /// notice has come: the live source reads them the same then, and keeps
+    /// Caps Lock's capitals. Not between words, where the stamps can still lag
+    /// (P5), and not while the notice is owed.
+    private mutating func endStampedLate() {
+        if handedOff == nil { stampedLate = nil }
     }
 
     /// The plan of the last claim will not end.
@@ -469,7 +485,7 @@ struct TypingState {
     /// `expect` step's to catch: the field must still show the change.
     private func takesBack(_ raw: RawKey, now: TimeInterval) -> LayoutFixUndo? {
         guard raw.kind == .keyDown, raw.origin == .physical, raw.stroke.isCommandZ, !raw.isRepeat,
-              layoutFix != nil, let undo, undo.app == frontApp, now < undo.expires
+              layoutFix != nil, let undo, undo.app == keyTaker, now < undo.expires
         else { return nil }
         return undo
     }
@@ -584,7 +600,7 @@ struct TypingState {
             var skip: LayoutFixSkip?
             let judged = verdict == .pass && layoutFix != nil
             if verdict == .pass, let layoutFix {
-                (verdict, claimedChange, skip) = layoutFix.consider(event, chunk: chunk, earlier: .none, frontApp: frontApp,
+                (verdict, claimedChange, skip) = layoutFix.consider(event, chunk: chunk, earlier: .none, frontApp: keyTaker,
                                                                     previous: previousWord)
                 // A space after a space, a click or an edit ends no word:
                 // nothing to log.
@@ -604,10 +620,10 @@ struct TypingState {
                 finished = nil
             }
             // C10: a word that ends in Korean right after a Space-ended word N10 kept.
-            if judged, key.typed == " ", finished == .hangul2, let kept = keptBefore, kept.app == frontApp,
+            if judged, key.typed == " ", finished == .hangul2, let kept = keptBefore, kept.app == keyTaker,
                let layoutFix,
                let found = layoutFix.considerBefore(kept.token, space: kept.space, chunk: chunk, undo: claimedChange,
-                                                    delimiter: key, frontApp: frontApp,
+                                                    delimiter: key, frontApp: keyTaker,
                                                     beforeStartAssumed: kept.startAssumed) {
                 verdict = .claim(found.plan)
                 claimedChange = found.undo
@@ -616,7 +632,7 @@ struct TypingState {
             if judged, verdict == .pass, skip == .rule(.n10), key.typed == " ", chunk.anchored {
                 let token = LayoutToken(chunk.keys)
                 kept = token.leading.isEmpty && token.trailing.isEmpty
-                    ? KeptWord(token: token, space: key, app: frontApp, startAssumed: chunk.startAssumed) : nil
+                    ? KeptWord(token: token, space: key, app: keyTaker, startAssumed: chunk.startAssumed) : nil
             } else {
                 kept = nil
             }
@@ -664,7 +680,7 @@ struct TypingState {
                 // The record stays until the plan ends: a refused hand-off
                 // leaves the word as it is, and ⌘Z still takes it back.
                 guard layoutFix.config.whileTyping, record.word?.lead == 0, !chunk.tailAsked,
-                      let found = layoutFix.considerBoundary(chunk: chunk, earlier: earlier(), frontApp: frontApp,
+                      let found = layoutFix.considerBoundary(chunk: chunk, earlier: earlier(), frontApp: keyTaker,
                                                              previous: previousWord)
                 else { break }
                 chunk.markTailAsked()
@@ -673,9 +689,9 @@ struct TypingState {
                 return TapResponse(plan: found.plan)
             } else if layoutFix.config.whileTyping {
                 let earlier = earlier()
-                if let found = layoutFix.considerWhileTyping(chunk: chunk, earlier: earlier, frontApp: frontApp)
+                if let found = layoutFix.considerWhileTyping(chunk: chunk, earlier: earlier, frontApp: keyTaker)
                     ?? (chunk.midWord == .none
-                        ? layoutFix.considerBoundary(chunk: chunk, earlier: earlier, frontApp: frontApp,
+                        ? layoutFix.considerBoundary(chunk: chunk, earlier: earlier, frontApp: keyTaker,
                                                      previous: previousWord) : nil) {
                     chunk.markTried()
                     midWordClaim = found.claim
@@ -813,6 +829,11 @@ struct TypingGate {
     var frontApp: String? {
         get { state.frontApp }
         set { state.frontApp = newValue }
+    }
+
+    var launcher: String? {
+        get { state.launcher }
+        set { state.launcher = newValue }
     }
 
     var isHolding: Bool { hold != nil }
