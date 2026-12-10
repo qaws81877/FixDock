@@ -79,6 +79,22 @@ extension ScannerLink {
         return bytes.count == 12 && name.hasPrefix("FixDock-") && bytes.suffix(4).allSatisfy { (0x30...0x39).contains($0) }
     }
 
+    /// This Mac's receiver: an upper-case id and a `FixDock-` name, made the
+    /// first time and kept, so a paired phone finds the same one (DIS-2, PAIR-2).
+    static func receiver(app: String, defaults: UserDefaults = .standard) -> ScannerLinkPeer {
+        var id = defaults.string(forKey: DefaultsKey.scannerReceiverId) ?? ""
+        if UUID(uuidString: id)?.uuidString != id {
+            id = UUID().uuidString
+            defaults.set(id, forKey: DefaultsKey.scannerReceiverId)
+        }
+        var name = defaults.string(forKey: DefaultsKey.scannerReceiverName) ?? ""
+        if !isValidInstanceName(name) {
+            name = instanceName()
+            defaults.set(name, forKey: DefaultsKey.scannerReceiverName)
+        }
+        return ScannerLinkPeer(id: id, name: name, app: app)
+    }
+
     /// DIS-3: the TXT record bytes, `v=1` and `rid=` with the receiver id's
     /// first eight characters, each entry behind its length byte.
     static func txtRecord(receiverId: String) -> Data {

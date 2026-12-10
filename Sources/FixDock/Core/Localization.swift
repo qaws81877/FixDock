@@ -1059,6 +1059,18 @@ struct Strings {
     // These two lines keep the blocks apart so the scanner receiver
     // branches merge without touching each other.
     // Scanner receiver, network and pairing: add strings below this line.
+    let scannerPairingTitle: String
+    let scannerPairingScanTitle: String
+    let scannerPairingScanCaption: String
+    let scannerPairingSecondsLeftFormat: String
+    let scannerPairingCompareTitle: String
+    let scannerPairingCompareCaption: String
+    let scannerPairingAllow: String
+    let scannerPairingDeny: String
+    let scannerPairingAllowed: String
+    let scannerPairingDenied: String
+    let scannerPairingExpired: String
+    let scannerPairingClose: String
     // These two lines keep the blocks apart so the scanner receiver
     // branches merge without touching each other.
     // Scanner receiver, settings and panel: add strings below this line.
@@ -2029,6 +2041,18 @@ struct Strings {
         // These two lines keep the blocks apart so the scanner receiver
         // branches merge without touching each other.
         // Scanner receiver, network and pairing: add strings below this line.
+        scannerPairingTitle: "Connect a device",
+        scannerPairingScanTitle: "Scan this code with your iPhone",
+        scannerPairingScanCaption: "Open the compatible iPhone scanner app and scan this code. It works once, within the time below.",
+        scannerPairingSecondsLeftFormat: "%d s left",
+        scannerPairingCompareTitle: "Do the codes match?",
+        scannerPairingCompareCaption: "Allow only if the iPhone shows the same four digits.",
+        scannerPairingAllow: "Allow",
+        scannerPairingDeny: "Deny",
+        scannerPairingAllowed: "Connected. This device can now send to this Mac.",
+        scannerPairingDenied: "Not connected.",
+        scannerPairingExpired: "Time ran out. Open Connect a device again.",
+        scannerPairingClose: "Close",
         // These two lines keep the blocks apart so the scanner receiver
         // branches merge without touching each other.
         // Scanner receiver, settings and panel: add strings below this line.

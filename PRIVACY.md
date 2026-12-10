@@ -34,6 +34,8 @@ While the receiver is on, FixDock listens on your local network and announces it
 
 - **What others on the network see.** The name `FixDock-` with four random digits, never your computer's name, plus the protocol version and the first eight characters of a random id the receiver made for itself.
 - **Who can connect.** Only a device paired with this Mac. Each connection has to complete a TLS 1.2 handshake with that device's own pre-shared key; any other connection is closed before FixDock reads anything from it.
+- **Pairing.** Connect a device shows a QR code holding a one-time secret that opens one connection within 120 seconds; the secret never goes over the network. FixDock and the scanner app then agree on a long-term key by an X25519 exchange, both show a four-digit check code, and the device is kept only after you click Allow.
+- **Where the keys are.** Each paired device's key is kept in your login Keychain with the device's name and the time it was paired. FixDock never writes a key to a file, a setting or a log. Removing a device deletes its key and ends its connection.
 - **What comes in.** Scanned values from the paired device: letters, digits and a few symbols, at most 128 characters each, typed into the field you are typing in. They go nowhere else. The diagnostics log keeps message types and connection events, never a value.
 
 ## Copies that never check

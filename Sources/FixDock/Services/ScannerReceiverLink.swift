@@ -14,6 +14,11 @@ protocol ScannerReceiverLinkDelegate: AnyObject {
     /// `reply` once, from any thread, with the `ack` or `nack` for it.
     func linkRecord(device: String, session: String, seq: Int, fields: [ScannerLinkField],
                     reply: @escaping (ScannerLinkMessage) -> Void)
+    /// PAIR-5: the codes to compare. Call `answer` once with the person's
+    /// Allow (true) or Deny, from any thread.
+    func linkPairingOffer(_ offer: ScannerPairingFlow.Offer, answer: @escaping (Bool) -> Void)
+    /// PAIR-6, PAIR-7: how pairing ended, with the device to keep when allowed.
+    func linkPairingFinished(_ result: ScannerPairingMessage.Result, device: ScannerPairedDevice?)
 }
 
 struct ScannerLinkWelcome: Equatable {
@@ -61,7 +66,10 @@ final class ScannerReceiverLink {
 
     private var listener: NWListener?
     private var keys: [String: Data] = [:]
-    private var listenerKeys: [String: Data] = [:]
+    /// PAIR-1: the open pairing window, until it is used up, closed or over.
+    private var pairing: ScannerPairingWindow?
+    /// The keys the running listener was opened with.
+    private var listenerSecrets: [String: Data] = [:]
     /// Identities the selection block chose, by the handshake's metadata
     /// object. Held strongly so a finished handshake's address is never reused.
     private var chosen: [(metadata: sec_protocol_metadata_t, identity: String, at: Date)] = []
@@ -109,7 +117,36 @@ final class ScannerReceiverLink {
             for peer in Array(peers.values) where peer.device.map({ keys[$0] == nil }) ?? false {
                 close(peer, "device removed")
             }
-            if listener != nil, keys != listenerKeys { openListener() }
+            refreshListener()
+        }
+    }
+
+    /// PAIR-1: opens a 120-second window with a new one-time secret for the
+    /// QR. It ends at its first successful handshake, at `closePairing`, or
+    /// when the time is up (`linkPairingFinished(.expired)` if nobody came).
+    func openPairing() -> ScannerPairingWindow {
+        queue.sync {
+            for peer in Array(peers.values) where peer.flow != nil { apply(peer.flow?.cancel() ?? [], to: peer) }
+            let window = ScannerPairingWindow(openedAt: now())
+            pairing = window
+            refreshListener()
+            queue.asyncAfter(deadline: .now() + ScannerPairing.window) { [weak self] in
+                guard let self, let open = self.pairing, open.secret == window.secret, !open.used else { return }
+                self.pairing = nil
+                self.refreshListener()
+                self.delegate?.linkPairingFinished(.expired, device: nil)
+            }
+            return window
+        }
+    }
+
+    /// The person closed the QR: the secret is dropped and a pairing in
+    /// progress is denied.
+    func closePairing() {
+        queue.async { [self] in
+            pairing = nil
+            for peer in Array(peers.values) where peer.flow != nil { apply(peer.flow?.cancel() ?? [], to: peer) }
+            refreshListener()
         }
     }
 
@@ -122,12 +159,23 @@ final class ScannerReceiverLink {
 
     // MARK: Listener
 
+    /// The paired devices' keys, and the pairing secret while its window is open.
+    private func liveSecrets() -> [String: Data] {
+        var secrets = keys
+        if let pairing, pairing.isOpen(at: now()) { secrets[ScannerLink.pairingIdentityPrefix] = pairing.secret }
+        return secrets
+    }
+
+    private func refreshListener() {
+        if listener != nil, liveSecrets() != listenerSecrets { openListener() }
+    }
+
     private func openListener() {
         listener?.cancel()
-        let parameters = Self.parameters(keys: keys, queue: queue) { [weak self] identity, metadata in
-            self?.choose(identity, metadata: metadata) ?? false
+        listenerSecrets = liveSecrets()
+        let parameters = Self.parameters(keys: listenerSecrets, queue: queue) { [weak self] identity, metadata in
+            self?.choose(identity, metadata: metadata)
         }
-        listenerKeys = keys
         do {
             let listener = try NWListener(using: parameters, on: .any)
             if advertise {
@@ -161,9 +209,10 @@ final class ScannerReceiverLink {
 
     /// SEC-3, SEC-4: TLS 1.2 only, session resumption off (a resumed session
     /// skips the PSK check, so a wrong or removed key could connect), one
-    /// suite, a key per paired device, and `choose` as the PSK selection.
+    /// suite, a key per paired device, and `choose` as the PSK selection:
+    /// it names the configured identity whose key the handshake uses.
     static func parameters(keys: [String: Data], queue: DispatchQueue,
-                           choose: @escaping (String, sec_protocol_metadata_t) -> Bool) -> NWParameters {
+                           choose: @escaping (String, sec_protocol_metadata_t) -> String?) -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
@@ -178,8 +227,8 @@ final class ScannerReceiverLink {
         // On the server this block gets the client's PSK identity as the hint.
         sec_protocol_options_set_pre_shared_key_selection_block(options, { metadata, hint, complete in
             guard let hint, let identity = String(data: Data(hint as DispatchData), encoding: .utf8),
-                  choose(identity, metadata) else { return complete(nil) }
-            complete(hint)
+                  let chosen = choose(identity, metadata) else { return complete(nil) }
+            complete(dispatchData(Data(chosen.utf8)))
         }, queue)
         let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
         // Apple devices can reach each other without the Wi-Fi network between them.
@@ -191,13 +240,22 @@ final class ScannerReceiverLink {
         data.withUnsafeBytes { DispatchData(bytes: $0) } as __DispatchData
     }
 
-    /// The selection block's answer: a paired device's own id only.
-    private func choose(_ identity: String, metadata: sec_protocol_metadata_t) -> Bool {
-        guard case .device(let id) = ScannerLink.Identity(identity), keys[id] != nil else { return false }
+    /// The selection block's answer: a paired device's own key, or (PAIR-3)
+    /// the open window's secret for `pair:` and an upper-case device id.
+    private func choose(_ identity: String, metadata: sec_protocol_metadata_t) -> String? {
         let date = now()
+        let key: String
+        switch ScannerLink.Identity(identity) {
+        case .device(let id):
+            guard keys[id] != nil else { return nil }
+            key = id
+        case .pairing(let deviceId):
+            guard ScannerPairing.isUpperCaseUUID(deviceId), pairing?.isOpen(at: date) == true else { return nil }
+            key = ScannerLink.pairingIdentityPrefix
+        }
         chosen.removeAll { date.timeIntervalSince($0.at) > timing.handshake }
-        chosen.append((metadata, id, date))
-        return true
+        chosen.append((metadata, identity, date))
+        return key
     }
 
     // MARK: Connections
@@ -206,6 +264,9 @@ final class ScannerReceiverLink {
         let connection: NWConnection
         /// The device id the handshake proved, from `ready` on.
         var device: String?
+        /// A pairing connection's progress (PAIR-7), from `ready` on.
+        var flow: ScannerPairingFlow?
+        var ready = false
         var reader = ScannerLinkFrameReader()
         var waitingForReply = false
         var unread: [Data] = []
@@ -227,7 +288,7 @@ final class ScannerReceiverLink {
             case .ready:
                 self.handshakeDone(peer)
             case .failed, .waiting:
-                if peer.device == nil { self.handshakeFailed(peer, "handshake failed") } else { self.close(peer, "failed") }
+                if !peer.ready { self.handshakeFailed(peer, "handshake failed") } else { self.close(peer, "failed") }
             case .cancelled:
                 self.forget(peer)
             default:
@@ -236,7 +297,7 @@ final class ScannerReceiverLink {
         }
         connection.start(queue: queue)
         queue.asyncAfter(deadline: .now() + timing.handshake) { [weak self, weak peer] in
-            guard let self, let peer, peer.device == nil, self.peers[ObjectIdentifier(peer.connection)] != nil else { return }
+            guard let self, let peer, !peer.ready, self.peers[ObjectIdentifier(peer.connection)] != nil else { return }
             self.handshakeFailed(peer, "handshake timed out")
         }
     }
@@ -254,11 +315,29 @@ final class ScannerReceiverLink {
         guard let index = chosen.firstIndex(where: { ($0.metadata as AnyObject) === (metadata as AnyObject) }) else {
             return handshakeFailed(peer, "no key chosen")
         }
-        let device = chosen.remove(at: index).identity
-        guard keys[device] != nil else { return close(peer, "device removed") }
-        peer.device = device
-        log("scanner link: connected")
-        touch(peer)
+        peer.ready = true
+        switch ScannerLink.Identity(chosen.remove(at: index).identity) {
+        case .device(let device):
+            guard keys[device] != nil else { return close(peer, "device removed") }
+            peer.device = device
+            log("scanner link: connected")
+            touch(peer)
+        case .pairing(let deviceId):
+            // G16: the secret is used up by this handshake, so the listener drops it.
+            guard var window = pairing, window.isOpen(at: now()) else { return close(peer, "pairing window closed") }
+            window.use()
+            pairing = window
+            peer.flow = ScannerPairingFlow(receiverId: receiver.id, identityDeviceId: deviceId, window: window)
+            log("scanner link: pairing")
+            refreshListener()
+            let left = ScannerPairing.window - now().timeIntervalSince(window.openedAt)
+            queue.asyncAfter(deadline: .now() + max(0, left)) { [weak self, weak peer] in
+                guard let self, let peer, var flow = peer.flow else { return }
+                let outputs = flow.expire(at: self.now())
+                peer.flow = flow
+                self.apply(outputs, to: peer)
+            }
+        }
         receive(peer)
     }
 
@@ -283,6 +362,13 @@ final class ScannerReceiverLink {
     private func forget(_ peer: Peer) {
         peers[ObjectIdentifier(peer.connection)] = nil
         peer.quiet += 1
+        // A phone that leaves before pairResult ends its pairing: the window
+        // stops asking, and nothing is kept.
+        if let flow = peer.flow, flow.result == nil {
+            peer.flow = nil
+            if pairing?.secret == flow.window.secret { pairing = nil }
+            delegate?.linkPairingFinished(.denied, device: nil)
+        }
         if let device = activeDevice, !peers.values.contains(where: { $0.device == device }) {
             activeDevice = nil
         }
@@ -314,6 +400,7 @@ final class ScannerReceiverLink {
     }
 
     private func handle(_ body: Data, from peer: Peer) {
+        if peer.flow != nil { return handlePairing(body, from: peer) }
         guard let device = peer.device else { return }
         switch ScannerLinkMessage.decode(body) {
         case .malformed(let type):
@@ -361,6 +448,55 @@ final class ScannerReceiverLink {
         }
     }
 
+    // MARK: Pairing (PAIR-4 … PAIR-7)
+
+    private func handlePairing(_ body: Data, from peer: Peer) {
+        guard var flow = peer.flow else { return }
+        let offered = flow.offer != nil
+        let outputs = flow.receive(body, at: now())
+        peer.flow = flow
+        apply(outputs, to: peer)
+        guard !offered, let offer = flow.offer, flow.result == nil else { return }
+        delegate?.linkPairingOffer(offer) { [weak self, weak peer] allow in
+            guard let self else { return }
+            self.queue.async {
+                guard let peer, var flow = peer.flow else { return }
+                let outputs = flow.answer(allow: allow, at: self.now())
+                peer.flow = flow
+                self.apply(outputs, to: peer)
+            }
+        }
+    }
+
+    /// Sends the flow's messages, and closes after the last one has gone out.
+    private func apply(_ outputs: [ScannerPairingFlow.Output], to peer: Peer) {
+        let messages = outputs.compactMap { output -> ScannerPairingMessage? in
+            if case .send(let message) = output { return message }
+            return nil
+        }
+        let closes = outputs.contains(.close)
+        for (index, message) in messages.enumerated() {
+            let last = index == messages.count - 1
+            peer.connection.send(content: ScannerLinkFrame.encode(message.encoded()), completion: .contentProcessed { [weak self, weak peer] _ in
+                guard closes, last, let self, let peer else { return }
+                self.endPairing(peer)
+            })
+        }
+        if closes, messages.isEmpty { endPairing(peer) }
+    }
+
+    /// G18: the receiver closes after `pairResult`; an allowed device comes
+    /// back with its long-term key.
+    private func endPairing(_ peer: Peer) {
+        guard let flow = peer.flow, let result = flow.result else { return }
+        peer.flow = nil
+        if pairing?.secret == flow.window.secret { pairing = nil }
+        close(peer, "pairing \(result.rawValue)")
+        let device = result == .allowed
+            ? flow.offer.map { ScannerPairedDevice(id: $0.deviceId, name: $0.name, key: $0.key, pairedAt: now()) } : nil
+        delegate?.linkPairingFinished(result, device: device)
+    }
+
     private func send(_ message: ScannerLinkMessage, to peer: Peer, then: (() -> Void)? = nil) {
         peer.connection.send(content: ScannerLinkFrame.encode(message.encoded()), completion: .contentProcessed { _ in then?() })
         if message != .ping { touch(peer) }
@@ -369,6 +505,9 @@ final class ScannerReceiverLink {
     /// MSG-9: after `pingAfterQuiet` with nothing either way, a `ping`; with
     /// nothing back within `pongTimeout`, the connection is gone.
     private func touch(_ peer: Peer) {
+        // A pairing connection waits for the person, and a ping there would be
+        // a second device message (PAIR-7); its window's end closes it instead.
+        guard peer.device != nil else { return }
         peer.quiet += 1
         let mark = peer.quiet
         queue.asyncAfter(deadline: .now() + timing.pingAfterQuiet) { [weak self, weak peer] in
