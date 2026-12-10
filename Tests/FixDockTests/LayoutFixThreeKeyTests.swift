@@ -5,48 +5,52 @@ import Foundation
 import XCTest
 @testable import FixDock
 
+// One test per configuration, so `swift test --parallel` runs them side by side.
 final class LayoutFixThreeKeyTests: XCTestCase {
-    func testEveryConfiguration() {
-        let dictionary = systemDictionaryLines()
-        if dictionary == nil {
-            XCTFail("system dictionary is missing at /usr/share/dict/words; the dictionary pin is not skipped")
-        }
-        let lists = corpora.map { ($0, corpusWords($0)) }
-        var tallies: [String: [String: Tally]] = [:]
-        var seenSides: Set<String> = []
-        var gateFailed = false
-        for config in configs {
-            let rules = rules(for: config)
-            for (name, list) in lists {
-                let tally = replay(list, rules)
-                tallies[config.name, default: [:]][name] = tally
-                for side in [Direction.ko, .en] where (tally.words[side] ?? 0) > 0 {
-                    let key = "\(config.name)|\(name)|\(side.rawValue)"
-                    seenSides.insert(key)
-                    guard let expected = sidePins.first(where: { $0.0 == config.name && $0.1 == name && $0.2 == side }) else {
-                        XCTFail("\(key) has no pin (update this pin only with a measured reason)")
-                        continue
-                    }
-                    pinSide(key, tally, side, expected.3)
-                    if name != "risk.txt", config.short != nil,
-                       (tally.wrongChanges[side] ?? 0) > 0 || (tally.changedWrongly[side] ?? 0) > 0 {
-                        gateFailed = true
-                    }
-                }
-            }
-            let sweep = measureSweep(rules, lists)
-            guard let expectedSweep = sweepPins.first(where: { $0.0 == config.name }) else {
-                XCTFail("\(config.name) sweep has no pin")
+    func testToday() { checkConfiguration(configs[0], pinsMisses: true) }
+    func testEnglishStartUpTo1000() { checkConfiguration(configs[1], pinsMisses: true) }
+    func testEnglishStartUpTo5000() { checkConfiguration(configs[2], pinsMisses: false) }
+    func testEnglishStartUpTo20000() { checkConfiguration(configs[3], pinsMisses: false) }
+    func testFourKeysBothWays() { checkConfiguration(configs[4], pinsMisses: false) }
+}
+
+private func checkConfiguration(_ config: Config, pinsMisses: Bool) {
+    let dictionary = systemDictionaryLines()
+    if dictionary == nil {
+        XCTFail("system dictionary is missing at /usr/share/dict/words; the dictionary pin is not skipped")
+    }
+    let lists = corpora.map { ($0, corpusWords($0)) }
+    let rules = rules(for: config)
+    var tallies: [String: Tally] = [:]
+    var seenSides: Set<String> = []
+    var gateFailed = false
+    for (name, list) in lists {
+        let tally = replay(list, rules)
+        tallies[name] = tally
+        for side in [Direction.ko, .en] where (tally.words[side] ?? 0) > 0 {
+            let key = "\(config.name)|\(name)|\(side.rawValue)"
+            seenSides.insert(key)
+            guard let expected = sidePins.first(where: { $0.0 == config.name && $0.1 == name && $0.2 == side }) else {
+                XCTFail("\(key) has no pin (update this pin only with a measured reason)")
                 continue
             }
-            pinSweep(config.name, sweep, expectedSweep.1, dictionary)
+            pinSide(key, tally, side, expected.3)
+            if name != "risk.txt", config.short != nil,
+               (tally.wrongChanges[side] ?? 0) > 0 || (tally.changedWrongly[side] ?? 0) > 0 {
+                gateFailed = true
+            }
         }
-        for pin in sidePins where !seenSides.contains("\(pin.0)|\(pin.1)|\(pin.2.rawValue)") {
-            XCTFail("\(pin.0) \(pin.1) \(pin.2.rawValue) was not measured (update this pin only with a measured reason)")
-        }
-        expect(!gateFailed, "GATE: a wrong change on the corpora with a 3-key configuration")
-        pinMisses(tallies)
     }
+    if let expectedSweep = sweepPins.first(where: { $0.0 == config.name }) {
+        pinSweep(config.name, measureSweep(rules, lists), expectedSweep.1, dictionary)
+    } else {
+        XCTFail("\(config.name) sweep has no pin")
+    }
+    for pin in sidePins where pin.0 == config.name && !seenSides.contains("\(pin.0)|\(pin.1)|\(pin.2.rawValue)") {
+        XCTFail("\(pin.0) \(pin.1) \(pin.2.rawValue) was not measured (update this pin only with a measured reason)")
+    }
+    expect(!gateFailed, "GATE: \(config.name): a wrong change on the corpora with a 3-key configuration")
+    if pinsMisses { pinMisses(config.name, tallies) }
 }
 
 private let corpora = ["sentences-ko.txt", "sentences-en.txt", "broad.txt", "risk.txt"]
@@ -228,27 +232,24 @@ private func pinSweep(_ name: String, _ measured: MeasuredSweep, _ expected: Swe
     pinEqual(measured.dictAt3, expected.dictAt3, "base-3key.log \(name) dictionary at key 3")
 }
 
-private func pinMisses(_ tallies: [String: [String: Tally]]) {
-    let reported = [configs[0].name, configs[1].name]
-    for configName in reported {
-        for name in corpora where name != "risk.txt" {
-            let tally = tallies[configName]![name]!
-            for side in [Direction.ko, .en] {
-                let missed = tally.missed[side] ?? []
-                let label = "base-3key.log \(configName) \(name) \(side.rawValue)"
-                guard let expected = missPins.first(where: { $0.0 == configName && $0.1 == name && $0.2 == side }) else {
-                    pinEqual(missed.count, 0, "\(label) missed")
-                    continue
-                }
-                var reasons: [String: Int] = [:]
-                for word in missed { reasons[word.reason, default: 0] += 1 }
-                let absent = missed.filter { !inList($0.text) }
-                let lookup = absent.filter { !shapeReasons.contains($0.reason) }
-                pinEqual(missed.count, expected.3.missed, "\(label) missed")
-                pinEqual(absent.count, expected.3.absent, "\(label) not in the list")
-                pinEqual(lookup.count, expected.3.lookup, "\(label) kept by a lookup rule")
-                XCTAssertEqual(reasons, expected.3.reasons, "\(label) miss reasons (update this pin only with a measured reason)")
+private func pinMisses(_ configName: String, _ tallies: [String: Tally]) {
+    for name in corpora where name != "risk.txt" {
+        let tally = tallies[name]!
+        for side in [Direction.ko, .en] {
+            let missed = tally.missed[side] ?? []
+            let label = "base-3key.log \(configName) \(name) \(side.rawValue)"
+            guard let expected = missPins.first(where: { $0.0 == configName && $0.1 == name && $0.2 == side }) else {
+                pinEqual(missed.count, 0, "\(label) missed")
+                continue
             }
+            var reasons: [String: Int] = [:]
+            for word in missed { reasons[word.reason, default: 0] += 1 }
+            let absent = missed.filter { !inList($0.text) }
+            let lookup = absent.filter { !shapeReasons.contains($0.reason) }
+            pinEqual(missed.count, expected.3.missed, "\(label) missed")
+            pinEqual(absent.count, expected.3.absent, "\(label) not in the list")
+            pinEqual(lookup.count, expected.3.lookup, "\(label) kept by a lookup rule")
+            XCTAssertEqual(reasons, expected.3.reasons, "\(label) miss reasons (update this pin only with a measured reason)")
         }
     }
 }
