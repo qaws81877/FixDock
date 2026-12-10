@@ -60,13 +60,17 @@ final class ScannerPairingPanel: NSObject, NSWindowDelegate {
         if window == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: ScannerPairingView(model: model)))
             window.styleMask = [.titled, .closable]
+            // The person scans it with a phone, so it stays above other
+            // windows even when macOS does not bring FixDock forward.
+            window.level = .floating
             window.title = L10n.shared.s.scannerPairingTitle
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
             self.window = window
         }
-        window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
+        window?.makeKey()
         NSApp.activate()
     }
 
@@ -97,17 +101,20 @@ private struct ScannerPairingView: View {
                         .monospacedDigit()
                 }
                 Text(s.scannerPairingScanCaption).font(.caption).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             case .compare(let name, let fingerprint, let code):
                 Text(s.scannerPairingCompareTitle).font(.headline)
                 Text("\(name) \(fingerprint)").foregroundStyle(.secondary)
                 Text(code).font(.system(size: 40, weight: .semibold, design: .monospaced))
                 Text(s.scannerPairingCompareCaption).font(.caption).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button(s.scannerPairingDeny) { model.respond(false) }
                     Button(s.scannerPairingAllow) { model.respond(true) }
                 }
             case .done(let result):
                 Text(message(result)).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(24)
