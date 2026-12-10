@@ -113,7 +113,6 @@ struct Strings {
     let menuSelectAll: String
     let panelEmptyTitle: String
     let panelEmptyBody: String
-    let panelNotInBuild: String
     let tabGeneral: String
     let tabFeatures: String
     let tabShortcut: String
@@ -1054,6 +1053,15 @@ struct Strings {
     let layoutFixWordLearnedAlready: String
     let layoutFixWordConflict: String
     let layoutFixWordFullFormat: String
+    let featureScannerReceiverName: String
+    let featureScannerReceiverSummary: String
+    // Scanner receiver, typing and guards: add strings below this line.
+    // These two lines keep the blocks apart so the scanner receiver
+    // branches merge without touching each other.
+    // Scanner receiver, network and pairing: add strings below this line.
+    // These two lines keep the blocks apart so the scanner receiver
+    // branches merge without touching each other.
+    // Scanner receiver, settings and panel: add strings below this line.
     let versionFormat: String
 
     static func localized(_ language: AppLanguage) -> Strings {
@@ -1076,7 +1084,6 @@ struct Strings {
         menuSelectAll: "Select All",
         panelEmptyTitle: "Nothing installed yet",
         panelEmptyBody: "Open Settings to choose tools. URL cleaner runs in this build. The others are saved for a later build.",
-        panelNotInBuild: "Not in this build",
         tabGeneral: "General",
         tabFeatures: "Features",
         tabShortcut: "Shortcut",
@@ -2016,6 +2023,15 @@ struct Strings {
         layoutFixWordLearnedAlready: "FixDock already learned to leave this word as typed.",
         layoutFixWordConflict: "The other list has these keys, read on the other layout.",
         layoutFixWordFullFormat: "A list holds at most %d words.",
+        featureScannerReceiverName: "Barcode scanner receiver",
+        featureScannerReceiverSummary: "Types what a paired iPhone barcode scanner app sends into the field you are typing in.",
+        // Scanner receiver, typing and guards: add strings below this line.
+        // These two lines keep the blocks apart so the scanner receiver
+        // branches merge without touching each other.
+        // Scanner receiver, network and pairing: add strings below this line.
+        // These two lines keep the blocks apart so the scanner receiver
+        // branches merge without touching each other.
+        // Scanner receiver, settings and panel: add strings below this line.
         versionFormat: "Version %@"
     )
 }

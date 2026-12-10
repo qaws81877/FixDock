@@ -95,7 +95,7 @@ private extension ShellPage {
         case .general:
             return texts([\.languageTitle, \.launchAtLogin, \.feedbackTitle, \.relaunch])
         case .features:
-            return items([.page] + AppFeature.allCases.map { .feature($0) })
+            return items([.page] + AppFeature.offered.map { .feature($0) })
                 + items([.text(\.tabPermissions)] + PermissionKind.allCases.map { .permission($0) }, tab: .permissions)
         case .shortcut:
             return texts([\.shortcutTitle])
@@ -154,6 +154,9 @@ extension AppFeature {
         case .layoutFix:
             return [\.layoutFixEnable, \.layoutFixToggleShortcut, \.layoutFixWhileTyping, \.layoutFixExcludedTitle,
                     \.layoutFixAlwaysTitle, \.layoutFixNeverTitle]
+        case .scannerReceiver:
+            // No page until its service lands.
+            return []
         }
     }
 }

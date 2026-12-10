@@ -24,7 +24,11 @@ FEATURE_ORDER = [
     "inputSwitch",
     "clipboardHistory",
     "layoutFix",
+    "scannerReceiver",
 ]
+# Catalog cases whose module has not landed: no service, binding or page yet.
+# The step that adds the service takes its name out of here.
+PLACEHOLDERS = ["scannerReceiver"]
 ALLOWED_URLS = {
     "https://github.com/vorssaint/vorssaint-utils",
     "https://github.com/qaws81877/FixDock",
@@ -286,13 +290,14 @@ def main():
         "            || self == .inputSwitch || self == .clipboardHistory\n"
         "            || self == .layoutFix\n" not in catalog
     ):
-        errors += fail("hasService must list exactly the twelve tools in FEATURE_ORDER, one expression; a new module updates this check in the same change")
+        errors += fail("hasService must list exactly the twelve tools in FEATURE_ORDER that are not PLACEHOLDERS, one expression; a new module updates this check in the same change")
 
     # A tool is real only with a binding that starts its service.
     runtime = (ROOT / "Sources/FixDock/Core/FeatureRuntime.swift").read_text(encoding="utf-8")
     bound = re.findall(r"^        \.(\w+): \{", runtime.split("static let bindings", 1)[1].split("\n    ]", 1)[0], re.M)
-    if bound != FEATURE_ORDER:
-        errors += fail(f"FeatureRuntime.bindings is {bound}, expected one per tool in {FEATURE_ORDER}")
+    with_service = [name for name in FEATURE_ORDER if name not in PLACEHOLDERS]
+    if bound != with_service:
+        errors += fail(f"FeatureRuntime.bindings is {bound}, expected one per tool in {with_service}")
 
     sources_text = "\n".join(
         path.read_text(encoding="utf-8") for path in swift_files

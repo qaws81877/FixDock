@@ -20,7 +20,6 @@ extension Strings {
         menuSelectAll: "모두 선택",
         panelEmptyTitle: "아직 설치한 도구가 없습니다",
         panelEmptyBody: "설정에서 도구를 고르세요. 링크 정리는 이 빌드에서 동작합니다. 나머지는 이후 빌드를 위해 저장됩니다.",
-        panelNotInBuild: "이 빌드에는 없음",
         tabGeneral: "일반",
         tabFeatures: "기능",
         tabShortcut: "단축키",
@@ -960,6 +959,15 @@ extension Strings {
         layoutFixWordLearnedAlready: "이미 학습해서 친 그대로 두는 낱말입니다.",
         layoutFixWordConflict: "다른 목록에 같은 키를 다른 자판으로 읽은 낱말이 있습니다.",
         layoutFixWordFullFormat: "한 목록에 %d개까지 넣을 수 있습니다.",
+        featureScannerReceiverName: "바코드 스캐너 수신",
+        featureScannerReceiverSummary: "연결한 아이폰 바코드 스캐너 앱이 보낸 값을 지금 입력 중인 칸에 쳐 줍니다.",
+        // Scanner receiver, typing and guards: add strings below this line.
+        // These two lines keep the blocks apart so the scanner receiver
+        // branches merge without touching each other.
+        // Scanner receiver, network and pairing: add strings below this line.
+        // These two lines keep the blocks apart so the scanner receiver
+        // branches merge without touching each other.
+        // Scanner receiver, settings and panel: add strings below this line.
         versionFormat: "버전 %@"
     )
 }

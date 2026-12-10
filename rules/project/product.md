@@ -20,6 +20,15 @@ public web pages and what that app does on screen in ordinary use (owner
 its names, wording, screen layout, data files or built-in lists. `NOTICE`
 states this origin, so it has to stay true.
 
+The barcode scanner receiver (`AppFeature.scannerReceiver`) is approved
+(owner 2026-12-10), with the owner-first items it brings: the local network
+usage description and Bonjour service keys in `Info.plist`, a third network
+use (connections from devices paired with it on the local network), the
+matching sentences in `PRIVACY.md`, README and `SECURITY.md`, and Keychain
+storage for its pairing keys. Each lands with its `check-shell.py` pin in the
+step that needs it. Its protocol test vectors are a byte copy in
+`Tools/scanner-link/`, pinned by hash.
+
 Not goals: App Store or sandboxing, an Intel build, repair shop tooling
 (hardware diagnostics, intake), and bringing back a removed upstream module
 unless the owner asks for that one (owner 2026-11-12).
