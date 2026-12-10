@@ -57,6 +57,9 @@ Modifications in this tree, relative to that upstream commit:
 - 2026-10-31: Added FixDock's own update check, download and install,
   against FixDock's own GitHub releases. The upstream update feed is
   still not used.
+- 2026-12-10: Added the barcode scanner receiver's listener. While the
+  receiver is on, it accepts connections on the local network from
+  devices paired with this Mac, described in PRIVACY.md.
 
 The Korean/English auto-fix (layoutFix) was written for FixDock on FixDock's
 own code. Catchtype (catchtype.com, Hebbian AI) was a behaviour reference:

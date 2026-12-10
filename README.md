@@ -6,7 +6,7 @@ FixDock has twelve tools. You install the ones you want from Settings › Featur
 
 ## English
 
-FixDock is a lightweight macOS 14+ menu bar app: a small, hand-picked set of tools for people who use a Mac in Korean and English. It is free and it is not sold. There is no account and no analytics. It uses the network only to check its own GitHub releases for updates, which you can turn off (see Updates), and to send feedback when you press Send (see PRIVACY.md).
+FixDock is a lightweight macOS 14+ menu bar app: a small, hand-picked set of tools for people who use a Mac in Korean and English. It is free and it is not sold. There is no account and no analytics. It uses the network only to check its own GitHub releases for updates, which you can turn off (see Updates), to send feedback when you press Send, and, while the barcode scanner receiver is on, to accept connections on your local network from a compatible iPhone scanner app you paired (see PRIVACY.md).
 
 The tools:
 
@@ -107,7 +107,7 @@ Homebrew: see Install.
 
 ## 한국어
 
-FixDock은 한국어로 Mac을 쓰는 사람을 위해 고른 도구를 모은 가벼운 macOS 14+ 메뉴 막대 앱입니다. [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)를 수정한 비공식 포크이며, GPL-3.0-or-later입니다. 원작자와 관련이 없고, 공식 릴리스가 아닙니다. 판매하지 않습니다. 계정과 분석이 없습니다. 네트워크는 GitHub에서 FixDock 업데이트를 확인할 때(끌 수 있음, 업데이트 참고)와 피드백에서 보내기를 누를 때(PRIVACY.md 참고)만 씁니다.
+FixDock은 한국어로 Mac을 쓰는 사람을 위해 고른 도구를 모은 가벼운 macOS 14+ 메뉴 막대 앱입니다. [vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)를 수정한 비공식 포크이며, GPL-3.0-or-later입니다. 원작자와 관련이 없고, 공식 릴리스가 아닙니다. 판매하지 않습니다. 계정과 분석이 없습니다. 네트워크는 GitHub에서 FixDock 업데이트를 확인할 때(끌 수 있음, 업데이트 참고), 피드백에서 보내기를 누를 때, 바코드 스캐너 수신이 켜져 있는 동안 연결한 호환 아이폰 스캐너 앱의 연결을 로컬 네트워크에서 받을 때(PRIVACY.md 참고)만 씁니다.
 
 도구는 12개입니다. 설정 › 기능에서 원하는 도구만 설치합니다. 설치하기 전에는 아무것도 동작하지 않습니다.
 

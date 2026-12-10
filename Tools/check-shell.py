@@ -81,8 +81,19 @@ INFO_PLIST_KEYS = [
     "CFBundlePackageType", "CFBundleShortVersionString", "CFBundleSupportedPlatforms",
     "CFBundleVersion", "LSApplicationCategoryType", "LSMinimumSystemVersion", "LSUIElement",
     "NSAudioCaptureUsageDescription", "NSMicrophoneUsageDescription",
+    "NSLocalNetworkUsageDescription", "NSBonjourServices",
     "NSHumanReadableCopyright", "NSPrincipalClass",
 ]
+# The scanner receiver's network: one file listens, and only paired devices
+# get through its handshake (scanner link v1, SEC-3).
+SCANNER_LINK = "Services/ScannerReceiverLink.swift"
+SCANNER_LINK_GUARDS = (
+    "sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)",
+    "sec_protocol_options_set_max_tls_protocol_version(options, .TLSv12)",
+    "sec_protocol_options_set_tls_resumption_enabled(options, false)",
+    "sec_protocol_metadata_get_negotiated_tls_ciphersuite(metadata).rawValue",
+    "sec_protocol_options_set_pre_shared_key_selection_block(",
+)
 UI_LITERAL_ALLOWED = {"Space", "JPEG", "PNG", "GIF", "HEIC", "TIFF", "GPL"}
 HEADER = (
     "SPDX-License-Identifier: GPL-3.0-or-later",
@@ -388,6 +399,9 @@ def main():
         ("OwnKeyEvent.typingRelayMarker", ["Services/TypingTap.swift"]),
         # The scanner receiver's typing is the only poster of its marker.
         ("OwnKeyEvent.scannerReceiverMarker", ["Services/ScannerReceiverTyping.swift"]),
+        ("import Network", [SCANNER_LINK]),
+        ("NWListener", [SCANNER_LINK]),
+        ("sec_protocol_options_add_pre_shared_key", [SCANNER_LINK]),
         ("TypingTap.shared.setSnippets", ["Services/TextSnippetService.swift"]),
         ("TypingTap.shared.setLayoutFix", ["Services/LayoutFixService.swift"]),
         # The other fixer's identifier is known in one place (docs/typo-switch.md, section 6).
@@ -522,13 +536,20 @@ def main():
         errors += fail("the first statement of main.swift must be Relauncher.runIfHelper")
     if "FIXDOCK_LOCAL_FEED" not in (ROOT / "build.sh").read_text(encoding="utf-8"):
         errors += fail("build.sh should own the local-feed compile flag")
-    # The scanner receiver's typing check types by itself, so it exists only in
-    # the developer build: inside #if FIXDOCK_DEVELOPER, which build.sh sets
-    # only for --dev (and for the typecheck, which builds nothing).
-    check_files = ["App/AppDelegate.swift", "Services/ScannerReceiverTypingCheck.swift"]
-    for needle in ("ScannerReceiverTypingCheck", "FIXDOCK_DEVELOPER"):
-        if files_with(needle) != check_files:
-            errors += fail(f"{needle} must appear only in {check_files}, found in {files_with(needle)}")
+    # The scanner receiver's typing check types by itself, and its link check
+    # listens on the network, so they exist only in the developer build: inside
+    # #if FIXDOCK_DEVELOPER, which build.sh sets only for --dev (and for the
+    # typecheck, which builds nothing).
+    developer_checks = {
+        "ScannerReceiverTypingCheck": ["App/AppDelegate.swift", "Services/ScannerReceiverTypingCheck.swift"],
+        "ScannerReceiverLinkCheck": ["App/AppDelegate.swift", "Services/ScannerReceiverLinkCheck.swift"],
+    }
+    check_files = sorted({relative for files in developer_checks.values() for relative in files})
+    if files_with("FIXDOCK_DEVELOPER") != check_files:
+        errors += fail(f"FIXDOCK_DEVELOPER must appear only in {check_files}, found in {files_with('FIXDOCK_DEVELOPER')}")
+    for needle, files in developer_checks.items():
+        if files_with(needle) != files:
+            errors += fail(f"{needle} must appear only in {files}, found in {files_with(needle)}")
     for relative in check_files:
         inside = False
         for number, line in enumerate((sources / relative).read_text(encoding="utf-8").splitlines(), 1):
@@ -536,8 +557,8 @@ def main():
                 inside = True
             elif line.strip() == "#endif" and inside:
                 inside = False
-            elif "ScannerReceiverTypingCheck" in line and not inside:
-                errors += fail(f"{relative}:{number} uses the typing check outside #if FIXDOCK_DEVELOPER")
+            elif any(needle in line for needle in developer_checks) and not inside:
+                errors += fail(f"{relative}:{number} uses a developer check outside #if FIXDOCK_DEVELOPER")
     build_script = (ROOT / "build.sh").read_text(encoding="utf-8")
     dev_branch = build_script.split("if (( DEV )); then", 1)[-1].split("\nelse", 1)[0]
     if build_script.count("-D FIXDOCK_DEVELOPER") != 2 or "DEV_FLAGS=(-D FIXDOCK_DEVELOPER)" not in dev_branch:
@@ -605,6 +626,14 @@ def main():
     # is a new permission and needs the owner first.
     if keys != INFO_PLIST_KEYS:
         errors += fail(f"Info.plist keys are {keys}, expected {INFO_PLIST_KEYS}")
+    bonjour = [item.text for array in plist.getroot().find("dict").findall("array") for item in array
+               if item.text and item.text.startswith("_")]
+    if bonjour != ["_fixdock-scan._tcp"]:
+        errors += fail(f"NSBonjourServices is {bonjour}; the scanner receiver advertises _fixdock-scan._tcp only")
+    link = (sources / SCANNER_LINK).read_text(encoding="utf-8")
+    for needle in SCANNER_LINK_GUARDS:
+        if needle not in link:
+            errors += fail(f"{SCANNER_LINK} lost {needle}")
 
     # The update log (Settings › Update log) gains an entry with every release.
     top = list(plist.getroot().find("dict"))

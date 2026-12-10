@@ -53,6 +53,57 @@ enum ScannerLink {
     }
 }
 
+// MARK: - Discovery and channel (DIS-1 … DIS-3, SEC-2, SEC-3, PAIR-3, MSG-9)
+
+extension ScannerLink {
+    /// DIS-1: the Bonjour service the receiver advertises over TCP.
+    static let serviceType = "_fixdock-scan._tcp"
+    /// SEC-3: the one TLS 1.2 suite, TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256.
+    /// Pinning it in the options is not enough: the receiver also closes a
+    /// connection negotiated on any other suite before reading a byte.
+    static let cipherSuite: UInt16 = 0xCCAC
+    /// MSG-9: a `ping` after this much quiet, and the link is gone when no
+    /// `pong` comes back within `pongTimeout`.
+    static let pingAfterQuiet: TimeInterval = 15
+    static let pongTimeout: TimeInterval = 5
+    /// PAIR-3: the PSK identity prefix of a pairing connection.
+    static let pairingIdentityPrefix = "pair:"
+
+    /// DIS-2: `FixDock-` and four random decimal digits, never the computer's name.
+    static func instanceName(digits: Int = Int.random(in: 0...9999)) -> String {
+        "FixDock-" + String(format: "%04d", digits)
+    }
+
+    static func isValidInstanceName(_ name: String) -> Bool {
+        let bytes = Array(name.utf8)
+        return bytes.count == 12 && name.hasPrefix("FixDock-") && bytes.suffix(4).allSatisfy { (0x30...0x39).contains($0) }
+    }
+
+    /// DIS-3: the TXT record bytes, `v=1` and `rid=` with the receiver id's
+    /// first eight characters, each entry behind its length byte.
+    static func txtRecord(receiverId: String) -> Data {
+        ["v=\(version)", "rid=" + receiverId.prefix(8)].reduce(into: Data()) { data, entry in
+            data.append(UInt8(entry.utf8.count))
+            data.append(contentsOf: entry.utf8)
+        }
+    }
+
+    /// What a connection's PSK identity names: a paired device (SEC-2, the
+    /// identity is its id) or a device pairing now (PAIR-3, `pair:` and its id).
+    enum Identity: Equatable {
+        case device(String)
+        case pairing(deviceId: String)
+
+        init(_ identity: String) {
+            if identity.hasPrefix(pairingIdentityPrefix) {
+                self = .pairing(deviceId: String(identity.dropFirst(pairingIdentityPrefix.count)))
+            } else {
+                self = .device(identity)
+            }
+        }
+    }
+}
+
 // MARK: - Frames (MSG-1, MSG-2)
 
 enum ScannerLinkFrame {
