@@ -689,6 +689,39 @@ final class LayoutFixRulesTests: XCTestCase {
                 let end = g.receive(rawKey(" ", .ko), secureInput: false, now: 0)
                 expect(end.start == nil && g.takeSkips() == [.rule(.m6)], "M6: a word changed while typed is not judged at its end")
             }
+            do {
+                // The keys of dkss went out again in 2-Set; `noticed`: macOS said so.
+                func landed(noticed: Bool) -> TypingGate {
+                    var (g, claim) = gate("dkss")
+                    _ = g.begin(claim!.id)
+                    _ = g.submit(claim!.id, [.key(KeyStroke(keyCode: 0x33, rawFlags: 0))], last: false)
+                    _ = g.kick(secureInput: false, now: 0)
+                    _ = g.submit(claim!.id, [], last: true, midWord: .keys(.hangul2))
+                    _ = g.kick(secureInput: false, now: 0)
+                    if noticed { g.sourceDidChange(to: .hangul2) }
+                    return g
+                }
+                // A with Caps Lock: 2-Set types the capital.
+                let capsA = RawKey(kind: .keyDown, origin: .physical, stroke: KeyStroke(keyCode: 0, rawFlags: 1 << 16), isRepeat: false,
+                                   characters: "A")
+                var g = landed(noticed: true)
+                expect(g.state.readingStamped(capsA) != capsA, "P5: after the notice, keys still read in the landed source")
+                _ = g.receive(space, secureInput: false, now: 0)
+                expect(g.state.readingStamped(capsA) != capsA, "P5: a word's end keeps the landed source")
+                g.reset()
+                expect(g.state.readingStamped(capsA) == capsA, "an app change after the notice: Caps Lock's capital is read as typed")
+                var clicked = landed(noticed: true)
+                _ = clicked.receive(RawKey(kind: .mouseDown, origin: .physical, stroke: KeyStroke(keyCode: 0, rawFlags: 0), isRepeat: false,
+                                           characters: ""), secureInput: false, now: 0)
+                expect(clicked.state.readingStamped(capsA) == capsA, "a click after the notice: the same")
+                var released = landed(noticed: true)
+                _ = released.release()
+                expect(released.state.readingStamped(capsA) == capsA, "the tap stopped looking after the notice: the same")
+                var owed = landed(noticed: false)
+                owed.reset()
+                expect(owed.state.readingStamped(capsA) != capsA, "an app change while the notice is owed: still the landed source (P5)")
+            }
+
             rules.thresholds.shortKeysWhileTyping = LayoutFixThresholds().shortKeysWhileTyping
             if let found = midWord("dkssud", .en) {
                 let step = found.plan.midWord

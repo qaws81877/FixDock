@@ -416,6 +416,7 @@ struct TypingState {
         undo = nil
         previousWord = nil
         keptBefore = nil
+        if !startSeen { endStampedLate() }
     }
 
     /// The tap stopped looking: nothing typed from here on is known.
@@ -425,6 +426,15 @@ struct TypingState {
         chunk.forget()
         undo = nil
         dropClaim()
+        endStampedLate()
+    }
+
+    /// Keys stop being read in the source a hand-off landed in once its
+    /// notice has come: the live source reads them the same then, and keeps
+    /// Caps Lock's capitals. Not between words, where the stamps can still lag
+    /// (P5), and not while the notice is owed.
+    private mutating func endStampedLate() {
+        if handedOff == nil { stampedLate = nil }
     }
 
     /// The plan of the last claim will not end.
