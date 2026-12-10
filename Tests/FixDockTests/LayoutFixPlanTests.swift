@@ -1098,4 +1098,50 @@ final class LayoutFixPlanTests: XCTestCase {
     }
     }
 
+    func testEraseLandingWhenSuffixGone() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hi hello", removed: "hello", caretBefore: 8, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 3, textBeforeCaret: "hi ", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .landed,
+               "caret moved and the removed suffix is gone: landed")
+    }
+
+    func testEraseLandingStopsWhenCaretUnmoved() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 5, textBeforeCaret: "", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .stopped,
+               "same caret and an empty selection: stopped")
+    }
+
+    func testEraseLandingStopsWhenSuffixRemains() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 4, textBeforeCaret: "hello", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .stopped,
+               "the removed suffix is still there: stopped")
+    }
+
+    func testEraseLandingUnreadable() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
+        expect(LayoutFixPlanner.afterErase(nil, expecting: expecting) == .unreadable, "a nil read is unreadable")
+        let moved = LayoutFixPlanner.FieldReread(caret: 2, textBeforeCaret: nil, selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(moved, expecting: expecting) == .unreadable,
+               "text missing after the caret moved is unreadable, not a refusal to insert")
+    }
+
+    func testSelectBackLanding() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "안녕", removed: "안녕", caretBefore: 2, selectBack: true)
+        let selected = LayoutFixPlanner.FieldReread(caret: 0, textBeforeCaret: nil, selectionLength: 2, selectedText: "안녕")
+        expect(LayoutFixPlanner.afterErase(selected, expecting: expecting) == .landed,
+               "the selection is the removed text: landed")
+        let empty = LayoutFixPlanner.FieldReread(caret: 2, textBeforeCaret: "안녕", selectionLength: 0, selectedText: "")
+        expect(LayoutFixPlanner.afterErase(empty, expecting: expecting) == .stopped,
+               "a selection of length 0: stopped")
+    }
+
+    func testEraseShape() {
+        expect(LayoutFixPlanner.eraseShape(markedLength: 0, selectBackLength: 3) == .backspaces, "marked 0: backspaces")
+        expect(LayoutFixPlanner.eraseShape(markedLength: 0, selectBackLength: nil) == .backspaces, "marked 0 and no length: backspaces")
+        expect(LayoutFixPlanner.eraseShape(markedLength: 1, selectBackLength: 2) == .selectBack, "marked and a length: select back")
+        expect(LayoutFixPlanner.eraseShape(markedLength: 1, selectBackLength: nil) == .abandon, "marked and no length: abandon")
+    }
+
 }

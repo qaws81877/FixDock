@@ -505,6 +505,7 @@ final class TypingTap {
             switch skip {
             case .ignoredApp: log.debug("layout fix: kept, ignored app")
             case .rule(let reason): log.debug("layout fix: kept, rule \(String(describing: reason), privacy: .public)")
+            case .stopped: break
             }
         }
     }

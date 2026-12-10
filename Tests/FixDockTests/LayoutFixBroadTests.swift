@@ -272,6 +272,7 @@ private func layoutFixDescribe(_ skips: [LayoutFixSkip]) -> String {
         switch skip {
         case .ignoredApp: return "ignoredApp"
         case .rule(let reason): return "\(reason)"
+        case .stopped: return "stopped"
         }
     }.joined(separator: ",")
 }
