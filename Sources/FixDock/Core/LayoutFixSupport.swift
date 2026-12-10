@@ -1225,7 +1225,8 @@ enum LayoutFixPlanner {
     /// and the same punctuation typed, then the delimiter. Punctuation in
     /// front of the word stays where it is. Then the input source is asked
     /// for the target (D14), where the fast switch can give it. A word typed
-    /// since an edit (`sinceEdit`, 7.10) is checked from its start: the field
+    /// since an edit (`sinceEdit`, 7.10), or right after a click or an app
+    /// change (D2), is checked from its start: the field
     /// must show its punctuation in front too, after a space or the field's
     /// start.
     static func wordEnd(_ token: LayoutToken, to target: TypedSource, text: String, delimiter: TypedKey,
@@ -1258,9 +1259,11 @@ enum LayoutFixPlanner {
 
     /// Rule C10: the field shows `before`, the Space and the word (`shown`,
     /// as `token`'s keys put it there); both are erased, then typed as they
-    /// end, then the delimiter, and the source goes to Korean.
+    /// end, then the delimiter, and the source goes to Korean. `beforeStartAssumed`:
+    /// `before` came right after a click or an app change, so the field must
+    /// show it at a word start (D2).
     static func beforeAndWordEnd(before: String, beforeText: String, space: TypedKey, token: LayoutToken, shown: String,
-                                 text: String, delimiter: TypedKey) -> ReplacementPlan {
+                                 text: String, delimiter: TypedKey, beforeStartAssumed: Bool = false) -> ReplacementPlan {
         let erased = token.keys + token.trailing
         let typed = erased.map(\.typed).joined()
         let backspaces: [PlanStep]
@@ -1272,7 +1275,8 @@ enum LayoutFixPlanner {
             backspaces = [.backspaces(HangulTwoSet.backspaces(erasing: typed), completionCheck: nil),
                           .backspaces(before.count + space.typed.count, completionCheck: nil)]
         }
-        return ReplacementPlan(steps: [.expect(before + space.typed + shown)] + backspaces
+        let both = before + space.typed + shown
+        return ReplacementPlan(steps: [beforeStartAssumed ? .expectWordStart(both) : .expect(both)] + backspaces
                                + [.text(beforeText + space.typed + text), .key(delimiter.stroke), .handOff(.hangul2)])
     }
 
@@ -1507,14 +1511,16 @@ struct LayoutFixConsumer {
         if let frontApp, config.ignoredApps.contains(frontApp) { return (.pass, nil, .ignoredApp) }
         let token = LayoutToken(chunk.keys)
         // Typed since an edit: judged like any word, and the plan asks the
-        // field where the word starts (7.10).
+        // field where the word starts (7.10). So does the first word after a
+        // click or an app change, whose start was assumed (D2).
         let sinceEdit = !chunk.anchored && chunk.sinceEdit
+        let checkStart = sinceEdit || chunk.startAssumed
         let target: TypedSource, text: String
         switch config.rules.decideAtWordEnd(token, anchored: chunk.anchored || sinceEdit, earlier: earlier, previous: previous) {
         case .keep(let reason): return (.pass, nil, .rule(reason))
         case .change(let to, let changed): (target, text) = (to, changed)
         }
-        let plan = LayoutFixPlanner.wordEnd(token, to: target, text: text, delimiter: delimiter, sinceEdit: sinceEdit)
+        let plan = LayoutFixPlanner.wordEnd(token, to: target, text: text, delimiter: delimiter, sinceEdit: checkStart)
         // Only after Space: a Tab may have moved to another field and a
         // Return may have sent a message or run a command, so what is in
         // front of the caret then is not the changed word.
@@ -1532,7 +1538,8 @@ struct LayoutFixConsumer {
     /// makes to `chunk` itself, if any. One plan for both words, and one
     /// record, so ⌘Z takes both back.
     func considerBefore(_ before: LayoutToken, space: TypedKey, chunk: TypingChunk, undo: LayoutFixUndo?,
-                        delimiter: TypedKey, frontApp: String?) -> (plan: ReplacementPlan, undo: LayoutFixUndo)? {
+                        delimiter: TypedKey, frontApp: String?,
+                        beforeStartAssumed: Bool = false) -> (plan: ReplacementPlan, undo: LayoutFixUndo)? {
         if let frontApp, config.ignoredApps.contains(frontApp) { return nil }
         let rules = config.rules
         guard case .change(.hangul2, let first) = rules.decideAtWordEnd(before, anchored: true, earlier: .none, previous: .hangul2),
@@ -1554,7 +1561,8 @@ struct LayoutFixConsumer {
         }
         let typedBefore = before.keys.map(\.typed).joined()
         let plan = LayoutFixPlanner.beforeAndWordEnd(before: typedBefore, beforeText: first, space: space, token: token,
-                                                     shown: shown, text: text, delimiter: delimiter)
+                                                     shown: shown, text: text, delimiter: delimiter,
+                                                     beforeStartAssumed: beforeStartAssumed)
         let record = LayoutFixUndo(app: frontApp, shown: first + space.typed + text + " ", original: typedBefore + space.typed + original,
                                    delimiter: delimiter.stroke, learned: learned)
         return (plan, record)

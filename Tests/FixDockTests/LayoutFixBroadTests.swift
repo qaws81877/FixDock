@@ -21,10 +21,10 @@ final class LayoutFixBroadTests: XCTestCase {
         pin(result.total.edits, 58, "word end edits")
         pin(result.total.editsFixed, 44, "word end edits fixed")
         pin(result.total.editsCorrect, 6, "word end already right")
-        pin(result.total.editMisses.count, 7, "word end edits missed")
-        pin(result.total.editAccepted.count, 1, "word end accepted @!")
-        expect(result.total.editAccepted.first?.hasPrefix("{en}rkatk{click}gkqslek ->") == true,
-               "EDIT WRONG, ACCEPTED (D12) {en}rkatk{click}gkqslek missing")
+        pin(result.total.editMisses.count, 8, "word end edits missed")
+        pin(result.total.editAccepted.count, 0, "word end accepted @!")
+        expect(result.total.editMisses.contains { $0.hasPrefix("{en}rkatk{click}gkqslek ->") },
+               "D2: {en}rkatk{click}gkqslek is no word start after the click, so it stays as typed")
         assertBroadCategories(result, layoutFixBroadWordEndPins(), "word end")
     }
 
