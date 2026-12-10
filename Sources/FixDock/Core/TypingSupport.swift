@@ -133,6 +133,10 @@ struct TypingChunk: Equatable {
     /// Whether `keys` begins where the word begins on screen. Nothing that
     /// was typed before the tap looked counts as known.
     private(set) var anchored = false
+    /// Anchored by a click or an app change: the word's start is assumed,
+    /// not seen (D12). The field says whether it is one, at the word's end
+    /// (D2), as it does for `sinceEdit`.
+    private(set) var startAssumed = false
     /// Not anchored, but `keys` holds every key since an edit took the
     /// word's start away (a backspace past it, Option-Backspace, Command-A).
     /// What is in front of them is the field's to say, at the word's end
@@ -152,8 +156,9 @@ struct TypingChunk: Equatable {
     /// A word longer than this is no word; its keys are not kept.
     private static let keyLimit = 64
 
-    init(anchored: Bool = false) {
+    init(anchored: Bool = false, startAssumed: Bool = false) {
         self.anchored = anchored
+        self.startAssumed = anchored && startAssumed
     }
 
     mutating func append(_ key: TypedKey) {
@@ -193,6 +198,7 @@ struct TypingChunk: Equatable {
     mutating func unanchor() {
         keys = []
         anchored = false
+        startAssumed = false
         sinceEdit = false
     }
 
@@ -201,6 +207,7 @@ struct TypingChunk: Equatable {
     mutating func loseStart() {
         keys = []
         anchored = false
+        startAssumed = false
         sinceEdit = true
     }
 
@@ -221,6 +228,7 @@ struct TypingChunk: Equatable {
         if typedText.hasSuffix(old) { typedText = String(typedText.dropLast(old.count)) + new }
         self.keys = keys
         anchored = true
+        startAssumed = false
         sinceEdit = false
         midWord = .changed
     }
@@ -389,12 +397,16 @@ struct TypingState {
         let token: LayoutToken
         let space: TypedKey
         let app: String?
+        /// Its start was assumed after a click or an app change (D2).
+        let startAssumed: Bool
     }
 
     /// An app change or a click: whatever was half-typed is no longer where
-    /// the backspaces would land, and the next word starts fresh.
-    mutating func reset() {
-        chunk = TypingChunk(anchored: true)
+    /// the backspaces would land, and the next word starts fresh, its start
+    /// assumed (D12). `startSeen`: a whitespace key or an undo put the caret
+    /// right behind a delimiter the tap saw.
+    mutating func reset(startSeen: Bool = false) {
+        chunk = TypingChunk(anchored: true, startAssumed: !startSeen)
         undo = nil
         previousWord = nil
         keptBefore = nil
@@ -530,7 +542,7 @@ struct TypingState {
                 return TapResponse(plan: undone.plan)
             }
             // The screen ends with the delimiter again: the next word starts there.
-            reset()
+            reset(startSeen: true)
             claimedRevert = record.learned
             return TapResponse(plan: LayoutFixPlanner.undo(record))
         }
@@ -595,18 +607,20 @@ struct TypingState {
             if judged, key.typed == " ", finished == .hangul2, let kept = keptBefore, kept.app == frontApp,
                let layoutFix,
                let found = layoutFix.considerBefore(kept.token, space: kept.space, chunk: chunk, undo: claimedChange,
-                                                    delimiter: key, frontApp: frontApp) {
+                                                    delimiter: key, frontApp: frontApp,
+                                                    beforeStartAssumed: kept.startAssumed) {
                 verdict = .claim(found.plan)
                 claimedChange = found.undo
             }
             let kept: KeptWord?
             if judged, verdict == .pass, skip == .rule(.n10), key.typed == " ", chunk.anchored {
                 let token = LayoutToken(chunk.keys)
-                kept = token.leading.isEmpty && token.trailing.isEmpty ? KeptWord(token: token, space: key, app: frontApp) : nil
+                kept = token.leading.isEmpty && token.trailing.isEmpty
+                    ? KeptWord(token: token, space: key, app: frontApp, startAssumed: chunk.startAssumed) : nil
             } else {
                 kept = nil
             }
-            reset()
+            reset(startSeen: true)
             previousWord = finished
             keptBefore = kept
             if case .claim(let plan) = verdict { return TapResponse(plan: plan) }

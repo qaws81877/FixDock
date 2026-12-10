@@ -477,9 +477,9 @@ final class LayoutFixRulesTests: XCTestCase {
                 return gate.receive(rawKey(" ", source), secureInput: false, now: 0).start?.plan
             }
             let spaceStroke = rawKey(" ", .en).stroke
-            expect(plan("dkssud", .en) == ReplacementPlan(steps: [.expect("dkssud"), .backspaces(6, completionCheck: "dkssud"), .text("안녕"), .key(spaceStroke), .handOff(.hangul2)]),
+            expect(plan("dkssud", .en) == ReplacementPlan(steps: [.expectWordStart("dkssud"), .backspaces(6, completionCheck: "dkssud"), .text("안녕"), .key(spaceStroke), .handOff(.hangul2)]),
                    "a wrong-layout word at a space claims a plan: 6 backspaces, 안녕, the space, the hand-off")
-            expect(plan("hello", .ko) == ReplacementPlan(steps: [.expect("ㅗ디ㅣㅐ"), .backspaces(4, completionCheck: nil), .text("hello"), .key(spaceStroke), .handOff(.latin)]),
+            expect(plan("hello", .ko) == ReplacementPlan(steps: [.expectWordStart("ㅗ디ㅣㅐ"), .backspaces(4, completionCheck: nil), .text("hello"), .key(spaceStroke), .handOff(.latin)]),
                    "the other direction: the composed count, hello, the space, the hand-off")
             expect(plan("keyboard", .en) == nil, "a word that is right passes with no plan")
             expect(plan("dkssud", .en, ignored: ["com.example.editor"]) == nil, "nothing in an app the person excluded")
@@ -500,7 +500,14 @@ final class LayoutFixRulesTests: XCTestCase {
                 return gate.receive(rawKey(" ", source), secureInput: false, now: 0).start?.plan.steps.first
             }
             let commandA = special(0, flags: commandFlag, "a")
-            expect(planAfter([], "dkssud", .en) == .expect("dkssud"), "7.10: a word with a known start keeps the plain check")
+            expect(planAfter([space], "dkssud", .en) == .expect("dkssud"), "7.10: a word with a seen start keeps the plain check")
+            expect(planAfter([], "dkssud", .en) == .expectWordStart("dkssud"), "D2: the first word after an app change: checked from its start")
+            expect(planAfter([RawKey(kind: .mouseDown, origin: .physical, stroke: KeyStroke(keyCode: 0, rawFlags: 0), isRepeat: false,
+                                     characters: "")], "dkssud", .en) == .expectWordStart("dkssud"),
+                   "D2: the first word after a click: checked from its start")
+            expect(planAfter([space], "dl dkssud", .en) == .expect("dl dkssud"), "C10: the word before after a seen space, the plain check")
+            expect(planAfter([], "dl dkssud", .en) == .expectWordStart("dl dkssud"),
+                   "D2: C10's word before was the first after an app change: both checked from its start")
             expect(planAfter([commandA], "dkssud", .en) == .expectWordStart("dkssud"), "7.10: Command-A, then the word: checked from its start")
             expect(planAfter([backspace], "dkssud", .en) == .expectWordStart("dkssud"), "7.10: a backspace past the start")
             expect(planAfter([rawKey("x", .en), special(0x33, flags: optionFlag, "\u{7F}")], "dkssud", .en) == .expectWordStart("dkssud"),
@@ -661,7 +668,7 @@ final class LayoutFixRulesTests: XCTestCase {
                 for character in "ud" { again = g.receive(rawKey(character, .en), secureInput: false, now: 0).start ?? again }
                 expect(again == nil, "M6: a tried word is not tried again while typed")
                 let end = g.receive(rawKey(" ", .en), secureInput: false, now: 0).start
-                expect(end?.plan.steps.first == .expect("dkssud"), "a tried word is still judged at its end")
+                expect(end?.plan.steps.first == .expectWordStart("dkssud"), "a tried word is still judged at its end, from its start (D2)")
             }
             do {
                 var (g, claim) = gate("dkss")
