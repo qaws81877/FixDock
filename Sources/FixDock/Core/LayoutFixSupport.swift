@@ -432,6 +432,8 @@ extension RawKey {
 enum LayoutFixNotice: Equatable {
     /// A change was taken back with ⌘Z.
     case reverted(LearnedKey)
+    /// A change's output went out (the tap tells this from the gate's count).
+    case changed
 }
 
 /// The word being judged: the chunk without the punctuation around it, which

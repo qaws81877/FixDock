@@ -4,6 +4,7 @@
 
 import AppKit
 import Combine
+import os
 
 /// The Korean/English layout fix: a word typed on the wrong layout is typed
 /// again in the other one when it is finished. This service turns the
@@ -26,6 +27,14 @@ final class LayoutFixService: ObservableObject {
     /// False while `LayoutFix.json` cannot be read whole: nothing can be
     /// added or removed then, so nothing is written over it.
     @Published private(set) var wordsEditable = true
+    /// Changes and ⌘Z reverts in the last `LayoutFixTally.window` days on this
+    /// Mac (D5): counts only, shown on the settings page and sent nowhere.
+    @Published private(set) var recent = LayoutFixTally.Counts()
+
+    private let tallyStore = LayoutFixTallyStore(defaults: .standard)
+    private lazy var tally = tallyStore.load()
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "io.github.qaws81877.fixdock",
+                                    category: "layoutFix")
 
     private let learnedStore = LayoutFixLearnedStore(
         fileURL: PrivateFileStore.containerURL?.appendingPathComponent(LayoutFixLearnedStore.fileName))
@@ -54,8 +63,20 @@ final class LayoutFixService: ObservableObject {
     private init() {
         TypingTap.shared.layoutFixNotices = { [weak self] notices in
             guard let self else { return }
-            for case .reverted(let key) in notices {
-                self.learnedStore.countRevert(key, now: Date())
+            let today = LayoutFixTally.day(of: Date(), in: .current)
+            for notice in notices {
+                switch notice {
+                case .reverted(let key):
+                    self.learnedStore.countRevert(key, now: Date())
+                    self.tally.countRevert(on: today)
+                case .changed:
+                    self.tally.countChange(on: today)
+                }
+            }
+            do {
+                try self.tallyStore.save(self.tally)
+            } catch {
+                Self.log.error("layout fix: tally not saved, \(String(describing: error), privacy: .public)")
             }
             self.syncWithPreferences()
         }
@@ -103,6 +124,8 @@ final class LayoutFixService: ObservableObject {
         let defaults = UserDefaults.standard
         let stored = defaults.stringArray(forKey: DefaultsKey.layoutFixIgnoredApps) ?? []
         if stored != ignoredApps { ignoredApps = stored }
+        let counted = tally.total(upTo: LayoutFixTally.day(of: Date(), in: .current))
+        if counted != recent { recent = counted }
 
         let wanted = AppFeature.layoutFix.isAvailable && defaults.bool(forKey: DefaultsKey.layoutFixEnabled)
         if wanted, listsState == .notLoaded {
@@ -164,6 +187,13 @@ final class LayoutFixService: ObservableObject {
         } else {
             TypingTap.shared.setLayoutFix(nil)
         }
+    }
+
+    /// The settings page's reset: the counts start again from nothing.
+    func resetTally() {
+        tally = LayoutFixTally()
+        tallyStore.reset()
+        recent = LayoutFixTally.Counts()
     }
 
     func ignore(_ bundleID: String) {

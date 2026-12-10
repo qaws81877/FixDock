@@ -551,6 +551,16 @@ final class LayoutFixPlanTests: XCTestCase {
         XCTAssertEqual(wrong, 0, "wrong changes (update this pin only with a measured reason)")
     }
 
+    func testTallyCountsChangesNotUndos() {
+        var session = Session()
+        session.type("dkssud", .en); session.space()
+        expect(session.gate.takeChanges() == 1 && session.gate.takeChanges() == 0, "D5: a word-end change whose output went out counts once")
+        session.commandZ()
+        expect(session.gate.takeChanges() == 0 && session.notices == [.reverted(dkssudKey)], "D5: Command-Z is a revert, not a change")
+        session.type("keyboard", .en); session.space()
+        expect(session.gate.takeChanges() == 0, "D5: a word left as typed is not counted")
+    }
+
     func testUndoWithCommandZ() {
     undoCase("Command-Z right after: the word as typed", want: "dkssud ", wantPlans: 2, wantNotices: [.reverted(dkssudKey)]) {
         $0.type("dkssud", .en); $0.space(); $0.commandZ()

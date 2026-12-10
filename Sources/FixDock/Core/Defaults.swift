@@ -79,6 +79,8 @@ enum DefaultsKey {
     /// The shortcut that turns the layout fix on or off, and its switch.
     static let layoutFixToggleShortcut = "layoutFixToggleShortcut"
     static let layoutFixToggleShortcutEnabled = "layoutFixToggleShortcutEnabled"
+    /// Changes and ⌘Z reverts per day (`LayoutFixTally`), on this Mac only.
+    static let layoutFixTally = "layoutFixTally"
     static let clipboardHistoryEnabled = "clipboardHistoryEnabled"
     static let clipboardHistoryShortcut = "clipboardHistoryShortcut"
     static let clipboardHistoryShortcutEnabled = "clipboardHistoryShortcutEnabled"

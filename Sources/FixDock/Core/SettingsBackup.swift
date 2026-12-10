@@ -32,6 +32,8 @@ enum SettingsBackup {
         DefaultsKey.screenshotLastRegions,
         // Processes running on this Mac.
         DefaultsKey.layoutFixTextAccess,
+        // How the layout fix did on this Mac.
+        DefaultsKey.layoutFixTally,
         // Developer-run arguments.
         DefaultsKey.airdropAutoZipFolderOverride,
         DefaultsKey.inputSwitchDeveloperClaim,

@@ -369,6 +369,16 @@ struct TypingState {
     /// Words the layout fix left as typed, with why, until the tap logs
     /// them. A few at most: nothing else ever reads them.
     private var skips: [LayoutFixSkip] = []
+    /// The last claim is the layout fix's own change, not an undo or a snippet.
+    private var claimedFix = false
+    /// Changes whose output went out since the last call, for the service's
+    /// tally (D5). A count only.
+    private var changesLanded = 0
+
+    mutating func takeChanges() -> Int {
+        defer { changesLanded = 0 }
+        return changesLanded
+    }
 
     /// The skips since the last call, for the debug log.
     mutating func takeSkips() -> [LayoutFixSkip] {
@@ -442,6 +452,7 @@ struct TypingState {
         claimedChange = nil
         claimedRevert = nil
         midWordClaim = nil
+        claimedFix = false
     }
 
     /// The last claim's plan ended. With output on screen a change becomes
@@ -470,8 +481,10 @@ struct TypingState {
                 // Back as text: its last syllable is closed, the keys no longer say what is there.
                 chunk.unanchor()
             }
+            if claimedFix, result == .text || result == .keys(claim.target) { changesLanded += 1 }
             return claim.reverts.map { [.reverted($0)] } ?? []
         }
+        if claimedFix { changesLanded += 1 }
         if var change = claimedChange {
             change.expires = now + layoutFix.config.rules.thresholds.undoWindowSeconds
             undo = change
@@ -639,7 +652,10 @@ struct TypingState {
             reset(startSeen: true)
             previousWord = finished
             keptBefore = kept
-            if case .claim(let plan) = verdict { return TapResponse(plan: plan) }
+            if case .claim(let plan) = verdict {
+                claimedFix = judged
+                return TapResponse(plan: plan)
+            }
             // A word changed while it was typed stays undoable past its Space
             // (5.7), as a word-end change does.
             if changedWhileTyping, key.typed == " ", var record = live, record.word != nil, record.delimiter == nil,
@@ -686,6 +702,7 @@ struct TypingState {
                 chunk.markTailAsked()
                 midWordClaim = found.claim
                 claimedChange = found.undo
+                claimedFix = true
                 return TapResponse(plan: found.plan)
             } else if layoutFix.config.whileTyping {
                 let earlier = earlier()
@@ -696,6 +713,7 @@ struct TypingState {
                     chunk.markTried()
                     midWordClaim = found.claim
                     claimedChange = found.undo
+                    claimedFix = true
                     return TapResponse(plan: found.plan)
                 }
             }
@@ -866,6 +884,8 @@ struct TypingGate {
 
     /// The layout fix's skips since the last call, for the debug log.
     mutating func takeSkips() -> [LayoutFixSkip] { state.takeSkips() }
+
+    mutating func takeChanges() -> Int { state.takeChanges() }
 
     // MARK: Tap thread
 
