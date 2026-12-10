@@ -362,6 +362,12 @@ struct TypingState {
         return skips
     }
 
+    /// A plan stopped. Apart from the rule-skip cap of 8: the gate calls this
+    /// at most once per plan, and the reason names no word.
+    mutating func noteStop(_ reason: StopReason) {
+        skips.append(.stopped(reason))
+    }
+
     /// The source the last mid-word plan handed the word over to, and how
     /// many hand-offs still owe their notice. macOS tells of a change late,
     /// after the word's keys went out again, and each notice reads the
@@ -749,6 +755,11 @@ struct TypingGate {
         let since: TimeInterval
         /// The plan changes a word while it is typed, or puts one back.
         let midWord: MidWordStep?
+        /// A word-end change, or its undo. An app switch before it posts
+        /// drops it, so the correction does not land in the new app.
+        let wordEnd: Bool
+        /// One stop per plan, apart from the rule-skip cap.
+        var notedStop = false
         var begun = false
         /// Some output has left; the plan can no longer be taken back.
         var posted = false
@@ -796,14 +807,25 @@ struct TypingGate {
 
     /// An app change. A mid-word plan posts nothing more there (D16): one
     /// that has erased its word leaves it so, one that has not sends its
-    /// key on, and the held keys follow in order at the next kick. true:
-    /// the tap must kick.
+    /// key on, and the held keys follow in order at the next kick. A
+    /// word-end plan that has posted nothing is dropped the same way, so
+    /// the correction is not typed into the new app; one that has posted
+    /// stays, and the re-read decides. true: the tap must kick.
     @discardableResult
     mutating func reset() -> Bool {
         state.reset()
-        guard let current = hold, current.midWord != nil, !current.dropped else { return false }
-        hold?.dropped = true
-        hold?.pending = ([], true, !current.posted, true, .dropped)
+        guard var current = hold, !current.dropped else { return false }
+        if current.midWord != nil {
+            current.dropped = true
+            current.pending = ([], true, !current.posted, true, .dropped)
+            hold = current
+            return true
+        }
+        guard current.wordEnd, !current.posted else { return false }
+        current.dropped = true
+        current.pending = ([], true, true, true, nil)
+        hold = current
+        noteStop(.`switch`)
         return true
     }
 
@@ -923,6 +945,21 @@ struct TypingGate {
     mutating func kick(secureInput: Bool, now: TimeInterval) -> GateResponse {
         var response = GateResponse(pass: false)
         guard var current = hold, let batch = current.pending else { return response }
+        if secureInput {
+            // Secure input is never read and never corrected. The pending
+            // output, a snippet's remainder included, must not land there,
+            // and the held keys are not judged into a new plan.
+            current.pending = nil
+            hold = current
+            noteStop(.secure)
+            let posted = current.posted
+            let swallowed = current.swallowed
+            let held = current.held
+            hold = nil
+            _ = state.planEnded(posted: false, now: now)
+            response.commands = [posted ? .discard(swallowed) : .sendOn(swallowed)] + held.map { .sendOn($0.ticket) }
+            return response
+        }
         current.pending = nil
         response.commands = batch.events.map { .output($0) }
         if !batch.events.isEmpty { current.posted = true }
@@ -1013,6 +1050,21 @@ struct TypingGate {
         return true
     }
 
+    /// The erase went out, or must not, and the replacement must not follow.
+    /// The last batch discards the swallowed key: sending it on would put the
+    /// delimiter in whichever app is in front. Held keys go on unjudged.
+    /// Ending with nothing posted keeps ⌘Z from taking back a change that
+    /// did not land. false: no hold, or it was already dropped.
+    mutating func stopRemainder(_ id: PlanID, _ reason: StopReason) -> Bool {
+        guard var current = hold, current.plan == id, !current.dropped else { return false }
+        current.pending = ([], true, false, true, nil)
+        current.posted = false
+        current.dropped = true
+        hold = current
+        noteStop(reason)
+        return true
+    }
+
     // MARK: Private
 
     private mutating func takeTicket() -> Int {
@@ -1030,7 +1082,28 @@ struct TypingGate {
         let swallowed = ticket ?? takeTicket()
         nextPlan += 1
         let id = PlanID(raw: nextPlan)
-        hold = Hold(plan: id, swallowed: swallowed, since: now, midWord: plan.midWord)
+        hold = Hold(plan: id, swallowed: swallowed, since: now, midWord: plan.midWord, wordEnd: Self.isWordEnd(plan))
         return GateResponse(pass: false, keep: swallowed, commands: commands, start: ClaimedPlan(id: id, plan: plan))
+    }
+
+    /// A word-end change, including its undo, so an app switch does not send
+    /// ⌘Z to the new app. A snippet is not one. A mid-word plan uses the
+    /// existing drop, not this.
+    private static func isWordEnd(_ plan: ReplacementPlan) -> Bool {
+        if plan.midWord != nil { return false }
+        if case .snippet? = plan.steps.first { return false }
+        return plan.steps.contains { step in
+            if case .expect = step { return true }
+            if case .expectWordStart = step { return true }
+            return false
+        }
+    }
+
+    /// At most one stop per plan. The rule-skip cap does not apply.
+    private mutating func noteStop(_ reason: StopReason) {
+        guard var current = hold, !current.notedStop else { return }
+        current.notedStop = true
+        hold = current
+        state.noteStop(reason)
     }
 }

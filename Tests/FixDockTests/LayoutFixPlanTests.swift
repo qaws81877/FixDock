@@ -1144,4 +1144,84 @@ final class LayoutFixPlanTests: XCTestCase {
         expect(LayoutFixPlanner.eraseShape(markedLength: 1, selectBackLength: nil) == .abandon, "marked and no length: abandon")
     }
 
+    func testWordEndDroppedBeforePost() {
+        var started = unpostedWordEnd()
+        expect(started.gate.reset(), "an unposted word end is dropped")
+        let kick = started.gate.kick(secureInput: false, now: 101)
+        expect(!postsOutput(kick), "the kick posts no output")
+        expect(kick.commands.contains(.sendOn(started.swallowed)), "the swallowed key goes on")
+        expect(started.gate.submit(started.id, [.text("안녕")], last: true) == false, "submit is refused after the drop")
+        expect(started.gate.takeSkips() == [.stopped(.`switch`)], "one switch stop, and it names no word")
+    }
+
+    func testPostedWordEndSurvivesReset() {
+        var started = unpostedWordEnd()
+        expect(started.gate.submit(started.id, [.key(deleteStroke)], last: false), "the erase is pending")
+        let kick = started.gate.kick(secureInput: false, now: 101)
+        expect(kick.commands.contains(.output(.key(deleteStroke))), "the erase went out")
+        expect(started.gate.reset() == false, "a posted word end is not dropped")
+        expect(started.gate.isHolding(started.id), "the hold remains for the landing check")
+    }
+
+    func testKickDropsPendingWhenSecure() {
+        var started = unpostedWordEnd()
+        expect(started.gate.submit(started.id, [.text("안녕")], last: false), "output is pending")
+        let kick = started.gate.kick(secureInput: true, now: 101)
+        expect(!postsOutput(kick), "a secure kick posts no output")
+        expect(!started.gate.isHolding, "the hold ends")
+        let next = started.gate.kick(secureInput: true, now: 102)
+        expect(next.commands.isEmpty && next.start == nil, "the next kick is empty")
+        expect(started.gate.takeSkips() == [.stopped(.secure)], "the skip is secure, and it names no word")
+    }
+
+    func testKickStillPostsWhenNotSecure() {
+        var started = unpostedWordEnd()
+        expect(started.gate.submit(started.id, [.text("안녕")], last: false), "output is pending")
+        let kick = started.gate.kick(secureInput: false, now: 101)
+        expect(kick.commands.contains(.output(.text("안녕"))), "the same pending is posted when input is not secure")
+    }
+
+    func testSecureKickDoesNotStartPlan() {
+        var started = unpostedWordEnd()
+        let held = started.gate.receive(latinDown("x"), secureInput: false, now: 100)
+        expect(held.pass == false && held.start == nil, "a key during the hold is swallowed")
+        expect(started.gate.submit(started.id, [.text("x")], last: true), "output is pending")
+        let kick = started.gate.kick(secureInput: true, now: 101)
+        expect(kick.start == nil, "a secure kick does not start a plan")
+    }
+
+}
+
+/// A word-end hold that has not posted: "dkssud " claimed and begun.
+private func unpostedWordEnd() -> (gate: TypingGate, id: PlanID, swallowed: Int) {
+    var gate = TypingGate()
+    gate.layoutFix = LayoutFixConsumer(config: .init(rules: undoRules, ignoredApps: []))
+    gate.frontApp = "com.example.editor"
+    // An app change or a fresh field anchors the chunk. Unanchored, N1 keeps the word.
+    gate.reset()
+    for character in "dkssud" {
+        let response = gate.receive(latinDown(character), secureInput: false, now: 100)
+        expect(response.start == nil && response.pass, "\(character) is typed, not claimed")
+    }
+    let claim = gate.receive(spaceDown(), secureInput: false, now: 100)
+    expect(claim.start != nil && claim.keep != nil, "the space claims a word-end plan")
+    guard let start = claim.start, let swallowed = claim.keep else { return (gate, PlanID(raw: 0), 0) }
+    expect(start.plan.midWord == nil, "word end is not a mid-word plan")
+    expect(gate.begin(start.id), "the executor picks the plan up")
+    return (gate, start.id, swallowed)
+}
+
+private func latinDown(_ character: Character) -> RawKey {
+    let code = keyCodes[Character(character.lowercased())]!
+    return RawKey(kind: .keyDown, origin: .physical,
+                  stroke: KeyStroke(keyCode: code, rawFlags: character.isUppercase ? shiftFlag : 0),
+                  isRepeat: false, characters: String(character))
+}
+
+private func spaceDown() -> RawKey {
+    RawKey(kind: .keyDown, origin: .physical, stroke: space.stroke, isRepeat: false, characters: " ")
+}
+
+private func postsOutput(_ response: GateResponse) -> Bool {
+    response.commands.contains { if case .output = $0 { return true } else { return false } }
 }
