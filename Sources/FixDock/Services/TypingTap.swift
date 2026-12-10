@@ -589,7 +589,7 @@ final class TypingTap {
         } else {
             erase = Self.deletes(insert.deleteCount, typed: insert.typedTrigger)
         }
-        var events = Self.typed(text)
+        var events = OutputEvent.typing(text)
         if let trailing = insert.trailing { events.append(.key(trailing)) }
         guard !erase.isEmpty else {
             submit(id, events, last: true)
@@ -722,7 +722,7 @@ final class TypingTap {
             case .backspaces(let count, let completionCheck):
                 if selection == nil { events += Self.deletes(count, typed: completionCheck ?? "") }
             case .text(let text):
-                events += Self.typed(text)
+                events += OutputEvent.typing(text)
             case .key(let stroke):
                 events.append(.key(stroke))
             case .snippet, .waitForCommandUp, .expect, .expectWordStart, .handOff:
@@ -807,7 +807,7 @@ final class TypingTap {
         for planStep in after.steps {
             switch planStep {
             case .key(let stroke): events.append(.key(stroke))
-            case .text(let text): events += Self.typed(text)
+            case .text(let text): events += OutputEvent.typing(text)
             default: break
             }
         }
@@ -824,25 +824,6 @@ final class TypingTap {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
             self?.afterCommandUp(tries: tries - 1, then)
         }
-    }
-
-    /// `text` as Unicode-string events. Keystroke events carry at most ~20
-    /// UTF-16 units reliably.
-    private static func typed(_ text: String) -> [OutputEvent] {
-        var events: [OutputEvent] = []
-        let units = Array(text.utf16)
-        var index = 0
-        while index < units.count {
-            var end = min(index + 20, units.count)
-            // Never split a surrogate pair across chunks: two lone halves in
-            // separate events render as replacement characters in some apps.
-            if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) {
-                end -= 1
-            }
-            events.append(.text(String(utf16CodeUnits: Array(units[index..<end]), count: end - index)))
-            index = end
-        }
-        return events
     }
 
     /// Main thread. Gives output to the gate and kicks the tap to post it.
