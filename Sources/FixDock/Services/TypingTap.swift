@@ -309,6 +309,7 @@ final class TypingTap {
     private func appChanged(to bundleID: String?) {
         let drops = stateLock.withLock { () -> Bool in
             gate.frontApp = bundleID
+            gate.launcher = nil
             return gate.reset()
         }
         // A mid-word plan posts nothing more (D16); the kick lets its held keys go.
@@ -400,8 +401,21 @@ final class TypingTap {
         default:
             return Unmanaged.passUnretained(event)
         }
+        // The per-app switch is judged where the keys go (P01): Spotlight's
+        // panel over the app in front. Looked up outside the lock, at a click
+        // or a word's end, and only while some app is excluded.
+        var launcher: String??
+        switch TypingEvent(raw, secureInput: secureInput) {
+        case .pointer?, .boundary?:
+            if stateLock.withLock({ gate.layoutFix?.config.ignoredApps.isEmpty == false }) {
+                launcher = .some(Self.spotlightPanel?.bundleID)
+            }
+        default:
+            break
+        }
         var skips: [LayoutFixSkip] = []
         let (response, failed) = stateLock.withLock { () -> (GateResponse, [(Bool) -> Void]) in
+            if let launcher { gate.launcher = launcher }
             let response = gate.receive(raw, secureInput: secureInput, now: now)
             if let ticket = response.keep, kept[ticket] == nil { kept[ticket] = event.copy() }
             perform(response.commands, proxy: proxy)
@@ -613,14 +627,14 @@ final class TypingTap {
     private static let launcherBundleIDs: Set<String> = ["com.apple.campo", "com.apple.Spotlight"]
 
     /// The process of Spotlight's panel, while it is on screen.
-    private static var spotlightPanel: pid_t? {
+    private static var spotlightPanel: (pid: pid_t, bundleID: String)? {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         for window in windows where (window[kCGWindowLayer as String] as? Int ?? 0) > 0 {
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
                   let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
                   launcherBundleIDs.contains(bundleID) else { continue }
-            return pid
+            return (pid, bundleID)
         }
         return nil
     }
@@ -630,7 +644,7 @@ final class TypingTap {
     /// erase in (owner, 2026-11-25: the layout fix read the app behind
     /// Spotlight and left every word there as typed).
     private static var keyTaker: pid_t? {
-        spotlightPanel ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        spotlightPanel?.pid ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
     }
 
     /// The characters a plain plan's backspaces erase, from the text its

@@ -585,6 +585,10 @@ final class LayoutFixPlanTests: XCTestCase {
     undoCase("another app in front: no undo", want: "\u{c548}\u{b155} ", wantPlans: 1) {
         $0.type("dkssud", .en); $0.space(); $0.gate.frontApp = "com.example.other"; $0.commandZ()
     }
+    undoCase("in Spotlight's panel over the app in front: Command-Z takes it back (P01)", want: "dkssud ", wantPlans: 2,
+             wantNotices: [.reverted(dkssudKey)]) {
+        $0.gate.launcher = "com.apple.Spotlight"; $0.type("dkssud", .en); $0.space(); $0.commandZ()
+    }
     undoCase("Shift-Command-Z is not taken", want: "\u{c548}\u{b155} ", wantPlans: 1) {
         $0.type("dkssud", .en); $0.space(); $0.commandZ(flags: commandFlag | shiftFlag)
     }

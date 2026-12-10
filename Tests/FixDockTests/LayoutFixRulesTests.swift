@@ -465,11 +465,12 @@ final class LayoutFixRulesTests: XCTestCase {
                 var s = TextSnippet(); s.trigger = trigger; s.replacement = "R"; s.expansion = .afterDelimiter; return s
             }
             func plan(_ keys: String, _ source: Source, frontApp: String? = "com.example.editor", ignored: Set<String> = [],
-                      snippets: [TextSnippet] = []) -> ReplacementPlan? {
+                      launcher: String? = nil, snippets: [TextSnippet] = []) -> ReplacementPlan? {
                 var gate = TypingGate()
                 gate.layoutFix = LayoutFixConsumer(config: .init(rules: rules, ignoredApps: ignored))
                 if !snippets.isEmpty { gate.snippets = SnippetConsumer(config: .init(snippets)) }
                 gate.frontApp = frontApp
+                gate.launcher = launcher
                 gate.reset()
                 for character in keys {
                     if gate.receive(rawKey(character, source), secureInput: false, now: 0).start != nil { return nil }
@@ -483,6 +484,11 @@ final class LayoutFixRulesTests: XCTestCase {
                    "the other direction: the composed count, hello, the space, the hand-off")
             expect(plan("keyboard", .en) == nil, "a word that is right passes with no plan")
             expect(plan("dkssud", .en, ignored: ["com.example.editor"]) == nil, "nothing in an app the person excluded")
+            let spotlight = "com.apple.Spotlight"
+            expect(plan("dkssud", .en, ignored: ["com.example.editor"], launcher: spotlight) != nil,
+                   "P01: the app behind Spotlight's panel is excluded, the panel is not: the word there is fixed")
+            expect(plan("dkssud", .en, ignored: [spotlight], launcher: spotlight) == nil, "P01: Spotlight alone can be excluded")
+            expect(plan("dkssud", .en, ignored: [spotlight]) != nil, "P01: Spotlight excluded, the app in front is not")
             expect(plan("dkssud", .en, frontApp: nil) != nil, "an unknown front app does not stop it")
             if let taken = plan("dkssud", .en, snippets: [snippet("dkssud")]) {
                 if case .snippet? = taken.steps.first { expect(true, "N11: a snippet trigger that is also a wrong-layout word expands, and is not fixed") }
@@ -683,7 +689,6 @@ final class LayoutFixRulesTests: XCTestCase {
                 let end = g.receive(rawKey(" ", .ko), secureInput: false, now: 0)
                 expect(end.start == nil && g.takeSkips() == [.rule(.m6)], "M6: a word changed while typed is not judged at its end")
             }
-
             rules.thresholds.shortKeysWhileTyping = LayoutFixThresholds().shortKeysWhileTyping
             if let found = midWord("dkssud", .en) {
                 let step = found.plan.midWord
