@@ -25,6 +25,7 @@ jobs:
 
   macos:
     runs-on: macos-26
+    timeout-minutes: 30
     env:
       # build.sh fails when its SDK is not the macOS SDK major it pins.
       FIXDOCK_REQUIRE_PINNED_SDK: "1"
@@ -45,5 +46,5 @@ jobs:
             echo "::error::swift test would use macOS SDK $sdk, build.sh expects $expected"
             exit 1
           fi
-          # -O keeps the debug build's testability; unoptimised, the three-key sweeps take minutes.
-          swift test -Xswiftc -O
+          # Unoptimised: -O made the runner's compiler stall on the app for over 30 minutes.
+          swift test --parallel
