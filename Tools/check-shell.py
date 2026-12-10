@@ -493,6 +493,7 @@ def main():
         ("Core/TypingSupport.swift", ["Foundation"]),
         ("Core/LayoutFixSupport.swift", ["Foundation"]),
         ("Core/LayoutFixLearnedStore.swift", ["Foundation"]),
+        ("Core/ScannerLinkSupport.swift", ["Foundation"]),
     ):
         found = re.findall(r"^import (\w+)", (sources / relative).read_text(encoding="utf-8"), re.M)
         if found != expected:
