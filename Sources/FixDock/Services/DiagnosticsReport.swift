@@ -45,13 +45,16 @@ enum DiagnosticsReport {
         out.append("Tools installed: \(installed.isEmpty ? "none" : installed.joined(separator: ", "))")
         out.append("")
 
+        health.refreshSecureInput()
         let quit = QuitProtectionService.shared
         out.append("Quit protection: Command-Q \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionQuitEnabled))), Command-W \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionCloseEnabled))), tap \(describe(health.state(of: .quitProtection)))\(quit.isWaitingForAccessibility ? ", waiting for Accessibility" : "")")
         let snippets = TextSnippetSupport.decode(defaults.data(forKey: DefaultsKey.textSnippets))
         out.append("Text snippets: \(onOff(defaults.bool(forKey: DefaultsKey.textSnippetsEnabled))), \(snippets.filter(\.enabled).count) of \(snippets.count) enabled, tap \(describe(health.state(of: .textSnippets)))")
         // The state only: never a word the person typed.
         out.append("Layout fix: \(onOff(defaults.bool(forKey: DefaultsKey.layoutFixEnabled))), while typing \(onOff(defaults.bool(forKey: DefaultsKey.layoutFixWhileTyping))), \(LayoutFixService.shared.mode), \(LayoutFixService.shared.learnedWords.count) learned, tap \(describe(health.state(of: .layoutFix)))")
-        health.refreshSecureInput()
+        out.append("Input switch: \(onOff(defaults.bool(forKey: DefaultsKey.inputSwitchEnabled))), tap \(describe(health.state(of: .inputSwitch)))")
+        let cleaning = CleaningModeManager.shared.isActive
+        out.append("Cleaning mode: \(onOff(cleaning)), tap \(describe(health.state(of: .cleaningMode)))\(cleaning && health.secureInput != nil ? ", keys may pass the lock (secure input)" : "")")
         if let secure = health.secureInput {
             out.append("Secure input: ON, reported pid \(secure.processIdentifier.map(String.init) ?? "unknown") (\(secure.applicationName ?? "unknown"))\(secure.holderExited ? ", process gone" : "")")
         } else {

@@ -37,6 +37,7 @@ struct InputSwitchSettings: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
+                KeyTapStatusView(client: .inputSwitch)
                 if service.report.restoredToMacDefault {
                     Text(s.inputSwitchRestoredToDefault)
                         .font(.caption)

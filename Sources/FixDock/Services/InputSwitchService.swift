@@ -201,6 +201,7 @@ final class InputSwitchService: ObservableObject {
             sessionIsActive: SessionActivity.shared.isActive)
         if shouldRun, tap == nil { installTap() }
         if !shouldRun, tap != nil { removeTap() }
+        KeyTapHealth.shared.report(.inputSwitch, .after(wanted: shouldRun, created: tap != nil))
     }
 
     private func installTap() {
@@ -244,7 +245,9 @@ final class InputSwitchService: ObservableObject {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             router.reset()
             cancelTransition()
-            if let tap, liveKeyCode != nil, SessionActivity.shared.isActive { CGEvent.tapEnable(tap: tap, enable: true) }
+            let rearm = liveKeyCode != nil && SessionActivity.shared.isActive
+            if let tap, rearm { CGEvent.tapEnable(tap: tap, enable: true) }
+            KeyTapHealth.logTapDisabled(.inputSwitch, type: type, rearmed: rearm)
             return Unmanaged.passUnretained(event)
         }
         guard type == .keyDown || type == .keyUp else { return Unmanaged.passUnretained(event) }

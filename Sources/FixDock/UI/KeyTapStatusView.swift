@@ -5,8 +5,8 @@
 import SwiftUI
 
 /// Why a keyboard tool hears nothing although it is on: another app holds
-/// secure input, or macOS refused the tap. Shown on the quit protection and
-/// text snippets pages; empty when neither applies.
+/// secure input, or macOS refused the tap. Shown on the page of each keyboard
+/// tool; empty when neither applies.
 struct KeyTapStatusView: View {
     let client: KeyTapHealth.Client
     @ObservedObject private var l10n = L10n.shared
@@ -16,7 +16,8 @@ struct KeyTapStatusView: View {
     var body: some View {
         Group {
             if health.state(of: client) == .failed {
-                Label(s.keyTapStartFailed, systemImage: "exclamationmark.triangle.fill")
+                Label(client == .cleaningMode ? s.keyTapCleaningStartFailed : s.keyTapStartFailed,
+                      systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }

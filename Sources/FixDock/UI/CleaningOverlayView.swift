@@ -11,6 +11,7 @@ import SwiftUI
 struct CleaningOverlayView: View {
     @ObservedObject private var manager = CleaningModeManager.shared
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var health = KeyTapHealth.shared
     @AppStorage(DefaultsKey.cleaningModeKeepScreenVisible) private var keepScreenVisible = false
 
     var body: some View {
@@ -42,6 +43,13 @@ struct CleaningOverlayView: View {
 
             fullProgressDots
                 .padding(.top, 2)
+
+            if let secureInputNote {
+                Label(secureInputNote, systemImage: "lock.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
 
             if manager.clickPolicy != .blockClicks {
                 UnlockButton(compact: false)
@@ -81,6 +89,13 @@ struct CleaningOverlayView: View {
 
                         compactProgressDots
                     }
+
+                    if let secureInputNote {
+                        Text(secureInputNote)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: 260, alignment: .leading)
+                    }
                 }
 
                 if manager.clickPolicy == .blockClicks {
@@ -105,6 +120,13 @@ struct CleaningOverlayView: View {
             .padding(.trailing, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
+    }
+
+    /// Secure input hides keys from the tap, so they may get past the lock.
+    private var secureInputNote: String? {
+        guard let secure = health.secureInput else { return nil }
+        return String(format: l10n.s.keyTapCleaningSecureInputFormat,
+                      secure.applicationName ?? l10n.s.keyTapUnknownApp)
     }
 
     private var mouseHint: String {
