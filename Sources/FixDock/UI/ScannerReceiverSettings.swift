@@ -18,8 +18,12 @@ struct ScannerReceiverSettings: View {
     @AppStorage(DefaultsKey.scannerReceiverFieldKey) private var fieldKey = ScannerLinkOutputKey.tab.rawValue
     @AppStorage(DefaultsKey.scannerReceiverEndKey) private var endKey = ScannerLinkOutputKey.enter.rawValue
     @AppStorage(DefaultsKey.scannerReceiverAllowAllApps) private var allowAllApps = false
+    @AppStorage(DefaultsKey.scannerReceiverFields) private var fields = ScannerReceiverFieldChoice.both.rawValue
+    @AppStorage(DefaultsKey.scannerReceiverQuoteDigits) private var quoteDigits = false
+    @AppStorage(DefaultsKey.scannerReceiverKeepLog) private var keepLog = true
     @State private var allowedApps: [String] = []
     @State private var removing: ScannerPairedDevice?
+    @State private var confirmingClear = false
     private var s: Strings { l10n.s }
 
     var body: some View {
@@ -87,6 +91,18 @@ struct ScannerReceiverSettings: View {
                 Text(s.scannerReceiverOutputCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Picker(s.scannerReceiverFieldsLabel, selection: $fields) {
+                    Text(s.scannerReceiverFieldsBoth).tag(ScannerReceiverFieldChoice.both.rawValue)
+                    Text(s.scannerReceiverFieldsSerial).tag(ScannerReceiverFieldChoice.serial.rawValue)
+                    Text(s.scannerReceiverFieldsPart).tag(ScannerReceiverFieldChoice.part.rawValue)
+                }
+                Text(s.scannerReceiverFieldsCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle(s.scannerReceiverQuoteDigits, isOn: $quoteDigits)
+                Text(s.scannerReceiverQuoteDigitsCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section(s.scannerReceiverAppsTitle) {
@@ -135,6 +151,32 @@ struct ScannerReceiverSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Section(s.scannerReceiverLogTitle) {
+                Toggle(s.scannerReceiverLogKeep, isOn: $keepLog)
+                Text(s.scannerReceiverLogCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if service.received.entries.isEmpty {
+                    Text(s.scannerReceiverLogNone)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(service.received.entries.enumerated().reversed()), id: \.offset) { _, entry in
+                                ScannerReceiverLogRow(entry: entry)
+                            }
+                        }
+                    }
+                    .frame(height: 180)
+                }
+                Button(s.scannerReceiverLogClear, role: .destructive) { confirmingClear = true }
+                    .disabled(service.received.entries.isEmpty)
+                    .confirmationDialog(s.scannerReceiverLogClearConfirm, isPresented: $confirmingClear) {
+                        Button(s.scannerReceiverLogClear, role: .destructive) { service.clearLog() }
+                    }
+            }
         }
         .formStyle(.grouped)
         .onAppear {
@@ -170,6 +212,40 @@ struct ScannerReceiverSettings: View {
               !allowedApps.contains(bundleID)
         else { return }
         setAllowedApps(allowedApps + [bundleID])
+    }
+}
+
+/// One received record: when, its values, how it went, the device and the app.
+private struct ScannerReceiverLogRow: View {
+    let entry: ScannerReceiverLog.Entry
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let s = l10n.s
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(entry.at.formatted(date: .omitted, time: .standard))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            Text(entry.values.joined(separator: "  "))
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text([result(s), entry.app, entry.device].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(entry.result == .typed ? Color.secondary : Color.orange)
+                .lineLimit(1)
+        }
+    }
+
+    private func result(_ s: Strings) -> String {
+        switch entry.result {
+        case .typed: return s.scannerReceiverResultTyped
+        case .duplicate: return s.scannerReceiverResultDuplicate
+        case .deferred: return s.scannerReceiverResultDeferred
+        case .refused: return s.scannerReceiverResultRefused
+        case .uncertain: return s.scannerReceiverResultUncertain
+        }
     }
 }
 

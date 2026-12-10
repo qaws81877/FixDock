@@ -47,13 +47,14 @@ enum ScannerReceiverTyping {
     /// once: `held` before the first part, `stopped` before a later one, and
     /// nothing more of the record is typed.
     static func typeWhenReady(_ fields: [ScannerLinkField], between: ScannerLinkOutputKey, end: ScannerLinkOutputKey,
+                              quoteDigits: Bool = false,
                               conditions: @escaping (_ part: Int, _ afterValue: Bool) -> ScannerTypingConditions,
                               sink: ScannerKeySink,
                               after: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
                                   DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
                               },
                               done: @escaping (ScannerTypingOutcome) -> Void) {
-        typePart(0, of: ScannerTyping.parts(fields, between: between, end: end), fields: fields,
+        typePart(0, of: ScannerTyping.parts(fields, between: between, end: end, quoteDigits: quoteDigits), fields: fields,
                  conditions: conditions, sink: sink, after: after, polls: ScannerTyping.modifierPolls, done: done)
     }
 

@@ -42,6 +42,11 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
         var focus: () -> (_ part: Int, _ afterValue: Bool, _ processID: pid_t) -> Bool
         var sink: ScannerKeySink
         var after: (TimeInterval, @escaping () -> Void) -> Void
+        /// Asks whether to type into an app not chosen yet; the answer is
+        /// nil when the person closes the question instead.
+        var ask: (FrontApp, @escaping (ScannerReceiverAppAnswer?) -> Void) -> Void
+        /// Closes an open question unanswered.
+        var dismissAsk: () -> Void
 
         static let live = System(
             conditions: { receiving, paused, allowed, inPlace in
@@ -59,21 +64,31 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
                 return { tracker.allows(part: $0, afterValue: $1, processID: $2) }
             },
             sink: HIDEventSink(),
-            after: { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) })
+            after: { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) },
+            ask: { app, answer in ScannerReceiverAskPanel.shared.ask(appName: app.name, answer: answer) },
+            dismissAsk: { ScannerReceiverAskPanel.shared.dismiss() })
     }
 
     static var defaultSessionsURL: URL? {
         PrivateFileStore.containerURL?.appendingPathComponent("ScannerReceiver/sessions.json")
     }
 
+    /// The received log's own file, beside the sessions.
+    static var defaultLogURL: URL? {
+        PrivateFileStore.containerURL?.appendingPathComponent("ScannerReceiver/received.json")
+    }
+
     @Published private(set) var status = ScannerReceiverStatus.off
     @Published private(set) var devices: [ScannerPairedDevice] = []
     /// The port the listener reported, nil once it is closed.
     @Published private(set) var port: UInt16?
+    /// The received log, oldest first.
+    @Published private(set) var received = ScannerReceiverLog()
 
     private let defaults: UserDefaults
     private let keychain: ScannerPairingKeychain
     private let sessionsURL: URL?
+    private let logURL: URL?
     private let system: System
     private let advertise: Bool
     private let log: (String) -> Void
@@ -87,6 +102,11 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
     private var readyWatch: Timer?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var permissionWatch: AnyCancellable?
+    /// Apps allowed or denied with "Just This Time" and "Don't Allow", until
+    /// receiving is turned off; the app being asked about now.
+    private var allowedOnce: Set<String> = []
+    private var denied: Set<String> = []
+    private var asking: String?
 
     /// The link's queue reads these for `welcome`; the main thread writes them.
     private let lock = NSLock()
@@ -94,15 +114,18 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
     private var told = ScannerLinkState.ready
 
     init(defaults: UserDefaults = .standard, keychain: ScannerPairingKeychain = .app,
-         sessionsURL: URL? = ScannerReceiverService.defaultSessionsURL, system: System = .live,
+         sessionsURL: URL? = ScannerReceiverService.defaultSessionsURL,
+         logURL: URL? = ScannerReceiverService.defaultLogURL, system: System = .live,
          advertise: Bool = true, log: @escaping (String) -> Void = { DiagnosticsJournal.shared.record($0) }) {
         self.defaults = defaults
         self.keychain = keychain
         self.sessionsURL = sessionsURL
+        self.logURL = logURL
         self.system = system
         self.advertise = advertise
         self.log = log
         sessions = ScannerReceiverSessions.decode(sessionsURL.flatMap { try? Data(contentsOf: $0) })
+        received = ScannerReceiverLog.decode(logURL.flatMap { try? Data(contentsOf: $0) })
     }
 
     // MARK: Preferences
@@ -119,6 +142,12 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
             self.link = nil
             connected = []
             owesReady = false
+            allowedOnce = []
+            denied = []
+            if asking != nil {
+                asking = nil
+                system.dismissAsk()
+            }
             link.stop { [weak self] in
                 DispatchQueue.main.async {
                     guard let self, self.link == nil else { return }
@@ -155,7 +184,16 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
         ScannerReceiverPolicy.allows(app: front?.bundleID,
                                      allowAll: defaults.bool(forKey: DefaultsKey.scannerReceiverAllowAllApps),
                                      allowed: defaults.stringArray(forKey: DefaultsKey.scannerReceiverAllowedApps) ?? [],
-                                     own: ownBundleID)
+                                     allowedOnce: allowedOnce, own: ownBundleID)
+    }
+
+    private var fieldChoice: ScannerReceiverFieldChoice {
+        defaults.string(forKey: DefaultsKey.scannerReceiverFields).flatMap(ScannerReceiverFieldChoice.init(rawValue:)) ?? .both
+    }
+
+    /// On unless the person turned it off.
+    private var keepsLog: Bool {
+        defaults.object(forKey: DefaultsKey.scannerReceiverKeepLog) as? Bool ?? true
     }
 
     private func currentConditions(focusInPlace: Bool) -> ScannerTypingConditions {
@@ -280,6 +318,7 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
         let lengths = fields.map { String($0.value.utf8.count) }.joined(separator: "+")
         func answer(_ message: ScannerLinkMessage, _ result: String) {
             log("scanner receiver: record \(result), \(fields.count) fields, \(lengths) bytes")
+            note(message, device: device, fields: fields)
             reply(message)
         }
         switch verdict {
@@ -290,6 +329,7 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
         case .notReady(let reason):
             owesReady = true
             answer(verdict.reply(session: session, seq: seq), "refused (\(reason.rawValue))")
+            if reason == .focusBlocked { ask(about: system.frontApp()) }
             refreshState()
         case .uncertain, .invalid:
             var progress = before
@@ -298,13 +338,20 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
             answer(verdict.reply(session: session, seq: seq), verdict == .uncertain ? "uncertain" : "invalid")
         case .type:
             var progress = before
+            guard let chosen = ScannerReceiverPolicy.fields(fields, sending: fieldChoice) else {
+                // Nothing of the kind to type: refused, and the number is used up (G13).
+                progress.finish(seq, at: Date())
+                save(progress, device: device, session: session)
+                return answer(.nack(session: session, seq: seq, reason: .invalid, expectedSeq: nil, versions: nil),
+                              "invalid (no \(fieldChoice.rawValue) field)")
+            }
             progress.beginTyping(seq, at: Date())
             // SEQ-4: nothing is typed unless "in progress" is on disk first.
             guard save(progress, device: device, session: session) else {
                 return answer(.nack(session: session, seq: seq, reason: .paused, expectedSeq: nil, versions: nil),
                               "refused (progress not saved)")
             }
-            type(fields) { [self] outcome, app in
+            type(chosen) { [self] outcome, app in
                 switch outcome {
                 case .typed:
                     progress.finish(seq, at: Date())
@@ -334,13 +381,74 @@ final class ScannerReceiverService: ObservableObject, ScannerReceiverLinkDelegat
         let output = output
         let focus = system.focus()
         var app: String?
-        ScannerReceiverTyping.typeWhenReady(fields, between: output.fieldKey, end: output.endKey, conditions: { [self] part, afterValue in
+        ScannerReceiverTyping.typeWhenReady(fields, between: output.fieldKey, end: output.endKey,
+                                            quoteDigits: defaults.bool(forKey: DefaultsKey.scannerReceiverQuoteDigits),
+                                            conditions: { [self] part, afterValue in
             let front = system.frontApp()
             if part == 0 { app = front?.name }
             let inPlace = front.map { focus(part, afterValue, $0.processID) } ?? false
             return system.conditions(link != nil, paused, allows(front), inPlace)
         }, sink: system.sink, after: system.after) { outcome in
             done(outcome, app)
+        }
+    }
+
+    /// Adds the record to the received log while it is kept. The values go
+    /// only to the log's own owner-only file.
+    private func note(_ reply: ScannerLinkMessage, device: String, fields: [ScannerLinkField]) {
+        guard keepsLog, let result = ScannerReceiverLog.Result(reply: reply) else { return }
+        var app: String?
+        if case .ack(_, _, _, let typedInto) = reply { app = typedInto }
+        received.append(ScannerReceiverLog.Entry(at: Date(), device: devices.first { $0.id == device }?.listName ?? "",
+                                                 values: fields.map(\.value), result: result, app: app))
+        guard let logURL, PrivateFileStore.createDirectory(at: logURL.deletingLastPathComponent()),
+              PrivateFileStore.write(received.encoded(), to: logURL) else {
+            return log("scanner receiver: received log not saved")
+        }
+    }
+
+    /// Main thread. Empties the received log by deleting its own file and
+    /// nothing else.
+    func clearLog() {
+        received = ScannerReceiverLog()
+        guard let logURL else { return }
+        do {
+            try FileManager.default.removeItem(at: logURL)
+        } catch CocoaError.fileNoSuchFile {
+            return
+        } catch {
+            log("scanner receiver: received log not cleared")
+        }
+    }
+
+    /// With "chosen apps only", asks about an app in front it may not type
+    /// into, one question at a time. Until the answer, its records are
+    /// refused `focusBlocked` and stay on the device.
+    private func ask(about front: FrontApp?) {
+        guard asking == nil, let front,
+              ScannerReceiverPolicy.asks(about: front.bundleID,
+                                         allowAll: defaults.bool(forKey: DefaultsKey.scannerReceiverAllowAllApps),
+                                         allowed: allows(front), denied: denied, own: ownBundleID) else { return }
+        asking = front.bundleID
+        system.ask(front) { [weak self] answer in
+            DispatchQueue.main.async {
+                guard let self, self.asking == front.bundleID else { return }
+                self.asking = nil
+                switch answer {
+                case .always:
+                    let list = self.defaults.stringArray(forKey: DefaultsKey.scannerReceiverAllowedApps) ?? []
+                    if !list.contains(front.bundleID) {
+                        self.defaults.set(list + [front.bundleID], forKey: DefaultsKey.scannerReceiverAllowedApps)
+                    }
+                case .once:
+                    self.allowedOnce.insert(front.bundleID)
+                case .deny:
+                    self.denied.insert(front.bundleID)
+                case nil:
+                    break
+                }
+                self.refresh()
+            }
         }
     }
 

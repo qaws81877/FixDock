@@ -43,6 +43,8 @@ final class ScannerReceiverServiceTests: XCTestCase {
     private var accessibility = true
     private var front: ScannerReceiverService.FrontApp?
     private var watching: [AnyCancellable] = []
+    /// Questions asked, by app, with the callback that answers each.
+    private var asked: [(app: String, answer: (ScannerReceiverAppAnswer?) -> Void)] = []
 
     override func setUp() {
         suite = "io.github.qaws81877.fixdock.tests.receiver.\(UUID().uuidString)"
@@ -52,6 +54,7 @@ final class ScannerReceiverServiceTests: XCTestCase {
         logs = LogLines()
         accessibility = true
         front = ScannerReceiverService.FrontApp(bundleID: "com.example.sheet", name: "Sheet", processID: 1)
+        asked = []
         defaults.set(["com.example.sheet"], forKey: DefaultsKey.scannerReceiverAllowedApps)
     }
 
@@ -62,6 +65,7 @@ final class ScannerReceiverServiceTests: XCTestCase {
     }
 
     private var sessionsURL: URL { directory.appendingPathComponent("sessions.json") }
+    private var logURL: URL { directory.appendingPathComponent("received.json") }
 
     /// A service on this test's defaults, files and fixture, its listener
     /// stopped after the test. Its Keychain service is never written, so it
@@ -76,9 +80,11 @@ final class ScannerReceiverServiceTests: XCTestCase {
             frontApp: { [unowned self] in front },
             focus: { { _, _, _ in true } },
             sink: sink,
-            after: { _, work in work() })
+            after: { _, work in work() },
+            ask: { [unowned self] app, answer in asked.append((app.bundleID, answer)) },
+            dismissAsk: {})
         let service = ScannerReceiverService(defaults: defaults, keychain: ScannerPairingKeychain(service: suite),
-                                             sessionsURL: sessionsURL, system: system, advertise: false,
+                                             sessionsURL: sessionsURL, logURL: logURL, system: system, advertise: false,
                                              log: { [logs] line in logs!.add(line) })
         addTeardownBlock { [defaults] in
             defaults?.set(false, forKey: DefaultsKey.scannerReceiverEnabled)
@@ -232,6 +238,177 @@ final class ScannerReceiverServiceTests: XCTestCase {
         service.syncWithPreferences()
         XCTAssertEqual(service.status, .needsPermission)
         XCTAssertEqual(record(service, seq: 1), nack(1, .noPermission))
+    }
+
+    /// Answers the open question and lets the answer land on the main queue.
+    private func answer(_ choice: ScannerReceiverAppAnswer?) {
+        let landed = expectation(description: "answer landed")
+        asked.last?.answer(choice)
+        DispatchQueue.main.async { landed.fulfill() }
+        wait(for: [landed], timeout: 5)
+    }
+
+    private func restart(_ service: ScannerReceiverService) {
+        set(on: false)
+        service.syncWithPreferences()
+        set(on: true)
+        service.syncWithPreferences()
+    }
+
+    // MARK: Asking about an app not chosen yet
+
+    func testJustThisTimeLastsUntilReceivingIsTurnedOff() {
+        let service = makeService()
+        set(installed: true, on: true)
+        defaults.set([String](), forKey: DefaultsKey.scannerReceiverAllowedApps)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), nack(1, .focusBlocked))
+        XCTAssertEqual(asked.map(\.app), ["com.example.sheet"])
+        XCTAssertEqual(record(service, seq: 1), nack(1, .focusBlocked), "still waiting for the answer")
+        XCTAssertEqual(asked.count, 1, "one question at a time")
+
+        answer(.once)
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+        XCTAssertEqual(defaults.stringArray(forKey: DefaultsKey.scannerReceiverAllowedApps), [], "not added to the list")
+
+        restart(service)
+        XCTAssertEqual(record(service, seq: 2), nack(2, .focusBlocked), "turning receiving off ends it")
+        XCTAssertEqual(asked.count, 2)
+    }
+
+    func testDontAllowStopsAskingUntilReceivingIsTurnedOnAgain() {
+        let service = makeService()
+        set(installed: true, on: true)
+        defaults.set([String](), forKey: DefaultsKey.scannerReceiverAllowedApps)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), nack(1, .focusBlocked))
+        answer(.deny)
+        XCTAssertEqual(record(service, seq: 1), nack(1, .focusBlocked))
+        XCTAssertEqual(asked.count, 1, "not asked again")
+        XCTAssertTrue(sink.events.isEmpty)
+
+        restart(service)
+        XCTAssertEqual(record(service, seq: 1), nack(1, .focusBlocked))
+        XCTAssertEqual(asked.count, 2, "asked again once receiving is back on")
+    }
+
+    func testAlwaysAddsTheAppToTheList() {
+        let service = makeService()
+        set(installed: true, on: true)
+        defaults.set([String](), forKey: DefaultsKey.scannerReceiverAllowedApps)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), nack(1, .focusBlocked))
+        answer(.always)
+        XCTAssertEqual(defaults.stringArray(forKey: DefaultsKey.scannerReceiverAllowedApps), ["com.example.sheet"])
+        restart(service)
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+    }
+
+    // MARK: What is typed
+
+    func testOnlyTheChosenKindIsTypedAndARecordWithoutItIsRefused() {
+        let service = makeService()
+        set(installed: true, on: true)
+        defaults.set(ScannerReceiverFieldChoice.serial.rawValue, forKey: DefaultsKey.scannerReceiverFields)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+        XCTAssertEqual(sink.events.filter { $0.type == .keyDown }.count, 2, "the serial and Return")
+
+        let typed = sink.events.count
+        XCTAssertEqual(record(service, seq: 2, fields: [ScannerLinkField(kind: "part", value: "TEST-0001")]), nack(2, .invalid))
+        XCTAssertEqual(sink.events.count, typed, "nothing typed")
+        XCTAssertEqual(service.linkWelcome(device: device, session: session).lastSeq, 2, "its number is used up")
+    }
+
+    func testAQuoteGoesOnlyBeforeAValueOfDigits() {
+        let parts = ScannerTyping.parts([ScannerLinkField(kind: "serial", value: "0012345"),
+                                         ScannerLinkField(kind: "part", value: "TEST-0001")],
+                                        between: .tab, end: .enter, quoteDigits: true)
+        XCTAssertEqual(parts.first, OutputEvent.typing("'0012345"))
+        XCTAssertEqual(parts[2], OutputEvent.typing("TEST-0001"))
+        XCTAssertEqual(ScannerTyping.parts(scanned, between: .tab, end: .enter).first, OutputEvent.typing("TEST-0001"))
+    }
+
+    // MARK: log/*: the received log
+
+    func testLogRecordsEachRecordWithHowItWent() throws {
+        let service = makeService()
+        set(installed: true, on: true)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .duplicate, app: nil))
+        XCTAssertEqual(record(service, seq: 2, fields: [ScannerLinkField(kind: "serial", value: "=SUM(A1)")]), nack(2, .invalid))
+        set(paused: true)
+        XCTAssertEqual(record(service, seq: 3), nack(3, .paused))
+
+        let entries = service.received.entries
+        XCTAssertEqual(entries.map(\.result), [.typed, .duplicate, .refused, .deferred])
+        XCTAssertEqual(entries.first?.values, ["TEST-0001", "ABCD1234EF17"])
+        XCTAssertEqual(entries.first?.app, "Sheet")
+        XCTAssertEqual(ScannerReceiverLog.decode(try Data(contentsOf: logURL)), service.received, "kept on disk")
+        let mode = try FileManager.default.attributesOfItem(atPath: logURL.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600, "readable by its owner only")
+        XCTAssertEqual(makeService().received, service.received, "read back after a restart")
+    }
+
+    func testLogKeepsTheNewest500() {
+        var log = ScannerReceiverLog()
+        for index in 0...ScannerReceiverLog.limit {
+            log.append(ScannerReceiverLog.Entry(at: Date(timeIntervalSince1970: Double(index)), device: "",
+                                                values: ["TEST-\(index)"], result: .typed, app: nil))
+        }
+        XCTAssertEqual(log.entries.count, 500)
+        XCTAssertEqual(log.entries.first?.values, ["TEST-1"], "the oldest goes first")
+        XCTAssertEqual(log.entries.last?.values, ["TEST-500"])
+    }
+
+    func testLogOffWritesNothing() {
+        let service = makeService()
+        set(installed: true, on: true)
+        defaults.set(false, forKey: DefaultsKey.scannerReceiverKeepLog)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+        XCTAssertTrue(service.received.entries.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: logURL.path))
+    }
+
+    func testClearTouchesOnlyItsOwnFile() throws {
+        let service = makeService()
+        set(installed: true, on: true)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+        let neighbour = directory.appendingPathComponent("other.txt")
+        try Data("keep".utf8).write(to: neighbour)
+        let sessionsBefore = try Data(contentsOf: sessionsURL)
+
+        service.clearLog()
+        XCTAssertTrue(service.received.entries.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: logURL.path))
+        XCTAssertEqual(try Data(contentsOf: sessionsURL), sessionsBefore, "the sessions stay")
+        XCTAssertEqual(try Data(contentsOf: neighbour), Data("keep".utf8), "another file stays")
+        XCTAssertEqual(service.linkWelcome(device: device, session: session).lastSeq, 1)
+        service.clearLog()
+        XCTAssertEqual(logs.all.filter { $0.contains("not cleared") }, [], "clearing an empty log is no error")
+    }
+
+    func testLoggedValuesStayOutOfTheJournalTheReportAndBackups() throws {
+        let service = makeService()
+        set(installed: true, on: true)
+        service.syncWithPreferences()
+        XCTAssertEqual(record(service, seq: 1), .ack(session: session, seq: 1, result: .typed, app: "Sheet"))
+        XCTAssertTrue(String(decoding: try Data(contentsOf: logURL), as: UTF8.self).contains("TEST-0001"), "in its own file")
+
+        var texts = logs.all + [service.diagnosticsLine]
+        for scope in [SettingsBackup.Scope.full, .preset] {
+            let file = try SettingsBackup.exportData(scope, domain: defaults.dictionaryRepresentation(), layoutFixWords: [],
+                                                     appVersion: "0.0.0", exportedAt: Date(timeIntervalSince1970: 0))
+            texts.append(String(decoding: file, as: UTF8.self))
+        }
+        for text in texts {
+            for value in ["TEST-0001", "ABCD1234EF17"] {
+                XCTAssertFalse(text.contains(value), "\(value) in: \(text.prefix(200))")
+            }
+        }
     }
 
     // MARK: No value anywhere but the field
