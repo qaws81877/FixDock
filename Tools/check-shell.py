@@ -386,6 +386,8 @@ def main():
                                "Services/QuitProtectionService.swift", "Services/TypingTap.swift"]),
         ("OwnKeyEvent.textSnippetMarker", ["Services/TypingTap.swift"]),
         ("OwnKeyEvent.typingRelayMarker", ["Services/TypingTap.swift"]),
+        # The scanner receiver's typing is the only poster of its marker.
+        ("OwnKeyEvent.scannerReceiverMarker", ["Services/ScannerReceiverTyping.swift"]),
         ("TypingTap.shared.setSnippets", ["Services/TextSnippetService.swift"]),
         ("TypingTap.shared.setLayoutFix", ["Services/LayoutFixService.swift"]),
         # The other fixer's identifier is known in one place (docs/typo-switch.md, section 6).
@@ -494,6 +496,7 @@ def main():
         ("Core/LayoutFixSupport.swift", ["Foundation"]),
         ("Core/LayoutFixLearnedStore.swift", ["Foundation"]),
         ("Core/ScannerLinkSupport.swift", ["Foundation"]),
+        ("Core/ScannerTypingSupport.swift", ["Foundation"]),
     ):
         found = re.findall(r"^import (\w+)", (sources / relative).read_text(encoding="utf-8"), re.M)
         if found != expected:

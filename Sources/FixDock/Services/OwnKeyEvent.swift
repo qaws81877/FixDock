@@ -14,12 +14,15 @@ import CoreGraphics
 /// F-key pulse it posts, so its own tap lets the pulse through to macOS.
 /// The typing tap has two: one on the replacement text it types, which keeps
 /// the value text snippets always used, and one on the keys it gives back
-/// after a hold and on the kick that wakes it.
+/// after a hold and on the kick that wakes it. The barcode scanner receiver
+/// types through a source carrying its own marker, so the typing tools never
+/// take a scanned value for something the person typed.
 enum OwnKeyEvent {
     static let quitProtectionMarker: Int64 = 0x464958444F434B51 // "FIXDOCKQ"
     static let textSnippetMarker: Int64 = 0x464958444F434B53 // "FIXDOCKS"
     static let inputSwitchMarker: Int64 = 0x464958444F434B48 // "FIXDOCKH"
     static let typingRelayMarker: Int64 = 0x464958444F434B52 // "FIXDOCKR"
+    static let scannerReceiverMarker: Int64 = 0x464958444F434B42 // "FIXDOCKB"
 
     /// Who posted the event whose `eventSourceUserData` this is, as the
     /// typing tap sorts it.
@@ -27,7 +30,7 @@ enum OwnKeyEvent {
         switch userData {
         case textSnippetMarker: return .output
         case typingRelayMarker: return .relay
-        case quitProtectionMarker, inputSwitchMarker: return .otherOwn
+        case quitProtectionMarker, inputSwitchMarker, scannerReceiverMarker: return .otherOwn
         default: return .physical
         }
     }
