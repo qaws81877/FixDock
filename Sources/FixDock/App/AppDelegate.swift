@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         SettingsNavigator.shared.syncAtLaunch()
         #if FIXDOCK_DEVELOPER
         ScannerReceiverTypingCheck.startIfAsked()
+        ScannerReceiverLinkCheck.startIfAsked()
         #endif
         if !UserDefaults.standard.bool(forKey: DefaultsKey.onboardingComplete) {
             showOnboarding()

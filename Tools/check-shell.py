@@ -536,13 +536,20 @@ def main():
         errors += fail("the first statement of main.swift must be Relauncher.runIfHelper")
     if "FIXDOCK_LOCAL_FEED" not in (ROOT / "build.sh").read_text(encoding="utf-8"):
         errors += fail("build.sh should own the local-feed compile flag")
-    # The scanner receiver's typing check types by itself, so it exists only in
-    # the developer build: inside #if FIXDOCK_DEVELOPER, which build.sh sets
-    # only for --dev (and for the typecheck, which builds nothing).
-    check_files = ["App/AppDelegate.swift", "Services/ScannerReceiverTypingCheck.swift"]
-    for needle in ("ScannerReceiverTypingCheck", "FIXDOCK_DEVELOPER"):
-        if files_with(needle) != check_files:
-            errors += fail(f"{needle} must appear only in {check_files}, found in {files_with(needle)}")
+    # The scanner receiver's typing check types by itself, and its link check
+    # listens on the network, so they exist only in the developer build: inside
+    # #if FIXDOCK_DEVELOPER, which build.sh sets only for --dev (and for the
+    # typecheck, which builds nothing).
+    developer_checks = {
+        "ScannerReceiverTypingCheck": ["App/AppDelegate.swift", "Services/ScannerReceiverTypingCheck.swift"],
+        "ScannerReceiverLinkCheck": ["App/AppDelegate.swift", "Services/ScannerReceiverLinkCheck.swift"],
+    }
+    check_files = sorted({relative for files in developer_checks.values() for relative in files})
+    if files_with("FIXDOCK_DEVELOPER") != check_files:
+        errors += fail(f"FIXDOCK_DEVELOPER must appear only in {check_files}, found in {files_with('FIXDOCK_DEVELOPER')}")
+    for needle, files in developer_checks.items():
+        if files_with(needle) != files:
+            errors += fail(f"{needle} must appear only in {files}, found in {files_with(needle)}")
     for relative in check_files:
         inside = False
         for number, line in enumerate((sources / relative).read_text(encoding="utf-8").splitlines(), 1):
@@ -550,8 +557,8 @@ def main():
                 inside = True
             elif line.strip() == "#endif" and inside:
                 inside = False
-            elif "ScannerReceiverTypingCheck" in line and not inside:
-                errors += fail(f"{relative}:{number} uses the typing check outside #if FIXDOCK_DEVELOPER")
+            elif any(needle in line for needle in developer_checks) and not inside:
+                errors += fail(f"{relative}:{number} uses a developer check outside #if FIXDOCK_DEVELOPER")
     build_script = (ROOT / "build.sh").read_text(encoding="utf-8")
     dev_branch = build_script.split("if (( DEV )); then", 1)[-1].split("\nelse", 1)[0]
     if build_script.count("-D FIXDOCK_DEVELOPER") != 2 or "DEV_FLAGS=(-D FIXDOCK_DEVELOPER)" not in dev_branch:
