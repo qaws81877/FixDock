@@ -13,9 +13,22 @@ import Foundation
 /// Beside the settings it carries the layout fix's added words, which live
 /// in `LayoutFix.json`, not in the domain (owner, 2026-11-23: added words
 /// only, not the undo counts).
+///
+/// A preset is the same file with the configuration only, for a colleague:
+/// it says so in `scope`, which a full backup leaves out, so full backups
+/// stay as they were and an older FixDock reads a preset as a backup with
+/// no words, which leaves the words alone.
 enum SettingsBackup {
     static let format = "fixdock-settings"
     static let formatVersion = 1
+
+    enum Scope: String {
+        /// Every portable key and the layout fix's words.
+        case full
+        /// Which tools are on, their options, shortcuts and the panel
+        /// layout: none of `personalKeys`, no words.
+        case preset
+    }
 
     /// State of this install or this Mac, not a choice someone made.
     static let excludedKeys: Set<String> = [
@@ -46,33 +59,70 @@ enum SettingsBackup {
     /// `NSNavPanelExpandedSizeForOpenMode`, `NSOSPLastRootDirectory`).
     static let excludedPrefixes = ["NS", "Apple", "com.apple."]
 
+    /// What a person wrote, picked or collected, and who this install is:
+    /// a full backup carries them, a preset never does.
+    static let personalKeys: Set<String> = [
+        // Snippet bodies.
+        DefaultsKey.textSnippets,
+        // Apps the person left out or picked.
+        DefaultsKey.layoutFixIgnoredApps,
+        DefaultsKey.clipboardHistoryIgnoredApps,
+        DefaultsKey.quitProtectionQuitExceptions,
+        DefaultsKey.quitProtectionCloseExceptions,
+        // Sites by host name, which can be internal addresses.
+        DefaultsKey.urlCleanerSiteParameters,
+        // Paths on this Mac.
+        DefaultsKey.cleanerExceptions,
+        DefaultsKey.screenshotSaveFolder,
+        // Picked pictures (by path), watermark text and named presets.
+        DefaultsKey.screenshotBackdropStyle,
+        DefaultsKey.screenshotBackdropPresets,
+        DefaultsKey.screenshotWatermarkStyle,
+        DefaultsKey.screenshotWatermarkPresets,
+        DefaultsKey.recorderEditorPresets,
+        // The scanner receiver's id and the name it shows on the network.
+        DefaultsKey.scannerReceiverId,
+        DefaultsKey.scannerReceiverName,
+    ]
+
     private static let availabilityPrefix = DefaultsKey.featureAvailable("")
 
-    static func isPortable(_ key: String) -> Bool {
-        !excludedKeys.contains(key) && !excludedPrefixes.contains { key.hasPrefix($0) }
+    static func isPortable(_ key: String, in scope: Scope = .full) -> Bool {
+        guard !excludedKeys.contains(key), !excludedPrefixes.contains(where: { key.hasPrefix($0) }) else { return false }
+        switch scope {
+        case .full: return true
+        case .preset: return !personalKeys.contains(key)
+        }
     }
 
-    /// The part of the app's persistent domain a backup carries.
-    static func portableSettings(_ domain: [String: Any]) -> [String: Any] {
-        domain.filter { isPortable($0.key) }
-    }
-
-    static func exportData(settings: [String: Any], layoutFixWords: [LayoutFixWord], appVersion: String,
-                           exportedAt: Date) throws -> Data {
-        let document: [String: Any] = [
+    /// `domain` is the app's whole persistent domain; only what `scope`
+    /// carries goes into the file.
+    static func exportData(_ scope: Scope, domain: [String: Any], layoutFixWords: [LayoutFixWord],
+                           appVersion: String, exportedAt: Date) throws -> Data {
+        var document: [String: Any] = [
             "format": format,
             "formatVersion": formatVersion,
             "appVersion": appVersion,
             "exportedAt": exportedAt,
-            "settings": settings,
-            layoutFixWordsKey: layoutFixWords.map { ["text": $0.text, "kind": $0.kind.rawValue] },
+            "settings": domain.filter { isPortable($0.key, in: scope) },
         ]
+        switch scope {
+        case .full:
+            document[layoutFixWordsKey] = layoutFixWords.map { ["text": $0.text, "kind": $0.kind.rawValue] }
+        case .preset:
+            document[scopeKey] = scope.rawValue
+        }
         return try PropertyListSerialization.data(fromPropertyList: document, format: .xml, options: 0)
     }
 
-    /// "FixDock-Settings-2026-11-06.plist", for the save panel.
-    static func exportFileName(on date: Date) -> String {
-        "FixDock-Settings-\(stamp(date, "yyyy-MM-dd")).plist"
+    /// "FixDock-Settings-2026-11-06.plist" or "FixDock-Preset-2026-11-06.plist",
+    /// for the save panel.
+    static func exportFileName(_ scope: Scope, on date: Date) -> String {
+        let kind = switch scope {
+        case .full: "Settings"
+        case .preset: "Preset"
+        }
+        return "FixDock-\(kind)-\(stamp(date, "yyyy-MM-dd")).plist"
     }
 
     /// The automatic copy written before an import, one per second at most.
@@ -91,15 +141,19 @@ enum SettingsBackup {
     /// cannot be written the same way: availability goes only through
     /// `FeatureRuntime.setAvailable`.
     struct Contents {
+        let scope: Scope
         /// Portable keys other than availability, as they were in the file.
+        /// For a preset, never one of `personalKeys`, whatever the file held.
         let plain: [String: Any]
         /// `AppFeature` raw value to installed.
         let availability: [String: Bool]
-        /// nil for a file from before the word lists: the words stay as they are.
+        /// nil for a preset or a file from before the word lists: the words
+        /// stay as they are.
         let layoutFixWords: [LayoutFixWord]?
     }
 
     private static let layoutFixWordsKey = "layoutFixWords"
+    private static let scopeKey = "scope"
 
     enum ParseError: Error, Equatable {
         case notPropertyList
@@ -114,12 +168,14 @@ enum SettingsBackup {
         guard document["format"] as? String == format,
               let settings = document["settings"] as? [String: Any]
         else { return .failure(.notFixDockSettings) }
-        guard document["formatVersion"] as? Int == formatVersion else {
-            return .failure(.unsupportedVersion)
-        }
+        // No scope is a full backup; one this FixDock does not know came
+        // from a newer one.
+        guard document["formatVersion"] as? Int == formatVersion,
+              let scope = (document[scopeKey] as? String).map(Scope.init(rawValue:)) ?? .full
+        else { return .failure(.unsupportedVersion) }
         var plain: [String: Any] = [:]
         var availability: [String: Bool] = [:]
-        for (key, value) in settings where isPortable(key) {
+        for (key, value) in settings where isPortable(key, in: scope) {
             if key.hasPrefix(availabilityPrefix) {
                 if let installed = value as? Bool {
                     availability[String(key.dropFirst(availabilityPrefix.count))] = installed
@@ -128,13 +184,13 @@ enum SettingsBackup {
                 plain[key] = value
             }
         }
-        let words = (document[layoutFixWordsKey] as? [[String: Any]]).map { entries in
+        let words = scope == .preset ? nil : (document[layoutFixWordsKey] as? [[String: Any]]).map { entries in
             entries.compactMap { entry -> LayoutFixWord? in
                 guard let text = entry["text"] as? String,
                       let kind = (entry["kind"] as? String).flatMap(LayoutFixWord.Kind.init(rawValue:)) else { return nil }
                 return LayoutFixWord(text: text, kind: kind)
             }
         }
-        return .success(Contents(plain: plain, availability: availability, layoutFixWords: words))
+        return .success(Contents(scope: scope, plain: plain, availability: availability, layoutFixWords: words))
     }
 }

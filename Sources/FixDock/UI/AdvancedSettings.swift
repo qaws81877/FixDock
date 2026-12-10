@@ -23,7 +23,10 @@ struct AdvancedSettingsPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button(strings.backupExport) {
-                        if let bundleID { SettingsBackupFlow.export(bundleID: bundleID) }
+                        if let bundleID { SettingsBackupFlow.export(.full, bundleID: bundleID) }
+                    }
+                    Button(strings.backupExportPreset) {
+                        if let bundleID { SettingsBackupFlow.export(.preset, bundleID: bundleID) }
                     }
                     Button(strings.backupImport) {
                         if let bundleID { SettingsBackupFlow.importFile(bundleID: bundleID) }
@@ -79,15 +82,15 @@ struct AdvancedSettingsPage: View {
 
 /// The non-pure half of `SettingsBackup`: panels, alerts and the writes.
 private enum SettingsBackupFlow {
-    static func export(bundleID: String) {
+    static func export(_ scope: SettingsBackup.Scope, bundleID: String) {
         let strings = L10n.shared.s
         let now = Date()
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.propertyList]
-        panel.nameFieldStringValue = SettingsBackup.exportFileName(on: now)
+        panel.nameFieldStringValue = SettingsBackup.exportFileName(scope, on: now)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try currentBackup(bundleID: bundleID, at: now).write(to: url, options: .atomic)
+            try currentBackup(scope, bundleID: bundleID, at: now).write(to: url, options: .atomic)
         } catch {
             showError(strings.backupExportFailed, detail: error.localizedDescription)
         }
@@ -113,14 +116,21 @@ private enum SettingsBackupFlow {
         guard let container = PrivateFileStore.containerURL else { return }
         let folder = container.appendingPathComponent("SettingsBackups", isDirectory: true)
         let confirm = NSAlert()
-        confirm.messageText = strings.backupImportConfirmTitle
-        confirm.informativeText = String(format: strings.backupImportConfirmMessageFormat, folder.path)
+        switch contents.scope {
+        case .full:
+            confirm.messageText = strings.backupImportConfirmTitle
+            confirm.informativeText = String(format: strings.backupImportConfirmMessageFormat, folder.path)
+        case .preset:
+            confirm.messageText = strings.backupImportPresetConfirmTitle
+            confirm.informativeText = String(format: strings.backupImportPresetConfirmMessageFormat, folder.path)
+        }
         confirm.addButton(withTitle: strings.backupImportConfirm)
         confirm.addButton(withTitle: strings.advancedCancel)
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
 
         // The safety copy lands before anything is overwritten, or nothing is.
-        guard let data = try? currentBackup(bundleID: bundleID, at: Date()),
+        // It is a full backup whatever the file was, preset or not.
+        guard let data = try? currentBackup(.full, bundleID: bundleID, at: Date()),
               PrivateFileStore.createDirectory(at: folder),
               let safety = freshURL(in: folder),
               PrivateFileStore.writeDurably(data, to: safety)
@@ -145,10 +155,9 @@ private enum SettingsBackupFlow {
         appDelegate()?.relaunch()
     }
 
-    private static func currentBackup(bundleID: String, at date: Date) throws -> Data {
+    private static func currentBackup(_ scope: SettingsBackup.Scope, bundleID: String, at date: Date) throws -> Data {
         let domain = UserDefaults.standard.persistentDomain(forName: bundleID) ?? [:]
-        return try SettingsBackup.exportData(settings: SettingsBackup.portableSettings(domain),
-                                             layoutFixWords: LayoutFixService.shared.savedWords(),
+        return try SettingsBackup.exportData(scope, domain: domain, layoutFixWords: LayoutFixService.shared.savedWords(),
                                              appVersion: AppInfo.version, exportedAt: date)
     }
 
