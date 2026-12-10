@@ -685,6 +685,25 @@ enum OutputEvent: Equatable {
     case keyUp(KeyStroke)
     /// Text as one Unicode-string key down and up.
     case text(String)
+
+    /// `text` as Unicode-string events. Keystroke events carry at most ~20
+    /// UTF-16 units reliably.
+    static func typing(_ text: String) -> [OutputEvent] {
+        var events: [OutputEvent] = []
+        let units = Array(text.utf16)
+        var index = 0
+        while index < units.count {
+            var end = min(index + 20, units.count)
+            // Never split a surrogate pair across chunks: two lone halves in
+            // separate events render as replacement characters in some apps.
+            if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) {
+                end -= 1
+            }
+            events.append(.text(String(utf16CodeUnits: Array(units[index..<end]), count: end - index)))
+            index = end
+        }
+        return events
+    }
 }
 
 /// What the tap does with events, in order. A ticket names an event the tap
