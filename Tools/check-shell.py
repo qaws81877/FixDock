@@ -11,6 +11,11 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LICENSE_SHA256 = "6b4da0b606f964a03ab8d1efca249fba7c46fe66b4684616467b8d3b52431d6a"
+# A byte copy of the scanner link v1 test vectors. The protocol document and
+# the vectors live outside this repository; a protocol change replaces this
+# file and this hash together.
+SCANNER_LINK_VECTORS = "Tools/scanner-link/vectors-v1.json"
+SCANNER_LINK_VECTORS_SHA256 = "3b22c9415f97c2798b2439ed1385159aef8a13d5fd71433f8fcc4b6755fb49b0"
 FEATURE_ORDER = [
     "urlCleaner",
     "quitWindowProtection",
@@ -24,7 +29,11 @@ FEATURE_ORDER = [
     "inputSwitch",
     "clipboardHistory",
     "layoutFix",
+    "scannerReceiver",
 ]
+# Catalog cases whose module has not landed: no service, binding or page yet.
+# The step that adds the service takes its name out of here.
+PLACEHOLDERS = ["scannerReceiver"]
 ALLOWED_URLS = {
     "https://github.com/vorssaint/vorssaint-utils",
     "https://github.com/qaws81877/FixDock",
@@ -214,6 +223,9 @@ def main():
     digest = hashlib.sha256(license_path.read_bytes()).hexdigest()
     if digest != LICENSE_SHA256:
         errors += fail("LICENSE was modified")
+    vectors = ROOT / SCANNER_LINK_VECTORS
+    if not vectors.is_file() or hashlib.sha256(vectors.read_bytes()).hexdigest() != SCANNER_LINK_VECTORS_SHA256:
+        errors += fail(f"{SCANNER_LINK_VECTORS} is not the pinned scanner link v1 test vectors")
 
     trademarks = (ROOT / "TRADEMARKS.md").read_text(encoding="utf-8")
     if "Vorssaint" not in trademarks or "bundle identifier" not in trademarks:
@@ -286,13 +298,14 @@ def main():
         "            || self == .inputSwitch || self == .clipboardHistory\n"
         "            || self == .layoutFix\n" not in catalog
     ):
-        errors += fail("hasService must list exactly the twelve tools in FEATURE_ORDER, one expression; a new module updates this check in the same change")
+        errors += fail("hasService must list exactly the twelve tools in FEATURE_ORDER that are not PLACEHOLDERS, one expression; a new module updates this check in the same change")
 
     # A tool is real only with a binding that starts its service.
     runtime = (ROOT / "Sources/FixDock/Core/FeatureRuntime.swift").read_text(encoding="utf-8")
     bound = re.findall(r"^        \.(\w+): \{", runtime.split("static let bindings", 1)[1].split("\n    ]", 1)[0], re.M)
-    if bound != FEATURE_ORDER:
-        errors += fail(f"FeatureRuntime.bindings is {bound}, expected one per tool in {FEATURE_ORDER}")
+    with_service = [name for name in FEATURE_ORDER if name not in PLACEHOLDERS]
+    if bound != with_service:
+        errors += fail(f"FeatureRuntime.bindings is {bound}, expected one per tool in {with_service}")
 
     sources_text = "\n".join(
         path.read_text(encoding="utf-8") for path in swift_files

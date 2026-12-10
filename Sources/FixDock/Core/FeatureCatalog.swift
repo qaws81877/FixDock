@@ -19,6 +19,8 @@ import Foundation
 /// `mediaTools`, `airdropAutoZip`, `cleaner`, `screenshot` and
 /// `screenRecorder`, `inputSwitch` and `clipboardHistory` have modules.
 /// `clipboardHistory` keeps upstream's raw value.
+/// `scannerReceiver` is a placeholder: its case comes first so later steps
+/// can build on it, and until its service lands no list shows it.
 enum AppFeature: String, CaseIterable, Identifiable {
     case urlCleaner
     case quitWindowProtection
@@ -32,6 +34,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case inputSwitch
     case clipboardHistory
     case layoutFix
+    case scannerReceiver
 
     var id: String { rawValue }
 
@@ -44,10 +47,18 @@ enum AppFeature: String, CaseIterable, Identifiable {
             || self == .layoutFix
     }
 
+    /// What the hub lists, installs and removes in bulk, and Settings search
+    /// finds: every tool with a service, never a placeholder.
+    static var offered: [AppFeature] {
+        allCases.filter(\.hasService)
+    }
+
     /// Grants the module cannot run without. Installing asks for any missing.
     var requiredPermissions: [PermissionKind] {
         switch self {
-        case .quitWindowProtection, .cleaningMode, .textSnippets, .inputSwitch, .layoutFix: return [.accessibility]
+        case .quitWindowProtection, .cleaningMode, .textSnippets, .inputSwitch, .layoutFix,
+             .scannerReceiver:
+            return [.accessibility]
         case .cleaner: return [.fullDiskAccess]
         case .screenshot, .screenRecorder: return [.screenRecording]
         // The history records without a grant; only its paste needs
@@ -75,6 +86,9 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .inputSwitch:
             // Installing never rewires a key before the person turns it on.
             return
+        case .scannerReceiver:
+            // Installing never starts listening before the person turns it on.
+            return
         }
         let defaults = UserDefaults.standard
         if defaults.object(forKey: key) == nil {
@@ -92,7 +106,8 @@ enum AppFeature: String, CaseIterable, Identifiable {
         switch self {
         case .urlCleaner:
             return .files
-        case .quitWindowProtection, .textSnippets, .inputSwitch, .clipboardHistory, .layoutFix:
+        case .quitWindowProtection, .textSnippets, .inputSwitch, .clipboardHistory, .layoutFix,
+             .scannerReceiver:
             return .keyboard
         case .cleaningMode, .mediaTools, .airdropAutoZip, .cleaner, .screenshot, .screenRecorder:
             return .tools
@@ -113,6 +128,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .inputSwitch: return "globe"
         case .clipboardHistory: return "list.clipboard"
         case .layoutFix: return "character.cursor.ibeam"
+        case .scannerReceiver: return "barcode.viewfinder"
         }
     }
 
@@ -133,6 +149,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .inputSwitch: return strings.featureInputSwitchName
         case .clipboardHistory: return strings.featureClipboardHistoryName
         case .layoutFix: return strings.featureLayoutFixName
+        case .scannerReceiver: return strings.featureScannerReceiverName
         }
     }
 
@@ -150,6 +167,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .inputSwitch: return strings.featureInputSwitchSummary
         case .clipboardHistory: return strings.featureClipboardHistorySummary
         case .layoutFix: return strings.featureLayoutFixSummary
+        case .scannerReceiver: return strings.featureScannerReceiverSummary
         }
     }
 }
@@ -162,7 +180,7 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
 
     /// Members in catalog declaration order. Shared by the hub and sidebar.
     var features: [AppFeature] {
-        AppFeature.allCases.filter { $0.group == self }
+        AppFeature.offered.filter { $0.group == self }
     }
 
     func title(_ strings: Strings) -> String {

@@ -58,10 +58,10 @@ struct FeatureBulkButtons: View {
         let strings = l10n.s
         HStack(spacing: 8) {
             Button(strings.featuresInstallAll) {
-                FeatureRuntime.shared.setAvailable(Array(AppFeature.allCases), true)
+                FeatureRuntime.shared.setAvailable(AppFeature.offered, true)
             }
             Button(strings.featuresRemoveAll) {
-                FeatureRuntime.shared.setAvailable(Array(AppFeature.allCases), false)
+                FeatureRuntime.shared.setAvailable(AppFeature.offered, false)
             }
         }
     }
@@ -104,11 +104,6 @@ struct FeatureRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if !feature.hasService {
-                    Text(strings.panelNotInBuild)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
             }
             Spacer(minLength: 8)
             if showsInstallButton {
