@@ -114,6 +114,12 @@ final class ScreenshotPinController: ObservableObject {
 
     fileprivate var hiddenCount: Int { stack.hiddenCount }
 
+    /// The pin on screen and its bar, for a notice that must not cover them.
+    var shownFrames: [CGRect] {
+        guard let top = stack.visible, let pin = window(top) else { return [] }
+        return pin.framesOnScreen
+    }
+
     private func window(_ id: ScreenshotPinID) -> PinWindow? {
         guard case .window(let window)? = pins[id] else { return nil }
         return window
@@ -497,6 +503,12 @@ private final class PinWindow: OverlayPanel, NSWindowDelegate, NSSharingServiceP
         guard let window else { return false }
         return window === self || window === bar || window === textPanel
             || ScreenshotQRResultController.shared.owns(window)
+    }
+
+    /// Itself and, while attached, its bar.
+    var framesOnScreen: [CGRect] {
+        guard let bar, bar.parent != nil else { return [frame] }
+        return [frame, bar.frame]
     }
 
     /// After the last transient ended: if key went nowhere of ours, take it back.

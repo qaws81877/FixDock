@@ -481,6 +481,7 @@ struct Strings {
     let screenshotScrollingHeight: String
     let screenshotScrollingDone: String
     let screenshotScrollingSkipped: String
+    let screenshotScrollingLimited: String
     let screenshotNeedsPermission: String
     let screenshotGrantPermission: String
     let screenshotShortcutsTitle: String
@@ -1460,10 +1461,11 @@ struct Strings {
         screenshotNoLastRegion: "No earlier area on this display.",
         screenshotColorNeedsLoupe: "Turn on the loupe (Z) to pick a colour.",
         screenshotColorCopied: "Copied %@",
-        screenshotScrollingPrompt: "Scroll the area, then press Done.",
+        screenshotScrollingPrompt: "Scroll the area, then press Done. Esc cancels.",
         screenshotScrollingHeight: "%ld px so far",
         screenshotScrollingDone: "Done",
         screenshotScrollingSkipped: "%ld frames did not line up and were skipped. Scroll more slowly.",
+        screenshotScrollingLimited: "Scrolling capture stopped at its limit (%@ px or %ld minutes). The rest is not in the capture.",
         screenshotNeedsPermission: "Screenshots need the \(enNames.screenRecording) permission.",
         screenshotGrantPermission: "Allow \(enNames.screenRecording)…",
         screenshotShortcutsTitle: "Shortcuts",

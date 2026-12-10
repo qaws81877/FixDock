@@ -162,8 +162,9 @@ final class ScreenshotService: ObservableObject {
             self.scrolling = nil
             self.isCapturing = false
             switch result {
-            case .image(let image, _):
+            case .image(let image, let limited):
                 self.deliver(image, anchor: session.screenRect)
+                if limited { self.showScrollingLimitNotice(near: session.screenRect) }
             case .cancelled:
                 break
             case .failed:
@@ -172,6 +173,17 @@ final class ScreenshotService: ObservableObject {
         }
         scrolling = session
         session.start()
+    }
+
+    /// On the next run loop turn, once the pin is placed and selected, so the
+    /// notice keeps off the pin and its bar.
+    private func showScrollingLimitNotice(near area: CGRect) {
+        DispatchQueue.main.async {
+            let centre = CGPoint(x: area.midX, y: area.midY)
+            let screen = NSScreen.screens.first { NSMouseInRect(centre, $0.frame, false) } ?? NSScreen.main
+            ScreenshotToastController.shared.show(.scrollingLimited, on: screen,
+                                                  avoiding: ScreenshotPinController.shared.shownFrames)
+        }
     }
 
     // MARK: - Output
