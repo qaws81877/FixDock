@@ -19,7 +19,10 @@ import AppKit
 /// diagnostics log by number and outcome, never the typed text.
 enum ScannerReceiverTypingCheck {
     static let allowedApps: Set<String> = [
-        "com.apple.TextEdit", "com.microsoft.Excel", "com.apple.iWork.Numbers", "com.apple.Safari",
+        "com.apple.TextEdit", "com.microsoft.Excel", "com.apple.Safari",
+        // Numbers.app and Numbers Creator Studio.app, which can be installed
+        // side by side, carry different IDs.
+        "com.apple.iWork.Numbers", "com.apple.Numbers",
     ]
     static let maxRecords = 30
     static let maxTries = 300
