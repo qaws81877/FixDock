@@ -402,6 +402,8 @@ def main():
         ("import Network", [SCANNER_LINK]),
         ("NWListener", [SCANNER_LINK]),
         ("sec_protocol_options_add_pre_shared_key", [SCANNER_LINK]),
+        # Pairing keys live only in the Keychain, through one file.
+        ("SecItem", ["Services/ScannerPairingKeychain.swift"]),
         ("TypingTap.shared.setSnippets", ["Services/TextSnippetService.swift"]),
         ("TypingTap.shared.setLayoutFix", ["Services/LayoutFixService.swift"]),
         # The other fixer's identifier is known in one place (docs/typo-switch.md, section 6).
@@ -513,6 +515,7 @@ def main():
         ("Core/LayoutFixLearnedStore.swift", ["Foundation"]),
         ("Core/ScannerLinkSupport.swift", ["Foundation"]),
         ("Core/ScannerTypingSupport.swift", ["Foundation"]),
+        ("Core/ScannerPairingSupport.swift", ["CryptoKit", "Foundation"]),
     ):
         found = re.findall(r"^import (\w+)", (sources / relative).read_text(encoding="utf-8"), re.M)
         if found != expected:
