@@ -48,15 +48,17 @@ enum ScannerReceiverTypingCheck {
             let fields = [ScannerLinkField(kind: "part", value: value),
                           ScannerLinkField(kind: "serial", value: String(format: "ABCD1234EF%02d", number))]
             let focus = ScannerFocusTracker()
-            ScannerReceiverTyping.typeWhenReady(fields, between: .tab, end: .enter, conditions: { part in
+            ScannerReceiverTyping.typeWhenReady(fields, between: .tab, end: .enter, conditions: { part, afterValue in
                 let front = NSWorkspace.shared.frontmostApplication
-                let focusInPlace = front.flatMap { focus.reading(part: part, processID: $0.processIdentifier) }?.allowsTyping ?? false
+                let focusInPlace = front.map {
+                    focus.allows(part: part, afterValue: afterValue, processID: $0.processIdentifier)
+                } ?? false
                 return ScannerReceiverTyping.conditions(receiving: true, paused: false,
                                                         frontAppAllowed: allowedApps.contains(front?.bundleIdentifier ?? ""),
                                                         focusInPlace: focusInPlace)
             }, sink: HIDEventSink()) { outcome in
                 let reading = focus.last.map {
-                    "focus start \($0.isStart), text \($0.isText), near \($0.nearStart), toolbar \($0.inToolbar)"
+                    "focus start \($0.isStart), text \($0.isText), near \($0.nearStart), window \($0.sameWindow), toolbar \($0.inToolbar)"
                 } ?? "no focused element"
                 switch outcome {
                 case .typed:

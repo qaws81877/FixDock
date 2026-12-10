@@ -40,13 +40,15 @@ enum ScannerReceiverTyping {
     }
 
     /// Types `fields` one part at a time (`ScannerTyping.parts`), each once
-    /// every condition for that part (`conditions(part)`) holds, with
+    /// every condition for that part (`conditions(part, afterValue)`, the
+    /// second true when the part before it was a value) holds, with
     /// `ScannerTyping.partPause` after each. A held modifier is waited out,
     /// re-reading every condition on each check; anything else answers at
     /// once: `held` before the first part, `stopped` before a later one, and
     /// nothing more of the record is typed.
     static func typeWhenReady(_ fields: [ScannerLinkField], between: ScannerLinkOutputKey, end: ScannerLinkOutputKey,
-                              conditions: @escaping (_ part: Int) -> ScannerTypingConditions, sink: ScannerKeySink,
+                              conditions: @escaping (_ part: Int, _ afterValue: Bool) -> ScannerTypingConditions,
+                              sink: ScannerKeySink,
                               after: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
                                   DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
                               },
@@ -56,11 +58,12 @@ enum ScannerReceiverTyping {
     }
 
     private static func typePart(_ part: Int, of parts: [[OutputEvent]], fields: [ScannerLinkField],
-                                 conditions: @escaping (Int) -> ScannerTypingConditions, sink: ScannerKeySink,
+                                 conditions: @escaping (Int, Bool) -> ScannerTypingConditions, sink: ScannerKeySink,
                                  after: @escaping (TimeInterval, @escaping () -> Void) -> Void,
                                  polls: Int, done: @escaping (ScannerTypingOutcome) -> Void) {
         guard part < parts.count else { return done(.typed) }
-        let block = conditions(part).block(for: fields)
+        let afterValue = part > 0 && parts[part - 1].contains { if case .text = $0 { return true } else { return false } }
+        let block = conditions(part, afterValue).block(for: fields)
         if block == .modifierHeld, polls > 0 {
             after(ScannerTyping.modifierPoll) {
                 typePart(part, of: parts, fields: fields, conditions: conditions, sink: sink,
@@ -114,26 +117,34 @@ enum ScannerReceiverTyping {
 }
 
 /// The focus of the front app before each part of one record, compared with
-/// where the record's first part went. Asks a role only of the window's child
-/// holding the focus (`ScannerFocusReading`).
+/// the elements the record typed into so far. Asks a role only of the
+/// window's child holding the focus (`ScannerFocusReading`).
 final class ScannerFocusTracker {
-    private var start: AXUIElement?
+    /// The record's start first, then each element an allowed move reached.
+    private var typedInto: [AXUIElement] = []
     /// The latest reading, for the diagnostics log; nil with no focused element.
     private(set) var last: ScannerFocusReading?
 
-    /// Part 0 takes the focused element as the record's start.
-    func reading(part: Int, processID: pid_t) -> ScannerFocusReading? {
-        last = read(part: part, processID: processID)
-        return last
+    /// Whether part `part` may go where the focus is now. Part 0 starts the
+    /// record afresh; an allowed element joins those the record typed into.
+    func allows(part: Int, afterValue: Bool, processID: pid_t) -> Bool {
+        if part == 0 { typedInto = [] }
+        guard let result = read(processID: processID) else {
+            last = nil
+            return false
+        }
+        let (focused, reading) = result
+        last = reading
+        guard reading.allowsTyping(afterValue: afterValue) else { return false }
+        if !typedInto.contains(where: { CFEqual($0, focused) }) { typedInto.append(focused) }
+        return true
     }
 
-    private func read(part: Int, processID: pid_t) -> ScannerFocusReading? {
+    private func read(processID: pid_t) -> (AXUIElement, ScannerFocusReading)? {
         let app = AXUIElementCreateApplication(processID)
         AXUIElementSetMessagingTimeout(app, Self.timeout)
         guard let focused = Self.element(app, kAXFocusedUIElementAttribute), !CFEqual(focused, app) else { return nil }
         AXUIElementSetMessagingTimeout(focused, Self.timeout)
-        if part == 0 { start = focused }
-        guard let start else { return nil }
         let isText = Self.value(focused, kAXSelectedTextRangeAttribute) != nil
         // Parents strictly below the window (or the app, for an element without one).
         func ancestors(_ element: AXUIElement) -> [AXUIElement] {
@@ -150,12 +161,20 @@ final class ScannerFocusTracker {
         let mine = ancestors(focused)
         // The window's child holding the focus: a toolbar, or a native view even in a browser.
         let inToolbar = mine.last.flatMap { Self.value($0, kAXRoleAttribute) as? String } == kAXToolbarRole
-        if CFEqual(focused, start) {
-            return ScannerFocusReading(isStart: true, isText: isText, nearStart: true, inToolbar: inToolbar)
+        guard let start = typedInto.first, !typedInto.contains(where: { CFEqual($0, focused) }) else {
+            return (focused, ScannerFocusReading(isStart: true, isText: isText, nearStart: true, sameWindow: true,
+                                                 inToolbar: inToolbar))
         }
-        let startAncestors = ancestors(start)
-        let near = mine.contains { parent in startAncestors.contains { CFEqual($0, parent) } }
-        return ScannerFocusReading(isStart: false, isText: isText, nearStart: near, inToolbar: inToolbar)
+        let near = typedInto.contains { typed in
+            let theirs = ancestors(typed)
+            return mine.contains { parent in theirs.contains { CFEqual($0, parent) } }
+        }
+        func window(_ element: AXUIElement) -> AXUIElement? {
+            Self.element(element, kAXWindowAttribute) ?? Self.element(element, kAXTopLevelUIElementAttribute)
+        }
+        let sameWindow = window(focused).flatMap { mineWindow in window(start).map { CFEqual(mineWindow, $0) } } ?? false
+        return (focused, ScannerFocusReading(isStart: false, isText: isText, nearStart: near, sameWindow: sameWindow,
+                                             inToolbar: inToolbar))
     }
 
     private static let timeout: Float = 0.25

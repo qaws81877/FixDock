@@ -32,15 +32,20 @@ private final class RecordingSink: ScannerKeySink {
 }
 
 private let scanned = [ScannerLinkField(kind: "part", value: "TEST-0001"),
-                      ScannerLinkField(kind: "serial", value: "ABCD1234EF17")]
+                       ScannerLinkField(kind: "serial", value: "ABCD1234EF17")]
 private let ready = ScannerTypingConditions(receiving: true, paused: false, sessionOnScreen: true, screenLocked: false,
                                             secureInput: false, accessibility: true, frontAppAllowed: true,
                                             focusInPlace: true, modifiersHeld: false)
 
+private func focus(start: Bool = false, text: Bool = false, near: Bool = false, window: Bool = true,
+                   toolbar: Bool = false) -> ScannerFocusReading {
+    ScannerFocusReading(isStart: start, isText: text, nearStart: near, sameWindow: window, inToolbar: toolbar)
+}
+
 final class ScannerTypingTests: XCTestCase {
     /// Runs `scanned` with `conditions` per part; `after` runs its work at once
     /// and notes the delay and how many events were posted by then.
-    private func type(_ conditions: @escaping (Int) -> ScannerTypingConditions)
+    private func type(_ conditions: @escaping (Int, Bool) -> ScannerTypingConditions)
         -> (outcome: ScannerTypingOutcome?, sink: RecordingSink, waits: [(TimeInterval, Int)]) {
         let sink = RecordingSink()
         var waits: [(TimeInterval, Int)] = []
@@ -65,27 +70,45 @@ final class ScannerTypingTests: XCTestCase {
     }
 
     func testFocusMayStayOrMoveToTheNextFieldOfTheSamePageOnly() {
-        // The start element, a text field or a spreadsheet's grid.
-        XCTAssertTrue(ScannerFocusReading(isStart: true, isText: false, nearStart: true, inToolbar: false).allowsTyping)
-        // The next field of the same form.
-        XCTAssertTrue(ScannerFocusReading(isStart: false, isText: true, nearStart: true, inToolbar: false).allowsTyping)
-        // The address bar after a Tab: a text field sharing only the window.
-        XCTAssertFalse(ScannerFocusReading(isStart: false, isText: true, nearStart: false, inToolbar: true).allowsTyping)
-        // A button on the same page.
-        XCTAssertFalse(ScannerFocusReading(isStart: false, isText: false, nearStart: true, inToolbar: false).allowsTyping)
+        for afterValue in [false, true] {
+            // An element the record typed into: a text field or a spreadsheet's grid.
+            XCTAssertTrue(focus(start: true, near: true).allowsTyping(afterValue: afterValue))
+            // The next field of the same form.
+            XCTAssertTrue(focus(text: true, near: true).allowsTyping(afterValue: afterValue))
+            // The address bar: a text field sharing only the window, in its toolbar.
+            XCTAssertFalse(focus(text: true, toolbar: true).allowsTyping(afterValue: afterValue))
+            // A button on the same page.
+            XCTAssertFalse(focus(near: true).allowsTyping(afterValue: afterValue))
+            // A field in another window.
+            XCTAssertFalse(focus(text: true, window: false).allowsTyping(afterValue: afterValue))
+        }
+    }
+
+    func testAValueMayOpenAnEditorElsewhereInTheSameWindow() {
+        // Excel: the cell's editor after the value went into the grid.
+        XCTAssertTrue(focus(text: true).allowsTyping(afterValue: true))
+        // The same move right after a Tab or Return is refused.
+        XCTAssertFalse(focus(text: true).allowsTyping(afterValue: false))
+        // Not into the toolbar, even right after a value (a Tab handled late).
+        XCTAssertFalse(focus(text: true, toolbar: true).allowsTyping(afterValue: true))
     }
 
     func testARecordNeverStartsInTheToolbar() {
         // The address bar, which has a caret.
-        XCTAssertFalse(ScannerFocusReading(isStart: true, isText: true, nearStart: true, inToolbar: true).allowsTyping)
+        XCTAssertFalse(focus(start: true, text: true, near: true, toolbar: true).allowsTyping(afterValue: false))
         // A toolbar button.
-        XCTAssertFalse(ScannerFocusReading(isStart: true, isText: false, nearStart: true, inToolbar: true).allowsTyping)
+        XCTAssertFalse(focus(start: true, near: true, toolbar: true).allowsTyping(afterValue: false))
     }
 
     func testEachPartIsPostedOnItsOwnTurnInOrder() {
-        let run = type { _ in ready }
+        var afterValues: [Bool] = []
+        let run = type { _, afterValue in
+            afterValues.append(afterValue)
+            return ready
+        }
         XCTAssertEqual(run.outcome, .typed)
         XCTAssertEqual(run.sink.typed, ["TEST-0001", "<tab>", "ABCD1234EF17", "<return>"])
+        XCTAssertEqual(afterValues, [false, true, false, true])
         // Down and up per part; the pause comes after every part, never inside one.
         XCTAssertEqual(run.waits.map(\.0), Array(repeating: ScannerTyping.partPause, count: 4))
         XCTAssertEqual(run.waits.map(\.1), [2, 4, 6, 8])
@@ -93,7 +116,7 @@ final class ScannerTypingTests: XCTestCase {
 
     func testFocusLeavingAfterTheTabStopsTheRecordThere() {
         var askedParts: [Int] = []
-        let run = type { part in
+        let run = type { part, _ in
             askedParts.append(part)
             var conditions = ready
             conditions.focusInPlace = part < 2
@@ -105,7 +128,7 @@ final class ScannerTypingTests: XCTestCase {
     }
 
     func testSecureInputBeforeTheReturnStopsTheRecord() {
-        let run = type { part in
+        let run = type { part, _ in
             var conditions = ready
             conditions.secureInput = part == 3
             return conditions
@@ -121,7 +144,7 @@ final class ScannerTypingTests: XCTestCase {
                                 (.secureInput, { $0.secureInput = true })] {
             var conditions = ready
             change(&conditions)
-            let run = type { _ in conditions }
+            let run = type { _, _ in conditions }
             XCTAssertEqual(run.outcome, .held(block))
             XCTAssertTrue(run.sink.events.isEmpty)
         }
@@ -129,7 +152,7 @@ final class ScannerTypingTests: XCTestCase {
 
     func testAHeldModifierIsWaitedOutBeforeAPart() {
         var checks = 0
-        let run = type { part in
+        let run = type { part, _ in
             var conditions = ready
             if part == 2 {
                 checks += 1
@@ -143,7 +166,7 @@ final class ScannerTypingTests: XCTestCase {
     }
 
     func testAModifierHeldPastTheWaitHoldsTheRecord() {
-        let run = type { _ in
+        let run = type { _, _ in
             var conditions = ready
             conditions.modifiersHeld = true
             return conditions

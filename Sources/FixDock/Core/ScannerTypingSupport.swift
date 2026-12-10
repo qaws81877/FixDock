@@ -52,21 +52,31 @@ enum ScannerTyping {
 /// (a role query switches a Chromium app's renderers into full accessibility
 /// mode); only the window's own child holding them is, which is native.
 struct ScannerFocusReading: Equatable {
-    /// The element the record's first part went to.
+    /// An element the record already typed into: the one its first part went
+    /// to, or one the focus moved to and was allowed (`allowsTyping`).
     var isStart: Bool
     /// It answers a selected text range: a field with a caret.
     var isText: Bool
-    /// It has an ancestor in common with the start element below their window,
+    /// It has an ancestor in common with such an element below their window,
     /// such as the same web page. A browser's address bar shares only the window.
     var nearStart: Bool
+    /// It is in the same window as the element the record started in.
+    var sameWindow: Bool
     /// It sits in the window's toolbar: a browser's address bar or a toolbar button.
     var inToolbar: Bool
 
-    /// A part goes to the element the record started in, or to a field next
-    /// to it: the next field of a form. Never to a field elsewhere in the
-    /// window, nor to a button, nor into the toolbar, even as the start. The
-    /// start need not have a caret: a spreadsheet's grid has none.
-    var allowsTyping: Bool { !inToolbar && (isStart || (isText && nearStart)) }
+    /// A part goes to an element the record already typed into, or to a field
+    /// next to one: the next field of a form. Right after a value, it may also
+    /// go to a field anywhere in the same window: typing a value into a
+    /// spreadsheet's grid opens the cell's editor, which shares no ancestor
+    /// with the grid below the window. Right after a key, where that key sent
+    /// the focus has to pass the stricter rule. Never a button, another
+    /// window, or the toolbar, even as the start, so a Tab handled late still
+    /// cannot send the next key to the address bar. The start need not have a
+    /// caret: a spreadsheet's grid has none.
+    func allowsTyping(afterValue: Bool) -> Bool {
+        !inToolbar && (isStart || (isText && (nearStart || (afterValue && sameWindow))))
+    }
 }
 
 /// How a record went: typed whole; held back with nothing typed, to be tried
