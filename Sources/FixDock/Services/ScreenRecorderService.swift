@@ -413,17 +413,18 @@ final class ScreenRecorderService: ObservableObject {
                 guard let self, self.pendingStartIsAuthorized(generation) else { return }
                 self.isAwaitingMicrophone = false
                 if !granted { self.showMessage(symbol: "mic.slash", self.strings.recorderMicrophoneUnavailable) }
-                self.startCountdown(for: region, generation: generation)
+                self.startCountdown(for: region, generation: generation, afterMessage: !granted)
             }
         } else {
             showMessage(symbol: "mic.slash", strings.recorderMicrophoneUnavailable)
-            startCountdown(for: region, generation: generation)
+            startCountdown(for: region, generation: generation, afterMessage: true)
         }
     }
 
     // MARK: - Countdown
 
-    private func startCountdown(for region: RecorderSupport.Region, generation: Int) {
+    private func startCountdown(for region: RecorderSupport.Region, generation: Int,
+                                afterMessage: Bool = false) {
         guard pendingStartIsAuthorized(generation), session == nil, !isFinishing else { return }
         let delay = ScreenRecorderSupport.sanitizedCountdown(
             UserDefaults.standard.integer(forKey: DefaultsKey.recorderCountdown))
@@ -432,7 +433,20 @@ final class ScreenRecorderService: ObservableObject {
             return
         }
         countdownRemaining = delay
-        tickCountdown(region: region, generation: generation)
+        let lead = ScreenRecorderSupport.countdownLead(countdown: delay, afterMessage: afterMessage,
+                                                       messageSeconds: RecorderHUD.messageSeconds)
+        guard lead > 0 else {
+            tickCountdown(region: region, generation: generation)
+            return
+        }
+        // Held as the countdown, so the start reads as under way and a cancel
+        // drops the wait with it.
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.pendingStartIsAuthorized(generation) else { return }
+            self.tickCountdown(region: region, generation: generation)
+        }
+        countdown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + lead, execute: work)
     }
 
     private func tickCountdown(region: RecorderSupport.Region, generation: Int) {

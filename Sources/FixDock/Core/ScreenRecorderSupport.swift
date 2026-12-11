@@ -23,6 +23,15 @@ enum ScreenRecorderSupport {
         countdownChoices.contains(raw) ? raw : defaultCountdown
     }
 
+    /// Seconds before the first countdown digit. A message shown just before
+    /// the start (no microphone) shares the countdown's HUD, and the digit
+    /// would replace it before it can be read, so the message gets its time
+    /// first. With no countdown the recording starts at once and nothing
+    /// covers the message.
+    static func countdownLead(countdown: Int, afterMessage: Bool, messageSeconds: Double) -> Double {
+        countdown > 0 && afterMessage ? messageSeconds : 0
+    }
+
     /// How long the recorder waits after the overlay closes before the
     /// stream starts, so the overlay is not in the first frame. Upstream's
     /// value.
