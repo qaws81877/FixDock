@@ -25,6 +25,7 @@ struct KeyStroke: Hashable {
     private static let deleteKey: UInt16 = 0x33
     private static let zKey: UInt16 = 0x06
     private static let aKey: UInt16 = 0x00
+    private static let spaceKey: UInt16 = 0x31
     /// Left, Right, Down, Up, Escape, Home, End, Page Up, Page Down, forward delete.
     private static let caretKeys: Set<UInt16> = [0x7B, 0x7C, 0x7D, 0x7E, 0x35, 0x73, 0x77, 0x74, 0x79, 0x75]
 
@@ -42,6 +43,11 @@ struct KeyStroke: Hashable {
     /// ⌘A with no other modifier.
     var isSelectAll: Bool {
         keyCode == Self.aKey
+            && rawFlags & (Self.commandFlag | Self.controlFlag | Self.optionFlag | Self.shiftFlag) == Self.commandFlag
+    }
+    /// ⌘Space with no other modifier: Spotlight's shortcut.
+    var isCommandSpace: Bool {
+        keyCode == Self.spaceKey
             && rawFlags & (Self.commandFlag | Self.controlFlag | Self.optionFlag | Self.shiftFlag) == Self.commandFlag
     }
 }
@@ -583,6 +589,15 @@ struct TypingState {
         case .chord where raw.stroke.isSelectAll:
             // Command-A is an edit within the field, not a move away from
             // it: what is typed next replaces the selection (7.10).
+            previousWord = nil
+            keptBefore = nil
+            chunk.forget()
+            chunk.loseStart()
+        case .chord where raw.stroke.isCommandSpace:
+            // Command-Space edits no field: it opens Spotlight's panel (or
+            // switches the source), and what is typed next is judged once
+            // that field shows where the word starts, as after Command-A
+            // (P01-4). The word before was in another field.
             previousWord = nil
             keptBefore = nil
             chunk.forget()
