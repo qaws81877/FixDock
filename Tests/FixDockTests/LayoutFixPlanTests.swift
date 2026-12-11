@@ -1119,6 +1119,17 @@ final class LayoutFixPlanTests: XCTestCase {
                "caret moved and the removed suffix is gone: landed")
     }
 
+    /// P01-30: ⌘Z after "안녕 " was typed behind the same word.
+    func testEraseLandingWhenTheTextBeforeRepeatsTheRemovedPart() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "안녕 안녕 ", removed: "안녕 ", caretBefore: 6, selectBack: false)
+        let read = LayoutFixPlanner.FieldReread(caret: 3, textBeforeCaret: "안녕 ", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(read, expecting: expecting) == .landed,
+               "what is left matches, even though it ends like the removed part: landed")
+        let partial = LayoutFixPlanner.FieldReread(caret: 4, textBeforeCaret: "안녕 안", selectionLength: 0, selectedText: nil)
+        expect(LayoutFixPlanner.afterErase(partial, expecting: expecting) == .stopped,
+               "an erase that took only part of it: stopped")
+    }
+
     func testEraseLandingStopsWhenCaretUnmoved() {
         let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hello", removed: "hello", caretBefore: 5, selectBack: false)
         let read = LayoutFixPlanner.FieldReread(caret: 5, textBeforeCaret: "", selectionLength: 0, selectedText: nil)

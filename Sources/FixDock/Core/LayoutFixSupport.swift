@@ -1498,6 +1498,10 @@ enum LayoutFixPlanner {
     /// Whether `read` shows the erase `expecting` describes. Compared in
     /// UTF-16 units, which is how Accessibility counts a range. A nil read
     /// is unreadable; this does not decide to withhold the replacement.
+    /// The text before the caret must be what was shown minus what was
+    /// removed, exactly. Text that ends the same way as the removed part is
+    /// not a sign the erase failed: "안녕 " undone out of "안녕 안녕 " leaves
+    /// "안녕 " in front of the caret.
     static func afterErase(_ read: FieldReread?, expecting: EraseExpect) -> EraseLanding {
         guard let read else { return .unreadable }
         let removed = Array(expecting.removed.utf16)
@@ -1510,7 +1514,6 @@ enum LayoutFixPlanner {
         }
         guard let text = read.textBeforeCaret else { return .unreadable }
         let have = Array(text.utf16)
-        if !removed.isEmpty, hasUTF16Suffix(have, removed) { return .stopped }
         let shown = Array(expecting.shownBefore.utf16)
         guard hasUTF16Suffix(shown, removed) else { return .stopped }
         return have == Array(shown.dropLast(removed.count)) ? .landed : .stopped
