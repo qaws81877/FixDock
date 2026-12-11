@@ -972,7 +972,7 @@ extension Strings {
         layoutFixTallyTitle: "이 Mac에서",
         layoutFixTallyFormat: "최근 %1$d일: 낱말 %2$d개를 바꿨고, 그중 %3$d개를 ⌘Z로 되돌렸습니다(%4$@).",
         layoutFixTallyNoneFormat: "최근 %d일 동안 바꾼 낱말이 없습니다.",
-        layoutFixTallyCaption: "이 Mac에서만 솅니다. 바꾼 낱말 수와 그중 바로 ⌘Z로 되돌린 수만 세고, 낱말은 저장하지 않으며 어디에도 보내지 않습니다.",
+        layoutFixTallyCaption: "이 Mac에서만 셉니다. 바꾼 낱말 수와 그중 바로 ⌘Z로 되돌린 수만 세고, 낱말은 저장하지 않으며 어디에도 보내지 않습니다.",
         layoutFixTallyReset: "횟수 초기화",
         layoutFixTallyResetConfirm: "횟수를 0부터 다시 셀까요?",
         featureScannerReceiverName: "바코드 스캐너 수신",

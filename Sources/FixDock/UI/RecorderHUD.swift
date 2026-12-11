@@ -13,6 +13,8 @@ import SwiftUI
 /// out of the video.
 final class RecorderHUD {
     static let shared = RecorderHUD()
+    /// How long a message stays up.
+    static let messageSeconds = 2.5
 
     private final class Model: ObservableObject {
         @Published var symbol: String?
@@ -38,7 +40,7 @@ final class RecorderHUD {
         model.text = message
         model.isCountdown = false
         present(on: screen)
-        scheduleHide(after: 2.5)
+        scheduleHide(after: Self.messageSeconds)
     }
 
     /// One countdown step; stays until the next step or `hide()`.
