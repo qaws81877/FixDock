@@ -560,6 +560,7 @@ extension Strings {
         recorderFilePrefix: "화면 기록",
         recorderRecordFailed: "화면을 기록할 수 없습니다",
         recorderMicrophoneUnavailable: "마이크를 사용할 수 없어 마이크 없이 기록합니다",
+        recorderWindowHearsWholeMac: "앱 소리를 찾지 못해 Mac 전체 소리를 기록합니다",
         recorderStoppedNoSpace: "디스크가 거의 차서 기록을 중단했습니다",
         recorderNoSpaceTitle: "기록할 공간이 부족합니다",
         recorderNoSpaceMessage: "디스크 공간을 확보한 다음 다시 시도하세요.",

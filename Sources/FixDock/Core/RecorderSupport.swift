@@ -352,6 +352,16 @@ enum RecorderSupport {
         return windowOwner
     }
 
+    /// Whether a window's recording writes the whole Mac's sound instead of
+    /// its app's: the tap found none of the app's audio processes and hears
+    /// everything (`RecorderSystemAudioTap.make(hearing:)`), and the tap's
+    /// sound is the one written. The stream's own sound is filtered by app,
+    /// so it follows the window either way. Told once, when recording starts.
+    static func windowRecordingHearsWholeMac(recordsWindow: Bool, writesTapAudio: Bool,
+                                             tapHearsOneApp: Bool) -> Bool {
+        recordsWindow && writesTapAudio && !tapHearsOneApp
+    }
+
     /// Whether an app's tap is made again around its processes as they are
     /// now. Any app launching stirs the process list, so only a real change
     /// counts, and a list holding none of the app's processes keeps the tap

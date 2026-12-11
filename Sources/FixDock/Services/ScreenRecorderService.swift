@@ -44,6 +44,9 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
 
     var onUnexpectedStop: ((RecorderFailure) -> Void)?
     var onMicrophoneUnavailable: (() -> Void)?
+    /// A window's recording that writes the whole Mac's sound
+    /// (`RecorderSupport.windowRecordingHearsWholeMac`).
+    var onHearsWholeMac: (() -> Void)?
 
     init(take: RecorderTakeStore.Take,
          region: RecorderSupport.Region,
@@ -122,6 +125,11 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
             await tap?.stop()
             await engine.stop()
             return .streamFailed
+        }
+        if let tap, RecorderSupport.windowRecordingHearsWholeMac(recordsWindow: region.windowID != nil,
+                                                                 writesTapAudio: writesTapAudio,
+                                                                 tapHearsOneApp: tap.hearsOneApp) {
+            onHearsWholeMac?()
         }
         if let microphone {
             if await microphone.start(synchronizingTo: clock) == false {
@@ -507,6 +515,12 @@ final class ScreenRecorderService: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.showMessage(symbol: "mic.slash", self.strings.recorderMicrophoneUnavailable)
+            }
+        }
+        session.onHearsWholeMac = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.showMessage(symbol: "speaker.wave.2", self.strings.recorderWindowHearsWholeMac)
             }
         }
         self.session = session
