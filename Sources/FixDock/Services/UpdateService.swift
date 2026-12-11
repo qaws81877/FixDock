@@ -22,6 +22,10 @@ final class UpdateService: ObservableObject {
     /// any other attempt (a cancelled one) only sweeps.
     private var activeAttempt: UpdateWorkspace.Attempt?
     private var started = false
+    /// Set by `start()`: this launch is the version an update attempt
+    /// installed and the attempt has no confirm marker, so the helper may
+    /// put the previous version back. What's new waits for a confirmed run.
+    private(set) var launchIsUnconfirmedUpdate = false
 
     private init() {
         let workspace = UpdateWorkspace.forRunningApp()
@@ -194,11 +198,14 @@ final class UpdateService: ObservableObject {
         let outcome = UpdatePolicy.launchOutcome(record: record, report: workspace.readReport(in: attempt),
                                                  confirmed: workspace.isConfirmed(attempt),
                                                  running: running.version, now: Date())
+        // Read before the switch: the sweeps below may remove the attempt.
+        launchIsUnconfirmedUpdate = record.to == running.version && !workspace.isConfirmed(attempt)
         switch outcome {
         case .nothingPending:
             sweep()
         case .confirm(_, let version):
             guard workspace.confirmLaunch(of: attempt, record: record, running: running.version) else { return }
+            launchIsUnconfirmedUpdate = false
             send(.previousAttempt(.updated(version)))
             // The helper is polling for the marker; give it time to report.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.sweep() }

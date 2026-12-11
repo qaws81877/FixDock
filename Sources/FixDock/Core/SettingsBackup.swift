@@ -39,6 +39,7 @@ enum SettingsBackup {
         // Update bookkeeping.
         DefaultsKey.updateLastCheckedAt,
         DefaultsKey.updateQuietVersion,
+        DefaultsKey.whatsNewShownVersion,
         // Stands in for a system audio grant that belongs to this Mac.
         DefaultsKey.recorderSystemAudioTapVerified,
         // Keyed by this Mac's display ids.

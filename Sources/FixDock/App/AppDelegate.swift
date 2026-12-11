@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var settingsWindow: SettingsWindow?
     private var onboardingWindow: NSWindow?
     private var updateWindow: NSWindow?
+    private var whatsNewWindow: NSWindow?
     private var updateAttention: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -66,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             .map(\.wantsAttention)
             .removeDuplicates()
             .sink { [weak self] in self?.applyStatusImage(attention: $0) }
+        showWhatsNewIfNeeded()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -258,6 +260,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         if window === updateWindow {
             updateWindow = nil
         }
+        if window === whatsNewWindow {
+            whatsNewWindow = nil
+        }
     }
 
     // MARK: - Updates
@@ -296,6 +301,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         window.delegate = self
         window.center()
         updateWindow = window
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    /// After `UpdateService.start()`, which settles whether this launch is an
+    /// update that may still be rolled back. The version is stored before the
+    /// window opens, so a crash while it is up does not show it again.
+    private func showWhatsNewIfNeeded() {
+        let defaults = UserDefaults.standard
+        let whatsNew = Changelog.whatsNew(
+            running: SemanticVersion(AppInfo.version),
+            lastShown: SemanticVersion(defaults.string(forKey: DefaultsKey.whatsNewShownVersion)),
+            firstInstall: !defaults.bool(forKey: DefaultsKey.onboardingComplete),
+            unconfirmedUpdate: UpdateService.shared.launchIsUnconfirmedUpdate)
+        if let version = whatsNew.record {
+            defaults.set(version, forKey: DefaultsKey.whatsNewShownVersion)
+        }
+        guard !whatsNew.entries.isEmpty else { return }
+        let view = WhatsNewView(entries: whatsNew.entries) { [weak self] in self?.whatsNewWindow?.close() }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.styleMask = [.titled, .closable]
+        window.title = L10n.shared.s.whatsNewTitle
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        whatsNewWindow = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
