@@ -515,6 +515,10 @@ final class LayoutFixRulesTests: XCTestCase {
             expect(planAfter([], "dl dkssud", .en) == .expectWordStart("dl dkssud"),
                    "D2: C10's word before was the first after an app change: both checked from its start")
             expect(planAfter([commandA], "dkssud", .en) == .expectWordStart("dkssud"), "7.10: Command-A, then the word: checked from its start")
+            expect(planAfter([special(0x31, flags: commandFlag, " ")], "dkssud", .en) == .expectWordStart("dkssud"),
+                   "P01-4: Command-Space opens Spotlight, the first word there: checked from its start")
+            expect(planAfter([special(0x31, flags: commandFlag | optionFlag, " ")], "dkssud", .en) == nil,
+                   "Option-Command-Space is another command: no plan")
             expect(planAfter([backspace], "dkssud", .en) == .expectWordStart("dkssud"), "7.10: a backspace past the start")
             expect(planAfter([rawKey("x", .en), special(0x33, flags: optionFlag, "\u{7F}")], "dkssud", .en) == .expectWordStart("dkssud"),
                    "7.10: Option-Backspace")
