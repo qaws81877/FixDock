@@ -653,6 +653,7 @@ struct Strings {
     let recorderFilePrefix: String
     let recorderRecordFailed: String
     let recorderMicrophoneUnavailable: String
+    let recorderWindowHearsWholeMac: String
     let recorderStoppedNoSpace: String
     let recorderNoSpaceTitle: String
     let recorderNoSpaceMessage: String
@@ -1703,6 +1704,7 @@ struct Strings {
         recorderFilePrefix: "Screen Recording",
         recorderRecordFailed: "The screen could not be recorded",
         recorderMicrophoneUnavailable: "Microphone unavailable, recording without it",
+        recorderWindowHearsWholeMac: "Recording all Mac sound, not just this app",
         recorderStoppedNoSpace: "Recording stopped, the disk is almost full",
         recorderNoSpaceTitle: "Not enough space to record",
         recorderNoSpaceMessage: "Free up some space on the disk and try again.",
