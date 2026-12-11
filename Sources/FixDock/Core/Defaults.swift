@@ -180,12 +180,15 @@ enum DefaultsKey {
     static let recorderGIFFrameRate = "recorderGIFFrameRate"
     static let recorderEditorPresets = "recorderEditorPresets"
 
-    // Self-update. The last two stay unregistered: absent means never.
+    // Self-update. The last three stay unregistered: absent means never.
     static let updateAutomaticChecks = "updateAutomaticChecks"
     static let updateShowNotesBeforeInstall = "updateShowNotesBeforeInstall"
     static let updateLastCheckedAt = "updateLastCheckedAt"
     /// "X.Y.Z" that failed to start here; banner and dot stay off for it.
     static let updateQuietVersion = "updateQuietVersion"
+    /// "X.Y.Z", the newest version whose what's new was shown here, or passed
+    /// over on a first install (`Changelog.whatsNew`).
+    static let whatsNewShownVersion = "whatsNewShownVersion"
 
     static func featureAvailable(_ id: String) -> String { "featureAvailable.\(id)" }
 }

@@ -14,7 +14,18 @@ struct ChangelogEntry {
     let korean: [String]
 }
 
-/// Settings › Update log. Newest first. Every release adds its entry here in
+/// What one launch shows of `Changelog` after an update, and the version it
+/// stores in `DefaultsKey.whatsNewShownVersion`.
+struct WhatsNew {
+    /// Newest first. Empty shows nothing.
+    let entries: [ChangelogEntry]
+    /// nil leaves the stored version as it is.
+    let record: String?
+
+    static let nothing = WhatsNew(entries: [], record: nil)
+}
+
+/// Settings › Update log, and what's new after an update. Newest first. Every release adds its entry here in
 /// both languages before it is tagged; `Tools/check-shell.py` fails when the
 /// first entry is not the version in `Resources/Info.plist`.
 enum Changelog {
@@ -239,4 +250,26 @@ enum Changelog {
             ]
         ),
     ]
+
+    /// Each version's entry shows once, on the first launch that runs it or
+    /// a newer one; a launch past several versions shows each of them.
+    /// - lastShown: nil before this was stored (an update from an older
+    ///   FixDock, which then shows only the running version).
+    /// - firstInstall: onboarding is not finished. Nothing is new to this
+    ///   person; the running version is stored so the next update compares.
+    /// - unconfirmedUpdate: this launch is an update's new version that did
+    ///   not confirm itself, so the helper may put the previous one back.
+    ///   Nothing is shown or stored; the restored version finds its own.
+    /// An older copy than the stored version shows nothing and keeps it, so
+    /// going back and forward again does not show a version twice.
+    static func whatsNew(running: SemanticVersion?, lastShown: SemanticVersion?, firstInstall: Bool,
+                         unconfirmedUpdate: Bool, entries: [ChangelogEntry] = Changelog.entries) -> WhatsNew {
+        guard let running, !unconfirmedUpdate else { return .nothing }
+        if let lastShown, lastShown >= running { return .nothing }
+        let shown = firstInstall ? [] : entries.filter { entry in
+            guard let version = SemanticVersion(entry.version), version <= running else { return false }
+            return lastShown.map { $0 < version } ?? (version == running)
+        }
+        return WhatsNew(entries: shown, record: running.description)
+    }
 }

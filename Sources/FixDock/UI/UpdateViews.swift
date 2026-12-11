@@ -308,6 +308,90 @@ struct UpdatePreviewView: View {
     }
 }
 
+/// One release from `Changelog` in the app's language, for Settings ›
+/// Update log and the what's new window.
+struct ChangelogEntryView: View {
+    let entry: ChangelogEntry
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(String(format: l10n.s.versionFormat, entry.version))
+                    .font(.headline)
+                Spacer(minLength: 8)
+                Text(entry.date)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").foregroundStyle(.secondary)
+                    Text(ReleaseNotesText.inline(item))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var items: [String] {
+        switch l10n.language {
+        case .enUS: return entry.english
+        case .ko: return entry.korean
+        }
+    }
+}
+
+/// The first launch after an update (`AppDelegate.showWhatsNewIfNeeded`):
+/// the entries `Changelog.whatsNew` picked, newest first.
+struct WhatsNewView: View {
+    let entries: [ChangelogEntry]
+    let close: () -> Void
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let strings = l10n.s
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(strings.whatsNewTitle)
+                    .font(.system(size: 20, weight: .bold))
+                Text(strings.whatsNewCaption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 14)
+
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(entries, id: \.version) { entry in
+                        ChangelogEntryView(entry: entry)
+                    }
+                }
+                .padding(24)
+            }
+            .textSelection(.enabled)
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button(strings.whatsNewClose, action: close)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(16)
+        }
+        .frame(width: 520, height: 460)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
 /// GitHub release bodies use headings, lists and code fences, which
 /// `AttributedString(markdown:)` keeps only as inline text, so blocks are
 /// split here and each line's inline Markdown is still parsed.

@@ -846,6 +846,9 @@ struct Strings {
     let updateRolledBackNoticeFormat: String
     let updateNotAppliedNoticeFormat: String
     let updateRestoreFailedNotice: String
+    let whatsNewTitle: String
+    let whatsNewCaption: String
+    let whatsNewClose: String
     let updateFailureUnreachable: String
     let updateFailureRateLimited: String
     let updateFailureServer: String
@@ -1892,6 +1895,9 @@ struct Strings {
         updateRolledBackNoticeFormat: "v%1$@ didn't start, so v%2$@ was kept.",
         updateNotAppliedNoticeFormat: "The update to v%@ wasn't applied.",
         updateRestoreFailedNotice: "The update failed and the previous copy couldn't be put back. Download FixDock from the release page.",
+        whatsNewTitle: "What's new in FixDock",
+        whatsNewCaption: "Every version's changes stay in Settings › Update log.",
+        whatsNewClose: "Continue",
         updateFailureUnreachable: "GitHub can't be reached.",
         updateFailureRateLimited: "GitHub asked to wait. Try again later.",
         updateFailureServer: "GitHub answered with an error.",
