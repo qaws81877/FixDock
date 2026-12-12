@@ -1,12 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - New tool, barcode scanner receiver: a compatible iPhone scanner app you connect to this Mac sends what it scans, and FixDock types it into the field you are typing in, as text whatever the input source, with Tab between values and Return after the last (both can be changed or turned off). Installing it opens nothing; turn it on in Settings › Barcode scanner receiver. While it is on, this Mac listens on the local network for the devices you connected, over TLS 1.2 with a key only those devices hold, kept in your login Keychain. Connect a Device shows a QR code that works once within two minutes, then a four-digit code to compare before you allow it. It types only into the apps you choose (none until you add one, or all apps if you pick that), never while the screen is locked, secure input is on or a modifier key is held, and never the same scan twice, even after a restart. The panel row shows what it is doing (Off, No device connected, Connected, Paused, Needs Accessibility) and pauses it: devices stay connected and keep their scans until you resume. The menu bar icon's tooltip has the same line, and the feedback report gains one line with its state and counts, never a value or a device name.
 - Barcode scanner receiver: a received log on its Settings page, the newest 500 records with their values, how each went and the app it went into, kept on this Mac with owner-only permissions; turn it off or clear it there. It never goes into feedback or a settings backup.
 - Barcode scanner receiver: with "Chosen apps only", a value for an app not on the list brings up a small panel that leaves the keyboard where it is: Always adds the app, Just This Time allows it until receiving is turned off, Don't Allow stops asking until receiving is turned on again. The device keeps the value until then.
 - Barcode scanner receiver: choose to type both values, the serial number only or the part number only, and to put `'` before a value made only of digits so a spreadsheet keeps its leading zeros (off by default).
 - Settings backup: a full backup no longer carries this Mac's barcode scanner receiver id and network name, so a Mac that imports it keeps its own and a paired iPhone never finds two receivers with one name. Older backup files that hold them import without them.
+- What's new: after an update, a "What's new in FixDock" window opens once and lists the changes since the version it last showed. A first install shows nothing, and Settings › Update log keeps every release. (#146)
+- Cleaner: "Unfinished downloads" no longer removes a download that an app still has open, checked when it scans and again right before each removal, and it matches only `.download`, `.crdownload` and `.part`. Before, a download still in progress could be removed once it was a day old, and a file of your own ending in `.partial` was removed too. (#124)
+- Korean/English auto-fix (beta) works in Spotlight's panel, including the first word typed after ⌘Space, and an app you exclude is judged by where the keys go. (#115, #140, #150)
+- Korean/English auto-fix: before it types a fix it checks that the erase took, that nothing is still being composed, that the app did not change and that secure input is off, so a fix no longer lands in the wrong place. The first word after a click or an app change is read from its start instead of being joined to the text before it. (#131, #139)
+- Korean/English auto-fix: a word no list holds that reads as a plausible word in the layout it was typed in is left as typed. ⌘Z right after a fix puts the typed word back also when the text before it ends like the word. (#132, #149)
+- Korean/English auto-fix: its Settings page shows On This Mac, how many words it changed in the last 14 days and how many of those you undid with ⌘Z. Only the counts are kept, on this Mac, and Reset Counts starts them again from zero. (#141)
+- Settings backup: Export Preset… saves a file with the setup only, to hand to a colleague. (#142)
+- Screenshots: a scrolling capture that stops at its size or time limit says so, and Esc cancels it. (#137)
+- Screen recorder: zooms that touch hand over without zooming out between them, a window recording that has to record all Mac sound says so, and the missing-microphone message shows before the countdown. (#126, #147, #148)
+- The fast switch and cleaning mode report on their pages when macOS keeps keys from them, secure input included. (#138)
+- Text snippets: a Korean trigger in Spotlight is selected back and replaced instead of erased key by key, and `ㅋ1` no longer leaves a stray ㅋ. (#112, #114)
+- URL cleaner: removing a tracker next to an empty pair no longer leaves a stray `?` or `&`. (#120)
+- Strings: English says "1 item", "1 snippet" and "1 photo" for one, and the Korean AirDrop notification uses 으로 after the zip name. (#122, #125)
 
 ## 1.2.0
 

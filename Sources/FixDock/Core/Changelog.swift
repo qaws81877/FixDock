@@ -31,6 +31,29 @@ struct WhatsNew {
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.3.0", date: "2026-12-12",
+            english: [
+                "**Barcode scanner receiver, a new tool.** A compatible iPhone scanner app you connect sends what it scans, and FixDock types it into the field you are typing in, with Tab between values and Return after the last. Turn it on in its Settings page: a device pairs with a QR code and a four-digit code, values travel only on your local network with a key kept in your Keychain, and they are typed only into the apps you choose. An app not on your list asks first, and the page keeps a log of the newest 500 values on this Mac.",
+                "**What's new:** after an update, this window opens once with the changes since the version it last showed. Settings › Update log keeps every release.",
+                "**Korean/English auto-fix (beta) in Spotlight:** it now works in Spotlight's panel, the first word after ⌘Space included, and an app you exclude is judged by where the keys go.",
+                "**Fixes land where they should:** before typing a fix, auto-fix checks that the erase took, that nothing is still being composed, that the app did not change and that secure input is off. A plausible word you meant is left as typed, and ⌘Z right after a fix brings your word back.",
+                "**On This Mac:** the auto-fix page shows how many words it changed in the last 14 days and how many of those you undid with ⌘Z. Only the counts are kept, on this Mac.",
+                "**Cleaner:** Unfinished downloads keeps a download that an app still has open and removes only `.download`, `.crdownload` and `.part`, so a file of your own ending in `.partial` stays.",
+                "**A preset for a colleague:** Export Preset… in Settings › Advanced saves a file with the setup only.",
+                "**Recording and capture:** a window recording that has to record all Mac sound says so, the missing-microphone message shows before the countdown, and a scrolling capture that stops at its limit says so. Esc cancels a scrolling capture.",
+            ],
+            korean: [
+                "**바코드 스캐너 수신, 새 도구.** 연결한 아이폰 바코드 스캐너 앱이 보낸 값을 지금 입력 중인 칸에 쳐 줍니다. 값 사이에는 Tab, 마지막에는 Return을 칩니다. 설정 페이지에서 켜며, 기기는 QR 코드와 네 자리 확인 코드로 연결합니다. 값은 키체인에 둔 키로 로컬 네트워크에서만 주고받고, 고른 앱에만 입력합니다. 목록에 없는 앱이면 먼저 묻고, 받은 기록은 최근 500개를 이 Mac에 남깁니다.",
+                "**새 기능 안내:** 업데이트한 뒤 이 창이 한 번 열려, 지난번에 보여 준 버전 이후의 변화를 보여 줍니다. 모든 버전의 변화는 설정 › 업데이트 로그에서 볼 수 있습니다.",
+                "**Spotlight에서도 한/영 자동 교정(베타):** Spotlight 창에서도 동작하며 ⌘Space 뒤 첫 낱말도 고칩니다. 제외한 앱은 글쇠가 실제로 들어가는 곳을 기준으로 판단합니다.",
+                "**엉뚱한 곳에 들어가지 않는 교정:** 고친 글을 치기 전에 지우기가 끝났는지, 조합 중인 글자가 없는지, 앱이 바뀌지 않았는지, 보안 입력이 꺼져 있는지 확인합니다. 그럴듯한 낱말은 친 그대로 두고, 고친 직후 ⌘Z를 누르면 친 낱말로 돌아갑니다.",
+                "**이 Mac에서:** 자동 교정 페이지에 최근 14일 동안 바꾼 낱말 수와 그중 ⌘Z로 되돌린 수가 나옵니다. 횟수만 이 Mac에 남깁니다.",
+                "**Mac 정리:** 미완료 다운로드는 앱이 아직 열고 있는 다운로드를 남기고 `.download`, `.crdownload`, `.part`만 지웁니다. `.partial`로 끝나는 내 파일은 이제 지우지 않습니다.",
+                "**동료에게 줄 프리셋:** 설정 › 고급의 프리셋 내보내기…는 구성만 담은 파일을 만듭니다.",
+                "**녹화와 캡처:** 창 녹화가 Mac 전체 소리를 기록해야 할 때 알려 주고, 마이크가 없다는 안내는 카운트다운 전에 보여 줍니다. 스크롤 캡처가 한계에 걸려 멈추면 알려 주며, Esc로 스크롤 캡처를 취소할 수 있습니다.",
+            ]
+        ),
+        ChangelogEntry(
             version: "1.2.0", date: "2026-11-23",
             english: [
                 "**Korean/English auto-fix, a new tool (beta).** A word typed on the wrong layout is fixed when you press Space, Tab or Return: `dkssud` becomes 안녕, `ㅗ디ㅣㅐ` becomes hello. It judges on this Mac with word lists bundled in the app and sends nothing, rests in password fields and in apps you exclude, and ⌘Z puts a fixed word back. It is an experimental feature, still being tuned.",
