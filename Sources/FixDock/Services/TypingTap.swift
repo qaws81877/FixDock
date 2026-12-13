@@ -105,12 +105,16 @@ final class TypingTap {
     private func evaluate() {
         let wanted = isWanted
         let trusted = AXIsProcessTrusted()
+        let active = SessionActivity.shared.isActive
         updatePermissionPoll(waiting: wanted && !trusted)
         if SessionActivitySupport.tapShouldRun(featureWanted: wanted,
                                                accessibilityGranted: trusted,
-                                               sessionIsActive: SessionActivity.shared.isActive) {
+                                               sessionIsActive: active) {
             start()
         } else {
+            if isRunning {
+                KeyTapHealth.note("typing tap: stopping; wanted \(wanted), accessibility \(trusted), session active \(active)")
+            }
             stop()
         }
     }
@@ -233,6 +237,12 @@ final class TypingTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFRunLoopRemoveSource(runLoop, source, .commonModes)
             CFMachPortInvalidate(tap)
+            // Nothing starts the tap again after a run loop that ends on its
+            // own, and its health still reads running.
+            if !tapLifecycleLock.withLock({ shouldStopTapThread }) {
+                KeyTapHealth.note("typing tap: run loop ended without a stop; the tap is gone until the next start",
+                                  error: true)
+            }
             if clearEventTapThread() { startOnMain() }
         }
     }
@@ -356,6 +366,7 @@ final class TypingTap {
             }
             let secureInput = IsSecureEventInputEnabled()
             var skips: [LayoutFixSkip] = []
+            var diagnostics: [TypingDiagnostic] = []
             let (start, failed, posted, notices) = stateLock.withLock {
                 () -> (ClaimedPlan?, [(Bool) -> Void], [(Bool) -> Void], [LayoutFixNotice]) in
                 // A kick that outlived its hold posts nothing.
@@ -365,10 +376,12 @@ final class TypingTap {
                 let posted = kickWaiters.map(\.done)
                 kickWaiters = []
                 skips = gate.takeSkips()
+                diagnostics = gate.takeDiagnostics()
                 let changes = [LayoutFixNotice](repeating: .changed, count: gate.takeChanges())
                 return (response.start, failed, posted, response.notices + changes)
             }
             Self.logSkips(skips)
+            Self.diagnose(diagnostics)
             if !failed.isEmpty || !posted.isEmpty || !notices.isEmpty {
                 DispatchQueue.main.async { [weak self] in
                     failed.forEach { $0(false) }
@@ -415,15 +428,18 @@ final class TypingTap {
             break
         }
         var skips: [LayoutFixSkip] = []
+        var diagnostics: [TypingDiagnostic] = []
         let (response, failed) = stateLock.withLock { () -> (GateResponse, [(Bool) -> Void]) in
             if let launcher { gate.launcher = launcher }
             let response = gate.receive(raw, secureInput: secureInput, now: now)
             if let ticket = response.keep, kept[ticket] == nil { kept[ticket] = event.copy() }
             perform(response.commands, proxy: proxy)
             skips = gate.takeSkips()
+            diagnostics = gate.takeDiagnostics()
             return (response, waitersOfLostPlans())
         }
         Self.logSkips(skips)
+        Self.diagnose(diagnostics)
         if !failed.isEmpty { DispatchQueue.main.async { failed.forEach { $0(false) } } }
         if let start = response.start { self.start(start) }
         return response.pass ? Unmanaged.passUnretained(event) : nil
@@ -472,26 +488,15 @@ final class TypingTap {
             case .output(let output):
                 let source = CGEventSource(stateID: .hidSystemState)
                 source?.userData = Self.outputMarker
-                func key(_ stroke: KeyStroke, down: Bool) {
-                    let event = CGEvent(keyboardEventSource: source, virtualKey: stroke.keyCode, keyDown: down)
-                    event?.flags = CGEventFlags(rawValue: stroke.rawFlags)
-                    post(event)
-                }
-                switch output {
-                case .key(let stroke):
-                    key(stroke, down: true)
-                    key(stroke, down: false)
-                case .keyDown(let stroke):
-                    key(stroke, down: true)
-                case .keyUp(let stroke):
-                    key(stroke, down: false)
-                case .text(let text):
-                    let units = Array(text.utf16)
-                    for down in [true, false] {
-                        guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
+                for key in output.posted {
+                    guard let event = CGEvent(keyboardEventSource: source, virtualKey: key.keyCode, keyDown: key.down)
+                    else { continue }
+                    if let flags = key.flags { event.flags = CGEventFlags(rawValue: flags) }
+                    if let text = key.text {
+                        let units = Array(text.utf16)
                         event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-                        post(event)
                     }
+                    post(event)
                 }
             case .sendOn(let ticket):
                 // The person's own key, as it was, and a key up made from
@@ -514,6 +519,24 @@ final class TypingTap {
     /// word as typed. Never the word.
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "io.github.qaws81877.fixdock",
                                     category: "layoutFix")
+
+    /// Kept on disk, in the diagnostics log: reasons and counts, never a key
+    /// or a word. Any thread.
+    private static func diagnose(_ diagnostics: [TypingDiagnostic]) {
+        for diagnostic in diagnostics { KeyTapHealth.note(diagnostic.line) }
+    }
+
+    /// Main thread. Gives a plain plan up before it posts anything.
+    private func giveUp(_ id: PlanID, _ why: TypingDiagnostic.GiveUpReason, whileTyping: Bool) {
+        Self.diagnose([.gaveUp(why, whileTyping: whileTyping)])
+        submit(id, [], last: true, abandoned: true)
+    }
+
+    /// A hand-off that did not move the source to its target.
+    private static func noteHandOff(_ outcome: InputSwitchHandOff.Outcome, whileTyping: Bool) {
+        guard outcome != .arrived, outcome != .alreadyThere else { return }
+        diagnose([.handOff(outcome, whileTyping: whileTyping)])
+    }
 
     private static func logSkips(_ skips: [LayoutFixSkip]) {
         for skip in skips {
@@ -681,8 +704,9 @@ final class TypingTap {
             handOff = target
             steps.removeLast()
         }
+        let whileTyping = midWord != nil
         guard !Self.ownWindowIsKey else {
-            submit(id, [], last: true, abandoned: true)
+            giveUp(id, .ownWindowKey, whileTyping: whileTyping)
             return
         }
         // M5: a change while typing erases nothing unless the source can be
@@ -690,13 +714,12 @@ final class TypingTap {
         if let midWord, midWord.needsHandOff,
            !(AppFeature.inputSwitch.isAvailable
              && InputSwitchService.shared.canHandOff(to: midWord.target == .latin ? .english : .korean)) {
-            Self.log.debug("layout fix: kept, no hand-off while typing")
-            submit(id, [], last: true, abandoned: true)
+            giveUp(id, .noHandOff, whileTyping: whileTyping)
             return
         }
         // Secure input is never read and never corrected.
         if IsSecureEventInputEnabled() {
-            submit(id, [], last: true, abandoned: true)
+            giveUp(id, .secureInput, whileTyping: whileTyping)
             return
         }
         // Fail closed: a field that does not say, or says something else,
@@ -713,8 +736,7 @@ final class TypingTap {
                 SelectedTextReader.expectProbe(processID: $0, length: shown.utf16.count, timeout: 0.15, withUnitInFront: false)
             }
             guard let probed = read, probed.text == shown else {
-                Self.log.debug("layout fix: kept, field \(read == nil ? "unreadable" : "mismatch", privacy: .public)")
-                submit(id, [], last: true, abandoned: true)
+                giveUp(id, read == nil ? .fieldUnreadable : .fieldMismatch, whileTyping: whileTyping)
                 return
             }
             markedLength = probed.markedLength
@@ -730,12 +752,11 @@ final class TypingTap {
                 SelectedTextReader.expectProbe(processID: $0, length: word.utf16.count, timeout: 0.15, withUnitInFront: true)
             }
             guard let probed = read, LayoutFixPlanner.showsWordStart(word, read: probed.text, atFieldStart: probed.atFieldStart) else {
-                var why = "unreadable"
+                var why = TypingDiagnostic.GiveUpReason.fieldUnreadable
                 if let read {
-                    why = (read.atFieldStart ? read.text : String(read.text.dropFirst())) == word ? "not a word start" : "mismatch"
+                    why = (read.atFieldStart ? read.text : String(read.text.dropFirst())) == word ? .notWordStart : .fieldMismatch
                 }
-                Self.log.debug("layout fix: kept, field \(why, privacy: .public)")
-                submit(id, [], last: true, abandoned: true)
+                giveUp(id, why, whileTyping: whileTyping)
                 return
             }
             markedLength = probed.markedLength
@@ -821,6 +842,7 @@ final class TypingTap {
             guard let self, posted, self.stateLock.withLock({ self.gate.handingOff(id) }) else { return }
             InputSwitchService.shared.handOff(to: target == .latin ? .english : .korean,
                                               timeout: LayoutFixThresholds().handOffTimeout) { outcome in
+                Self.noteHandOff(outcome, whileTyping: false)
                 self.submit(id, [], last: true, unjudged: outcome.pulseSent)
             }
         }
@@ -838,6 +860,7 @@ final class TypingTap {
             guard let self, posted, self.stateLock.withLock({ self.gate.handingOff(id) }) else { return }
             let landed = { [weak self] (outcome: InputSwitchHandOff.Outcome) in
                 guard let self else { return }
+                Self.noteHandOff(outcome, whileTyping: true)
                 // Text right behind the backspaces of an open syllable is lost
                 // in Safari's fields (list A), and keys sent right after the
                 // source changed lose one (owner, 2026-11-23: pushㅏ and
@@ -923,11 +946,14 @@ final class TypingTap {
     /// same line the tap logs, and kicks so the swallowed key is discarded
     /// rather than sent on.
     private func stopAndKick(_ id: PlanID, _ reason: StopReason) {
+        var diagnostics: [TypingDiagnostic] = []
         let accepted = stateLock.withLock { () -> Bool in
             guard gate.stopRemainder(id, reason) else { return false }
             Self.logSkips(gate.takeSkips())
+            diagnostics = gate.takeDiagnostics()
             return true
         }
+        Self.diagnose(diagnostics)
         if accepted { postKick() }
     }
 

@@ -147,7 +147,10 @@ final class LayoutFixService: ObservableObject {
             layoutKnown: InputSwitchCapsLock.currentSourceID().map(LayoutFixPolicy.knownSourceIDs.contains) ?? false,
             lists: listsState)
         let newMode = LayoutFixPolicy.mode(facts)
-        if newMode != mode { mode = newMode }
+        if newMode != mode {
+            KeyTapHealth.note("layout fix: mode \(mode.logName) -> \(newMode.logName)")
+            mode = newMode
+        }
 
         var learned: [LearnedKey] = []
         var added: [LayoutFixWord] = []

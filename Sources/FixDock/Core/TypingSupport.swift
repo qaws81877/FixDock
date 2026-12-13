@@ -340,6 +340,49 @@ struct TapResponse: Equatable {
     var plan: ReplacementPlan?
 }
 
+/// A line for the diagnostics log, so a "works sometimes" report can be read
+/// afterwards: why a layout-fix plan gave up or stopped, and whether the
+/// source keys are read in still agrees with macOS. Reasons and counts only,
+/// never a key or a word.
+enum TypingDiagnostic: Equatable {
+    /// The executor gave a plan up before it posted anything.
+    case gaveUp(GiveUpReason, whileTyping: Bool)
+    /// A plan stopped: its erase did not land, or the rest must not follow.
+    case stopped(StopReason, whileTyping: Bool)
+    /// The source was asked for and did not arrive.
+    case handOff(InputSwitchHandOff.Outcome, whileTyping: Bool)
+    /// This many letter keys in a row were read in the cached source, not
+    /// as macOS stamped them.
+    case readAgainstStamp(TypedSource, keys: Int)
+    /// A change of source ended such a run, after this many keys.
+    case resynced(afterKeys: Int)
+
+    enum GiveUpReason: String {
+        case ownWindowKey = "a FixDock window is key"
+        case noHandOff = "no hand-off"
+        case secureInput = "secure input"
+        case fieldUnreadable = "field unreadable"
+        case fieldMismatch = "field mismatch"
+        case notWordStart = "not a word start"
+    }
+
+    var line: String {
+        let path = { (whileTyping: Bool) in whileTyping ? "while typing" : "at a word end" }
+        switch self {
+        case .gaveUp(let why, let whileTyping):
+            return "layout fix: gave up \(path(whileTyping)), \(why.rawValue)"
+        case .stopped(let why, let whileTyping):
+            return "layout fix: stopped \(path(whileTyping)), \(why)"
+        case .handOff(let outcome, let whileTyping):
+            return "layout fix: hand-off \(outcome) \(path(whileTyping))"
+        case .readAgainstStamp(let source, let keys):
+            return "typing tap: \(keys) letter keys in a row read in the cached source (\(source)), not as stamped"
+        case .resynced(let keys):
+            return "typing tap: a change of source ended \(keys) keys read against their stamp"
+        }
+    }
+}
+
 /// The reducer: one key in, the chunk updated, at most one plan out.
 struct TypingState {
     /// The typing tools, in the order they are asked: snippets first.
@@ -386,6 +429,18 @@ struct TypingState {
         return changesLanded
     }
 
+    /// For the diagnostics log, since the last call.
+    private var diagnostics: [TypingDiagnostic] = []
+    /// Letter keys in a row read in the cached source against their stamp.
+    private var againstStamp = 0
+    /// A run this long is told to the diagnostics log, once.
+    static let againstStampToTell = 8
+
+    mutating func takeDiagnostics() -> [TypingDiagnostic] {
+        defer { diagnostics = [] }
+        return diagnostics
+    }
+
     /// The skips since the last call, for the debug log.
     mutating func takeSkips() -> [LayoutFixSkip] {
         defer { skips = [] }
@@ -394,8 +449,9 @@ struct TypingState {
 
     /// A plan stopped. Apart from the rule-skip cap of 8: the gate calls this
     /// at most once per plan, and the reason names no word.
-    mutating func noteStop(_ reason: StopReason) {
+    mutating func noteStop(_ reason: StopReason, whileTyping: Bool) {
         skips.append(.stopped(reason))
+        diagnostics.append(.stopped(reason, whileTyping: whileTyping))
     }
 
     /// The source the last mid-word plan handed the word over to, and how
@@ -528,9 +584,34 @@ struct TypingState {
         return raw.reading(in: live)
     }
 
+    /// `readingStamped`, counting the letter keys it reads against their
+    /// stamp: a long run says the cached source and the one typing disagree.
+    mutating func readStamped(_ raw: RawKey) -> RawKey {
+        let read = readingStamped(raw)
+        guard TypedKey(stroke: raw.stroke, isRepeat: raw.isRepeat, typed: raw.characters).keySpaceLetter != nil else {
+            return read
+        }
+        guard read.characters != raw.characters else {
+            againstStamp = 0
+            return read
+        }
+        againstStamp += 1
+        if againstStamp == Self.againstStampToTell, let cached = stampedLate ?? liveSource {
+            diagnostics.append(.readAgainstStamp(cached, keys: againstStamp))
+        }
+        return read
+    }
+
+    /// A change of source ends a run of keys read against their stamp.
+    private mutating func endAgainstStamp() {
+        if againstStamp >= Self.againstStampToTell { diagnostics.append(.resynced(afterKeys: againstStamp)) }
+        againstStamp = 0
+    }
+
     /// The person switched the source: nothing a plan handed off is owed or
     /// stamped late, and the source is not known until its notice.
     mutating func sourceSwitchedByPerson() {
+        endAgainstStamp()
         handedOff = nil
         stampedLate = nil
         liveSource = nil
@@ -540,6 +621,7 @@ struct TypingState {
     /// has now (nil: neither of the two). A notice a mid-word plan's hand-off
     /// still owes is that plan's own; any other is a change.
     mutating func sourceChanged(noticed source: TypedSource?) {
+        endAgainstStamp()
         liveSource = source
         if source != stampedLate { stampedLate = nil }
         if let owed = handedOff {
@@ -775,6 +857,32 @@ enum OutputEvent: Equatable {
     }
 }
 
+/// One keyboard event as the tap builds it for an `OutputEvent`: a key code
+/// with its flags, or a Unicode string on key code 0 with the flags the
+/// event source gives it (nil).
+struct PostedKey: Equatable {
+    let keyCode: UInt16
+    let down: Bool
+    let flags: UInt64?
+    let text: String?
+}
+
+extension OutputEvent {
+    /// The events the tap posts for this, in order.
+    var posted: [PostedKey] {
+        switch self {
+        case .key(let stroke):
+            return [true, false].map { PostedKey(keyCode: stroke.keyCode, down: $0, flags: stroke.rawFlags, text: nil) }
+        case .keyDown(let stroke):
+            return [PostedKey(keyCode: stroke.keyCode, down: true, flags: stroke.rawFlags, text: nil)]
+        case .keyUp(let stroke):
+            return [PostedKey(keyCode: stroke.keyCode, down: false, flags: stroke.rawFlags, text: nil)]
+        case .text(let text):
+            return [true, false].map { PostedKey(keyCode: 0, down: $0, flags: nil, text: text) }
+        }
+    }
+}
+
 /// What the tap does with events, in order. A ticket names an event the tap
 /// kept a copy of when `GateResponse.keep` said so.
 enum GateCommand: Equatable {
@@ -902,6 +1010,8 @@ struct TypingGate {
 
     mutating func takeChanges() -> Int { state.takeChanges() }
 
+    mutating func takeDiagnostics() -> [TypingDiagnostic] { state.takeDiagnostics() }
+
     // MARK: Tap thread
 
     mutating func receive(_ raw: RawKey, secureInput: Bool, now: TimeInterval) -> GateResponse {
@@ -933,7 +1043,7 @@ struct TypingGate {
         case .physical:
             break
         }
-        let raw = state.readingStamped(raw)
+        let raw = state.readStamped(raw)
         if Self.functionKeys.contains(raw.stroke.keyCode), hold == nil {
             // It may be the key that switches the source. Judged as before
             // for snippets; the layout fix lets go of the word.
@@ -1174,6 +1284,6 @@ struct TypingGate {
         guard var current = hold, !current.notedStop else { return }
         current.notedStop = true
         hold = current
-        state.noteStop(reason)
+        state.noteStop(reason, whileTyping: current.midWord != nil)
     }
 }
