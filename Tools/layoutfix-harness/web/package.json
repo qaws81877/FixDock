@@ -1,0 +1,14 @@
+{
+  "name": "layoutfix-harness-web",
+  "private": true,
+  "version": "0.0.0",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "45.7.0",
+    "slate": "0.147.8",
+    "slate-react": "0.147.9",
+    "slate-history": "0.144.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
