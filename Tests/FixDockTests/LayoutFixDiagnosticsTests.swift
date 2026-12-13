@@ -83,9 +83,9 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
     // MARK: The source keys are read in
 
     /// B1: macOS's notice of a hand-off can come before the plan that asked
-    /// for it ends. That notice is then not counted as the plan's, so the
-    /// landed source keeps reading keys past an app change, until the next
-    /// change of source: Caps Lock's capital A reads as ㅁ.
+    /// for it ends. It was not counted as the plan's, so the landed source
+    /// kept reading keys past an app change until the next switch of source:
+    /// Caps Lock's capital A read as ㅁ.
     func testANoticeBeforeTheMidWordPlanEndsStillEndsTheLandedReadingAtAnAppChange() throws {
         var gate = gate()
         var claimed: PlanID?
@@ -104,8 +104,72 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         gate.reset()
         let capital = RawKey(kind: .keyDown, origin: .physical, stroke: KeyStroke(keyCode: 0, rawFlags: 1 << 16),
                              isRepeat: false, characters: "A")
-        XCTExpectFailure("B1: open until the self-repair step; remove this line when the reading ends")
         XCTAssertEqual(gate.state.readingStamped(capital), capital, "after an app change Caps Lock's capital is read as typed")
+    }
+
+    /// A gate whose mid-word plan landed dks in 2-Set and whose notice has not come.
+    private func landedWithNoticeOwed() throws -> TypingGate {
+        var gate = gate()
+        var claimed: PlanID?
+        for character in "dks" {
+            if let start = gate.receive(key(character, korean: false), secureInput: false, now: 0).start { claimed = start.id }
+        }
+        let id = try XCTUnwrap(claimed)
+        XCTAssertTrue(gate.begin(id))
+        XCTAssertTrue(gate.submit(id, [.key(KeyStroke(keyCode: 0x33, rawFlags: 0))], last: false))
+        _ = gate.kick(secureInput: false, now: 0)
+        XCTAssertTrue(gate.submit(id, [], last: true, midWord: .keys(.hangul2)))
+        _ = gate.kick(secureInput: false, now: 0)
+        return gate
+    }
+
+    /// A notice that never comes held the landed source until the next switch.
+    func testTheCheckTakesAnOverdueNoticeAsLost() throws {
+        let capital = RawKey(kind: .keyDown, origin: .physical, stroke: KeyStroke(keyCode: 0, rawFlags: 1 << 16),
+                             isRepeat: false, characters: "A")
+        var gate = try landedWithNoticeOwed()
+        _ = gate.takeDiagnostics()
+        XCTAssertFalse(gate.recheckSource(.hangul2, now: TypingState.noticeOverdue), "not overdue yet")
+        XCTAssertTrue(gate.recheckSource(.hangul2, now: TypingState.noticeOverdue + 0.1))
+        XCTAssertEqual(gate.takeDiagnostics(), [.sourceRechecked])
+        gate.frontApp = "com.example.other"
+        gate.reset()
+        XCTAssertEqual(gate.state.readingStamped(capital), capital, "after an app change Caps Lock's capital is read as typed")
+    }
+
+    func testTheCheckReadsACachedSourceThatNamesAnotherOneAgain() {
+        var gate = TypingGate()
+        gate.reset()
+        XCTAssertFalse(gate.recheckSource(.latin, now: 0), "a cache waiting for its notice is left alone")
+        gate.sourceDidChange(to: .hangul2)
+        XCTAssertFalse(gate.recheckSource(.hangul2, now: 0), "in line")
+        XCTAssertTrue(gate.recheckSource(.latin, now: 0))
+        XCTAssertEqual(gate.takeDiagnostics(), [.sourceRechecked])
+        let a = key("a", korean: false)
+        XCTAssertEqual(gate.state.readingStamped(a), a, "keys stamped Latin read as Latin again")
+    }
+
+    func testTheCheckLeavesASourceAPlanIsHandingOver() throws {
+        var gate = gate()
+        gate.sourceDidChange(to: .latin)
+        var claimed: PlanID?
+        for character in "dks" {
+            if let start = gate.receive(key(character, korean: false), secureInput: false, now: 0).start { claimed = start.id }
+        }
+        XCTAssertTrue(gate.begin(try XCTUnwrap(claimed)))
+        XCTAssertFalse(gate.recheckSource(.hangul2, now: 10), "the hold's hand-off decides")
+    }
+
+    func testTapRepair() {
+        XCTAssertEqual(TapRepair.judge(believedRunning: true, threadAlive: false, tapEnabled: nil, stopping: false), .restart)
+        XCTAssertEqual(TapRepair.judge(believedRunning: true, threadAlive: true, tapEnabled: false, stopping: false), .reenable)
+        XCTAssertEqual(TapRepair.judge(believedRunning: true, threadAlive: true, tapEnabled: true, stopping: false), .none)
+        XCTAssertEqual(TapRepair.judge(believedRunning: true, threadAlive: true, tapEnabled: nil, stopping: false), .none,
+                       "starting")
+        XCTAssertEqual(TapRepair.judge(believedRunning: true, threadAlive: false, tapEnabled: nil, stopping: true), .none,
+                       "a stop under way")
+        XCTAssertEqual(TapRepair.judge(believedRunning: false, threadAlive: false, tapEnabled: nil, stopping: false), .none,
+                       "off or failed: the retry owns it")
     }
 
     // MARK: Diagnostics

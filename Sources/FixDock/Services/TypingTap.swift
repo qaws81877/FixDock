@@ -53,6 +53,8 @@ final class TypingTap {
     private var permissionWatch: AnyCancellable?
     private var permissionPoll: Timer?
     private var tapRetry: Timer?
+    private var healthCheck: Timer?
+    private static let healthCheckInterval: TimeInterval = 5
 
     private init() {
         SessionActivity.shared.onChange { [weak self] _ in self?.evaluate() }
@@ -156,6 +158,8 @@ final class TypingTap {
 
     private func stop() {
         cancelTapRetry()
+        healthCheck?.invalidate()
+        healthCheck = nil
         report(.off)
         let snapshot = tapLifecycleLock.withLock {
             () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
@@ -237,11 +241,10 @@ final class TypingTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFRunLoopRemoveSource(runLoop, source, .commonModes)
             CFMachPortInvalidate(tap)
-            // Nothing starts the tap again after a run loop that ends on its
-            // own, and its health still reads running.
+            // A run loop that ends on its own leaves the health reading
+            // running; the periodic check starts the tap again.
             if !tapLifecycleLock.withLock({ shouldStopTapThread }) {
-                KeyTapHealth.note("typing tap: run loop ended without a stop; the tap is gone until the next start",
-                                  error: true)
+                KeyTapHealth.note("typing tap: run loop ended without a stop", error: true)
             }
             if clearEventTapThread() { startOnMain() }
         }
@@ -277,6 +280,40 @@ final class TypingTap {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    /// Every few seconds while the tap is meant to run: a tap whose thread
+    /// ended or that is left switched off comes back, and the cached source
+    /// is read again. Before, only a switch of source brought them back.
+    private func startHealthCheck() {
+        guard healthCheck == nil else { return }
+        let timer = Timer(timeInterval: Self.healthCheckInterval, repeats: true) { [weak self] _ in
+            self?.checkHealth()
+        }
+        healthCheck = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func checkHealth() {
+        let (threadAlive, current, stopping) = tapLifecycleLock.withLock { (tapThread != nil, tap, shouldStopTapThread) }
+        switch TapRepair.judge(believedRunning: tapState == .running, threadAlive: threadAlive,
+                               tapEnabled: current.map { CGEvent.tapIsEnabled(tap: $0) }, stopping: stopping) {
+        case .restart:
+            KeyTapHealth.note("typing tap: the periodic check found it gone; starting it again", error: true)
+            start()
+        case .reenable:
+            KeyTapHealth.note("typing tap: the periodic check found it switched off; switching it on", error: true)
+            if let current { CGEvent.tapEnable(tap: current, enable: true) }
+        case .none:
+            break
+        }
+        let live = LayoutFixPolicy.source(ofID: InputSwitchCapsLock.currentSourceID())
+        let now = ProcessInfo.processInfo.systemUptime
+        let diagnostics = stateLock.withLock { () -> [TypingDiagnostic] in
+            gate.recheckSource(live, now: now)
+            return gate.takeDiagnostics()
+        }
+        Self.diagnose(diagnostics)
+    }
+
     private func cancelTapRetry() {
         tapRetry?.invalidate()
         tapRetry = nil
@@ -289,6 +326,7 @@ final class TypingTap {
         guard active else { return }
         cancelTapRetry()
         report(.running)
+        startHealthCheck()
         guard activationObserver == nil else { return }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         stateLock.withLock { gate.frontApp = front }

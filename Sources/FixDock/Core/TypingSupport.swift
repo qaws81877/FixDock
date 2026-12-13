@@ -356,6 +356,9 @@ enum TypingDiagnostic: Equatable {
     case readAgainstStamp(TypedSource, keys: Int)
     /// A change of source ended such a run, after this many keys.
     case resynced(afterKeys: Int)
+    /// The periodic check found the cached source out of line with macOS,
+    /// or a hand-off's notice overdue, and read the source again.
+    case sourceRechecked
 
     enum GiveUpReason: String {
         case ownWindowKey = "a FixDock window is key"
@@ -379,7 +382,26 @@ enum TypingDiagnostic: Equatable {
             return "typing tap: \(keys) letter keys in a row read in the cached source (\(source)), not as stamped"
         case .resynced(let keys):
             return "typing tap: a change of source ended \(keys) keys read against their stamp"
+        case .sourceRechecked:
+            return "typing tap: the periodic check read the source again"
         }
+    }
+}
+
+/// What the typing tap's periodic check does about the tap itself.
+enum TapRepair: Equatable {
+    case none
+    /// Its thread ended with no stop asked: start it again.
+    case restart
+    /// The tap is there and switched off: switch it on.
+    case reenable
+
+    /// `believedRunning`: the tap last reported running. `tapEnabled`: nil
+    /// while there is no tap.
+    static func judge(believedRunning: Bool, threadAlive: Bool, tapEnabled: Bool?, stopping: Bool) -> TapRepair {
+        guard believedRunning, !stopping else { return .none }
+        guard threadAlive else { return .restart }
+        return tapEnabled == false ? .reenable : .none
     }
 }
 
@@ -461,6 +483,11 @@ struct TypingState {
     /// read the last one. Those notices are the plans' own, not a switch in
     /// the middle of the word (M9 judges the word on).
     private var handedOff: (source: TypedSource, owed: Int)?
+    /// When the last notice became owed.
+    private var handedOffSince: TimeInterval = 0
+    /// A notice owed this long is taken as lost: the periodic check reads the
+    /// source in its place.
+    static let noticeOverdue: TimeInterval = 2
 
     /// Rule C9: the language the last finished word in this field ended in,
     /// until a click, an app change, a caret move or an edit of more than a
@@ -529,7 +556,13 @@ struct TypingState {
             guard let result, result != .dropped else { return [] }
             if case .keys(let source) = result {
                 if source != claim.before {
-                    handedOff = (source, (handedOff?.owed ?? 0) + 1)
+                    // Owed only while macOS has not named the source yet: its
+                    // notice can come before the plan ends, and a source
+                    // already there sends none (B1).
+                    if liveSource != source {
+                        handedOff = (source, (handedOff?.owed ?? 0) + 1)
+                        handedOffSince = now
+                    }
                     stampedLate = source
                 }
                 let before = (claim.leading + claim.keys(readIn: claim.before)).map(\.typed).joined()
@@ -600,6 +633,21 @@ struct TypingState {
             diagnostics.append(.readAgainstStamp(cached, keys: againstStamp))
         }
         return read
+    }
+
+    /// The periodic check, with the source macOS has now: a cached source
+    /// that names another one, or a hand-off's notice overdue, is read again
+    /// as a notice would read it. A cache still waiting for its notice (nil)
+    /// reads keys as stamped and is left alone. true: it was read again.
+    mutating func recheckSource(_ live: TypedSource?, now: TimeInterval) -> Bool {
+        if handedOff != nil {
+            guard now - handedOffSince > Self.noticeOverdue else { return false }
+        } else {
+            guard let cached = liveSource, cached != live else { return false }
+        }
+        sourceChanged(noticed: live)
+        diagnostics.append(.sourceRechecked)
+        return true
     }
 
     /// A change of source ends a run of keys read against their stamp.
@@ -1011,6 +1059,14 @@ struct TypingGate {
     mutating func takeChanges() -> Int { state.takeChanges() }
 
     mutating func takeDiagnostics() -> [TypingDiagnostic] { state.takeDiagnostics() }
+
+    /// The periodic check of the cached source. Not while a plan holds keys:
+    /// its hand-off decides the source they land in.
+    @discardableResult
+    mutating func recheckSource(_ live: TypedSource?, now: TimeInterval) -> Bool {
+        guard hold == nil else { return false }
+        return state.recheckSource(live, now: now)
+    }
 
     // MARK: Tap thread
 
