@@ -1648,7 +1648,19 @@ enum LayoutFixRest: Equatable {
     case listsLoading
 }
 
-enum LayoutFixMode: Equatable { case off, resting(LayoutFixRest), active }
+enum LayoutFixMode: Equatable {
+    case off, resting(LayoutFixRest), active
+
+    /// For the diagnostics log; names no app.
+    var logName: String {
+        switch self {
+        case .off: return "off"
+        case .active: return "active"
+        case .resting(.otherFixer): return "resting, other fixer"
+        case .resting(let rest): return "resting, \(rest)"
+        }
+    }
+}
 
 enum LayoutFixListsState: Equatable { case notLoaded, loading, missing, ready }
 
