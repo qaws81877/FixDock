@@ -134,7 +134,8 @@ final class ScreenshotService: ObservableObject {
         return true
     }
 
-    private func finishOverlay(_ result: ScreenshotOverlayController.Result) {
+    /// Internal, not private, so a harness can end its own overlay here.
+    func finishOverlay(_ result: ScreenshotOverlayController.Result) {
         overlay = nil
         isCapturing = false
         switch result {
@@ -144,6 +145,8 @@ final class ScreenshotService: ObservableObject {
             deliver(image, anchor: anchor)
         case .text(let image, let anchor):
             copyRecognizedText(image, anchor: anchor)
+        case .color(let color):
+            ColorEditorController.shared.show(color)
         case .scrolling(let displayID, let localRect):
             startScrolling(displayID: displayID, localRect: localRect)
         case .recording(let region):

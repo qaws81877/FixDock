@@ -42,6 +42,8 @@ final class ScreenshotOverlayController {
         case recording(RecorderSupport.Region)
         /// Text mode (T): a capture to read; only its text is copied.
         case text(CGImage, anchor: CGRect)
+        /// ⇧C: the colour under the pointer, for the colour editor.
+        case color(ScreenshotSupport.PixelColor)
         case failed
     }
 
@@ -225,7 +227,7 @@ final class ScreenshotOverlayController {
             return true
         }
         if Self.matches(event, "c", kVK_ANSI_C) {
-            copyColor()
+            if event.modifierFlags.contains(.shift) { editColor() } else { copyColor() }
             return true
         }
         if Self.matches(event, "s", kVK_ANSI_S) {
@@ -287,6 +289,17 @@ final class ScreenshotOverlayController {
         let text = options.colorFormat.text(color)
         ScreenshotService.copyText(text, recordInHistory: true)
         showNotice(String(format: L10n.shared.s.screenshotColorCopied, text))
+    }
+
+    /// ⇧C: ends the session and opens the colour under the pointer in the
+    /// colour editor. Like C, it needs the loupe so the pixel is visible.
+    func editColor() {
+        guard options.loupe.isOn else {
+            showNotice(L10n.shared.s.screenshotColorNeedsLoupe)
+            return
+        }
+        guard let panel = panelUnderMouse(), let color = panel.overlayView.colorUnderPointer() else { return }
+        finish(.color(color))
     }
 
     /// One device pixel per press, ten with Shift. The pointer may cross onto
@@ -846,6 +859,9 @@ struct ScreenshotOverlayBar: View {
                 keyButton("Z", options.loupe == .large ? s.screenshotKeyLoupeLarge : s.screenshotKeyLoupe,
                           on: options.loupe.isOn) { controller.stepLoupe() }
                 keyButton("C", s.screenshotKeyColor, on: false, enabled: options.loupe.isOn) { controller.copyColor() }
+                keyButton("⇧C", s.screenshotKeyEditColor, on: false, enabled: options.loupe.isOn) {
+                    controller.editColor()
+                }
                 keyButton("S", s.screenshotKeyScroll, on: options.scrolling) { controller.toggleScrolling() }
                 keyButton("T", s.screenshotKeyText, on: options.copiesText) { controller.toggleTextCopy() }
                 Divider().frame(height: 22)
