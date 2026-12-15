@@ -990,6 +990,20 @@ struct Strings {
     let clipboardHistoryImageBudgetTitle: String
     let clipboardHistoryImageBudgetUnlimited: String
     let clipboardHistoryImageBudgetCaptionFormat: String
+    let clipboardHistoryScopeHistory: String
+    let clipboardHistoryScopePinned: String
+    let clipboardHistoryEmptyPinned: String
+    let clipboardHistoryAgeNow: String
+    let clipboardHistoryAgeMinutesFormat: String
+    let clipboardHistoryAgeHoursFormat: String
+    let clipboardHistoryAgeDaysFormat: String
+    let clipboardHistoryAgeWeeksFormat: String
+    let clipboardHistoryAgeMonthsFormat: String
+    let clipboardHistoryAgeYearsFormat: String
+    let clipboardHistoryOneCharacter: String
+    let clipboardHistoryCharactersFormat: String
+    let clipboardHistoryExpand: String
+    let clipboardHistoryShowList: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2060,6 +2074,20 @@ struct Strings {
         clipboardHistoryImageBudgetTitle: "Space for images",
         clipboardHistoryImageBudgetUnlimited: "Unlimited",
         clipboardHistoryImageBudgetCaptionFormat: "Pinned images are always kept. Past this, the oldest unpinned images are removed first. Unpinned images now use %@.",
+        clipboardHistoryScopeHistory: "History",
+        clipboardHistoryScopePinned: "Pinned",
+        clipboardHistoryEmptyPinned: "Nothing pinned yet",
+        clipboardHistoryAgeNow: "now",
+        clipboardHistoryAgeMinutesFormat: "%dm",
+        clipboardHistoryAgeHoursFormat: "%dh",
+        clipboardHistoryAgeDaysFormat: "%dd",
+        clipboardHistoryAgeWeeksFormat: "%dw",
+        clipboardHistoryAgeMonthsFormat: "%dmo",
+        clipboardHistoryAgeYearsFormat: "%dy",
+        clipboardHistoryOneCharacter: "1 character",
+        clipboardHistoryCharactersFormat: "%@ characters",
+        clipboardHistoryExpand: "Expand",
+        clipboardHistoryShowList: "Show List",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",

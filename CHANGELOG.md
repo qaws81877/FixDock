@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clipboard history: a new window layout. Under the search field a chip row switches between all of the history and pinned items. Each row shows the app it was copied from and how long ago (5m, 3h, 2d). The detail on the right ends in a line with that app, the time and the character count (a picture's size, a file's kind and size), with the rest in its help tag. The … button opens the actions (⌘K) and the expand button gives the detail the whole width. Every key works as before. (#168)
 - Text snippets: Korean date variables, written in Korean whatever the Mac's language: `{{date-ko}}` (2026년 12월 15일), `{{weekday-ko}}` (화요일), and a format after a colon such as `{{date-ko:M월 d일 (E)}}` (12월 15일 (화)). The existing variables work as before. (#158)
 - Text snippets: `{{cursor}}` in a snippet's text marks where the cursor goes once the text is in. The space, Tab or Return typed after the trigger is then left out. (#158)
 - Text snippets: Export Snippets… and Import Snippets… on the Text snippets page carry the snippets alone in one file, for another Mac or a colleague, without the rest of the settings. An import adds only the snippets that are not already here and changes none of yours; one whose trigger you already use comes in turned off, and a copy of your snippets is saved first. (#158)

@@ -487,6 +487,37 @@ enum ClipboardHistoryKeyAction: Equatable {
     }
 }
 
+// MARK: - Age
+
+/// How long ago an entry was copied, in the one unit a row has room for.
+enum ClipboardHistoryAge: Equatable {
+    case now
+    case minutes(Int)
+    case hours(Int)
+    case days(Int)
+    case weeks(Int)
+    case months(Int)
+    case years(Int)
+
+    /// A date ahead of `now` (a clock set back) reads as now.
+    init(copiedAt: Date, now: Date) {
+        let seconds = max(0, Int(now.timeIntervalSince(copiedAt)))
+        let days = seconds / 86_400
+        switch seconds {
+        case ..<60: self = .now
+        case ..<3_600: self = .minutes(seconds / 60)
+        case ..<86_400: self = .hours(seconds / 3_600)
+        default:
+            switch days {
+            case ..<7: self = .days(days)
+            case ..<30: self = .weeks(days / 7)
+            case ..<365: self = .months(days / 30)
+            default: self = .years(days / 365)
+            }
+        }
+    }
+}
+
 // MARK: - Placement
 
 /// Centred on the visible frame of the display under the pointer, shrunk
