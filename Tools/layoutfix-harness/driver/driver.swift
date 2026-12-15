@@ -225,10 +225,16 @@ func keyPairs(_ text: String) -> [PostedKey]? {
     guard let codes = keyCodes(text) else { return nil }
     return codes.flatMap { code in
         [
-            PostedKey(virtualKey: code, keyDown: true, unicode: nil, flagsZero: false),
-            PostedKey(virtualKey: code, keyDown: false, unicode: nil, flagsZero: false),
+            PostedKey(virtualKey: code, keyDown: true, unicode: nil, flagsZero: true),
+            PostedKey(virtualKey: code, keyDown: false, unicode: nil, flagsZero: true),
         ]
     }
+}
+
+/// A contenteditable field shows a trailing space as U+00A0, as it does for
+/// a person typing; that is the same text.
+func sameText(_ shown: String?, _ expected: String) -> Bool {
+    shown?.replacingOccurrences(of: "\u{00A0}", with: " ") == expected
 }
 
 func decideGuard(_ facts: GuardFacts) -> GuardDecision {
@@ -529,6 +535,8 @@ func commandSelfTest() -> Int32 {
     checks.expect(perChar?.dropFirst().first?.unicode == nil, "variant c up empty")
     checks.expect(textEvents(variant: "z", payload: "cary") == nil, "variant reject")
     checks.expect(keyPairs("cary ")?.map(\.virtualKey) == [8, 8, 0, 0, 15, 15, 16, 16, 49, 49], "key pairs")
+    checks.expect(keyPairs("cary ")?.allSatisfy(\.flagsZero) == true, "key pairs hold no modifier")
+    checks.expect(sameText("안녕\u{00A0}", "안녕 ") && !sameText("녕 ", "안녕 ") && !sameText(nil, "안녕 "), "same text")
 
     let allow = decideGuard(GuardFacts(frontmost: 7, probe: 7, focusedPID: 7, identifier: "slate", expected: "slate"))
     checks.expect(allow == .allow, "guard allow")
@@ -861,7 +869,10 @@ func discover(stateDir: String?) -> (web: ProbeEndpoint?, appkit: ProbeEndpoint?
     return (nil, nil)
 }
 
+/// The process keeps the source it last read until its main run loop runs
+/// again, so a switch is not seen without a turn of the loop.
 func currentSourceID() -> String? {
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
     guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
           let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
     return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
@@ -1107,7 +1118,7 @@ func runE1(_ plan: SuitePlan, web: ProbeEndpoint, appkit: ProbeEndpoint, dir: UR
                     sleepMs(300)
                     let state = fetchState(port: probe.port) ?? [:]
                     let payloadRead = fieldPayload(state, field)
-                    let passed = payloadRead.text == payload
+                    let passed = sameText(payloadRead.text, payload)
                     recordCase([
                         "suite": "e1", "field": field, "probe": probe.app, "variant": variant,
                         "payload": payload, "repeat": n, "passed": passed,
@@ -1156,7 +1167,7 @@ func runE2(_ plan: SuitePlan, web: ProbeEndpoint, appkit: ProbeEndpoint, dir: UR
                     let after = diag.map(fileSize) ?? 0
                     let start = after >= before ? before : 0
                     let diagnostics = diag.map { readFrom($0, offset: start) } ?? ""
-                    let passed = payloadRead.text == item.expect
+                    let passed = sameText(payloadRead.text, item.expect)
                     let variant = String(interval)
                     recordCase([
                         "suite": plan.suite, "field": field, "probe": probe.app, "variant": variant,
