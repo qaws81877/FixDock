@@ -102,6 +102,13 @@ enum DefaultsKey {
     static let clipboardHistoryIgnoredApps = "clipboardHistoryIgnoredApps"
     static let clipboardHistoryImageBudgetMB = "clipboardHistoryImageBudgetMB"
     static let clipboardHistoryRecordsMedia = "clipboardHistoryRecordsMedia"
+    /// Several texts pasted together (`ClipboardHistoryJoin`): the separator
+    /// (`ClipboardHistorySeparator` raw value), the custom one, whether it
+    /// gets its own line, and whether lines are trimmed.
+    static let clipboardHistoryJoinSeparator = "clipboardHistoryJoinSeparator"
+    static let clipboardHistoryJoinCustom = "clipboardHistoryJoinCustom"
+    static let clipboardHistoryJoinCustomOwnLine = "clipboardHistoryJoinCustomOwnLine"
+    static let clipboardHistoryJoinTrimsLines = "clipboardHistoryJoinTrimsLines"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

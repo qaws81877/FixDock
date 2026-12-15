@@ -996,6 +996,28 @@ struct Strings {
     let clipboardHistoryRestoredFormat: String
     let clipboardHistoryUndo: String
     let clipboardHistoryUndoPinsFull: String
+    let clipboardHistorySelectedFormat: String
+    let clipboardHistorySelectedHiddenFormat: String
+    let clipboardHistoryClearSelection: String
+    let clipboardHistoryPasteSeveralFormat: String
+    let clipboardHistoryCopySeveralFormat: String
+    let clipboardHistoryPinSeveralFormat: String
+    let clipboardHistoryUnpinSeveralFormat: String
+    let clipboardHistoryDeleteSeveralFormat: String
+    let clipboardHistoryPasteSeveralToFormat: String
+    let clipboardHistoryToastCopiedSeveralFormat: String
+    let clipboardHistoryToastPasteStoppedFormat: String
+    let clipboardHistoryMixedKinds: String
+    let clipboardHistoryPinsLeftOutFormat: String
+    let clipboardHistoryJoinTitle: String
+    let clipboardHistoryJoinSeparator: String
+    let clipboardHistoryJoinBlankLine: String
+    let clipboardHistoryJoinNewline: String
+    let clipboardHistoryJoinCustom: String
+    let clipboardHistoryJoinCustomField: String
+    let clipboardHistoryJoinCustomOwnLine: String
+    let clipboardHistoryJoinTrimLines: String
+    let clipboardHistoryJoinCaption: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2072,6 +2094,28 @@ struct Strings {
         clipboardHistoryRestoredFormat: "%@ items restored",
         clipboardHistoryUndo: "Undo",
         clipboardHistoryUndoPinsFull: "Can't undo yet: the pinned items are full. Unpin some, then press ⌘Z again.",
+        clipboardHistorySelectedFormat: "%@ selected",
+        clipboardHistorySelectedHiddenFormat: "%@ not in this list",
+        clipboardHistoryClearSelection: "Clear Selection",
+        clipboardHistoryPasteSeveralFormat: "Paste %@ Items",
+        clipboardHistoryCopySeveralFormat: "Copy %@ Items",
+        clipboardHistoryPinSeveralFormat: "Pin %@ Items",
+        clipboardHistoryUnpinSeveralFormat: "Unpin %@ Items",
+        clipboardHistoryDeleteSeveralFormat: "Delete %@ Items",
+        clipboardHistoryPasteSeveralToFormat: "Paste %1$@ items to %2$@",
+        clipboardHistoryToastCopiedSeveralFormat: "Copied %@ items",
+        clipboardHistoryToastPasteStoppedFormat: "Pasted %1$@ of %2$@ items, then stopped. The next one is on the clipboard.",
+        clipboardHistoryMixedKinds: "Text can't be pasted or copied together with images or files. Pick only text, or only images and files.",
+        clipboardHistoryPinsLeftOutFormat: "The pinned items are full: %@ not pinned.",
+        clipboardHistoryJoinTitle: "Pasting several items",
+        clipboardHistoryJoinSeparator: "Between items",
+        clipboardHistoryJoinBlankLine: "Blank line",
+        clipboardHistoryJoinNewline: "New line",
+        clipboardHistoryJoinCustom: "Custom",
+        clipboardHistoryJoinCustomField: "Separator",
+        clipboardHistoryJoinCustomOwnLine: "Put it on a line of its own",
+        clipboardHistoryJoinTrimLines: "Trim spaces at the start and end of each line",
+        clipboardHistoryJoinCaption: "In the history window, Shift-↑/↓ or ⌘-click picks several items. Return pastes their text in the order you picked them, with this between them, and ⌘Return copies it. Images and files are pasted one after another. Text can't go together with images or files.",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",

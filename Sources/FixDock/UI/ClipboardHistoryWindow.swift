@@ -91,6 +91,8 @@ final class ClipboardHistoryWindow {
     }
 
     private func showActionsMenu() {
+        let picks = model.picks
+        if !picks.isEmpty { return showActionsMenu(forSeveral: picks) }
         guard let selected = model.selected else {
             NSSound.beep()
             return
@@ -115,6 +117,29 @@ final class ClipboardHistoryWindow {
         popUp(menu, from: model.actionsAnchor, above: false)
     }
 
+    private func showActionsMenu(forSeveral picks: [ClipboardHistoryItem]) {
+        let handler = ClipboardHistoryMenuHandler()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let s = L10n.shared.s
+        for action in ClipboardHistoryAction.forSeveral {
+            if action == .delete { menu.addItem(.separator()) }
+            let item = handler.item(action.title(forSeveral: picks, s)) { [weak self] in
+                self?.service.perform(action, onSeveral: picks)
+            }
+            if let key = action.keyEquivalent {
+                item.keyEquivalent = key.key
+                item.keyEquivalentModifierMask = key.modifiers
+            }
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(handler.item(s.clipboardHistoryClearSelection) { [weak self] in self?.model.clearPicks() })
+        menu.addItem(handler.closingItem(key: "k"))
+        menuHandler = handler
+        popUp(menu, from: model.actionsAnchor, above: false)
+    }
+
     private func installMonitors() {
         removeMonitors()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -134,10 +159,13 @@ final class ClipboardHistoryWindow {
             switch action {
             case .choose(let how): self.perform(how == .paste ? .paste : .copyOnly)
             case .move(let step): self.model.move(step)
+            case .extend(let step): self.model.extend(step)
             case .togglePin: self.perform(.togglePin)
             case .remove: self.model.removeSelected()
             case .undo: self.model.undoRemoval()
-            case .close: self.service.hideWindow()
+            // Escape first lets go of several picked entries.
+            case .close:
+                if self.model.picks.isEmpty { self.service.hideWindow() } else { self.model.clearPicks() }
             case .showActions: DispatchQueue.main.async { self.showActionsMenu() }
             case .showTypeMenu: DispatchQueue.main.async { self.showTypeMenu() }
             }
@@ -170,6 +198,12 @@ final class ClipboardHistoryWindow {
                 self.press = nil
                 if event.window === self.panel, !self.menuIsOpen,
                    let item = self.model.row(at: event.locationInWindow) {
+                    // Command-click picks the row or lets it go; the row
+                    // never sees the press.
+                    if Self.modifiers(event.modifierFlags) == [.command] {
+                        self.model.toggle(item.id)
+                        return nil
+                    }
                     self.press = (item, event.locationInWindow)
                 }
             case .leftMouseDragged:
@@ -203,6 +237,8 @@ final class ClipboardHistoryWindow {
     }
 
     private func perform(_ action: ClipboardHistoryAction) {
+        let picks = model.picks
+        if !picks.isEmpty { return service.perform(action, onSeveral: picks) }
         guard let selected = model.selected, action.applies(to: selected.entry.content) else { return }
         service.perform(action, on: selected)
     }
@@ -295,17 +331,19 @@ private final class ClipboardHistoryMenuHandler: NSObject {
 
 final class ClipboardHistoryWindowModel: ObservableObject {
     @Published var query = "" {
-        didSet { if query != oldValue { selectionID = nil } }
+        didSet { if query != oldValue { selection.refocus() } }
     }
     @Published var filter: ClipboardHistoryFilter = .all {
-        didSet { if filter != oldValue { selectionID = nil } }
+        didSet { if filter != oldValue { selection.refocus() } }
     }
     @Published var scope: ClipboardHistoryScope = .history {
-        didSet { if scope != oldValue { selectionID = nil } }
+        didSet { if scope != oldValue { selection.refocus() } }
     }
     /// The detail takes the list's room too; keys still move the selection.
     @Published var isExpanded = false
-    @Published private(set) var selectionID: UUID?
+    /// The highlight, and the entries picked with Shift-arrows or
+    /// Command-click; picks outside the results stay picked.
+    @Published private(set) var selection = ClipboardHistorySelection()
     @Published private(set) var presentationID = UUID()
     @Published private(set) var isPresented = false
     /// One marker per row on screen, for finding the row a press began on.
@@ -324,21 +362,52 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         return results.filter { scope.admits($0.entry) }
     }
 
-    /// The highlighted entry, or the first result when it left the results.
+    /// The highlighted entry, or, when it left the results, the first pick
+    /// shown or else the first result.
     var selected: ClipboardHistoryItem? {
         let results = results
-        return results.first { $0.id == selectionID } ?? results.first
+        if let item = results.first(where: { $0.id == selection.focus }) { return item }
+        if selection.isMultiple, let item = results.first(where: { selection.picked.contains($0.id) }) { return item }
+        return results.first
+    }
+
+    /// Two or more picked entries still in the history, in the order picked;
+    /// empty for a single selection.
+    var picks: [ClipboardHistoryItem] {
+        guard selection.isMultiple else { return [] }
+        let items = service.items(selection.picked)
+        return items.count > 1 ? items : []
     }
 
     func move(_ step: Int) {
         let results = results
         guard !results.isEmpty else { return }
         let current = results.firstIndex { $0.id == selected?.id } ?? 0
-        selectionID = results[min(max(current + step, 0), results.count - 1)].id
+        selection.select(results[min(max(current + step, 0), results.count - 1)].id)
     }
 
     func select(_ id: UUID?) {
-        selectionID = id
+        selection.select(id)
+    }
+
+    /// Shift-Down or Shift-Up.
+    func extend(_ step: Int) {
+        prunePicks()
+        selection.extend(step, in: results.map(\.id), current: selected?.id)
+    }
+
+    /// Command-click.
+    func toggle(_ id: UUID) {
+        prunePicks()
+        selection.toggle(id, current: selected?.id)
+    }
+
+    func clearPicks() {
+        selection.clear()
+    }
+
+    private func prunePicks() {
+        selection.prune(existing: Set(service.entries.map(\.id)))
     }
 
     /// The row whose visible part holds `point`, in window coordinates.
@@ -353,19 +422,26 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         }.first
     }
 
-    /// The highlight stays where the removed entry was.
+    /// The highlight stays where the removed entry was, or where the first
+    /// removed pick shown was. Picks go in one step, one undo.
     func removeSelected() {
-        guard let item = selected else { return }
-        let position = results.firstIndex { $0.id == item.id } ?? 0
-        service.perform(.delete, on: item)
+        let picks = picks
+        guard let first = picks.first ?? selected else { return }
+        let removed = picks.isEmpty ? [first.id] : picks.map(\.id)
+        let position = results.firstIndex { removed.contains($0.id) } ?? 0
+        if picks.isEmpty {
+            service.perform(.delete, on: first)
+        } else {
+            service.perform(.delete, onSeveral: picks)
+        }
         let remaining = results
-        selectionID = remaining.isEmpty ? nil : remaining[min(position, remaining.count - 1)].id
+        selection.select(remaining.isEmpty ? nil : remaining[min(position, remaining.count - 1)].id)
     }
 
     /// The highlight goes to what came back.
     func undoRemoval() {
         let restored = service.undoRemoval()
-        if let first = results.first(where: { restored.contains($0.id) }) { selectionID = first.id }
+        if let first = results.first(where: { restored.contains($0.id) }) { selection.select(first.id) }
     }
 
     func reset() {
@@ -373,7 +449,7 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         filter = .all
         scope = .history
         isExpanded = false
-        selectionID = nil
+        selection = ClipboardHistorySelection()
         presentationID = UUID()
         isPresented = true
     }
@@ -482,6 +558,7 @@ struct ClipboardHistoryWindowView: View {
     }
 
     /// One chip per scope; snippet and Finder folder chips join this row.
+    /// Several picked entries are counted at its end.
     private var chips: some View {
         HStack(spacing: 6) {
             ForEach(ClipboardHistoryScope.allCases, id: \.self) { scope in
@@ -491,6 +568,15 @@ struct ClipboardHistoryWindowView: View {
                 }
             }
             Spacer(minLength: 0)
+            let picks = model.picks
+            if !picks.isEmpty {
+                let shown = Set(model.results.map(\.id))
+                ClipboardHistoryPicksLine(count: picks.count, hidden: picks.filter { !shown.contains($0.id) }.count,
+                                          strings: s) {
+                    model.clearPicks()
+                    searchFocused = true
+                }
+            }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
@@ -504,13 +590,14 @@ struct ClipboardHistoryWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let results = model.results
+            let picks = model.picks
             if let selected = model.selected {
                 HStack(spacing: 0) {
                     if !model.isExpanded {
-                        list(results, selectedID: selected.id)
+                        list(results, selectedID: selected.id, picks: picks)
                             .frame(width: ClipboardHistoryPlacement.listWidth)
                     }
-                    ClipboardHistoryPreviewPane(item: selected, media: media) { pasteButton }
+                    ClipboardHistoryPreviewPane(item: selected, media: media) { pasteButton(picks) }
                         .id(selected.id)
                         .background(Color.primary.opacity(0.035),
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -550,7 +637,8 @@ struct ClipboardHistoryWindowView: View {
         }
     }
 
-    private func list(_ results: [ClipboardHistoryItem], selectedID: UUID) -> some View {
+    private func list(_ results: [ClipboardHistoryItem], selectedID: UUID,
+                      picks: [ClipboardHistoryItem]) -> some View {
         let tokens = ClipboardHistorySearch.searchTokens(for: model.query)
         return ScrollViewReader { proxy in
             ScrollView {
@@ -564,16 +652,16 @@ struct ClipboardHistoryWindowView: View {
                                 .padding(.horizontal, 8)
                                 .padding(.top, 8)
                                 .padding(.bottom, 4)
-                            rows(group.items, tokens: tokens, selectedID: selectedID)
+                            rows(group.items, tokens: tokens, selectedID: selectedID, picks: picks)
                         }
                     } else {
-                        rows(results, tokens: tokens, selectedID: selectedID)
+                        rows(results, tokens: tokens, selectedID: selectedID, picks: picks)
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
             }
-            .onChange(of: model.selectionID) { _, _ in
+            .onChange(of: model.selection.focus) { _, _ in
                 if let id = model.selected?.id { proxy.scrollTo(id) }
             }
             .onChange(of: model.presentationID) { _, _ in
@@ -586,12 +674,16 @@ struct ClipboardHistoryWindowView: View {
         }
     }
 
-    private func rows(_ items: [ClipboardHistoryItem], tokens: [String], selectedID: UUID) -> some View {
-        ForEach(items) { item in
+    private func rows(_ items: [ClipboardHistoryItem], tokens: [String], selectedID: UUID,
+                      picks: [ClipboardHistoryItem]) -> some View {
+        let picked = Set(picks.map(\.id))
+        return ForEach(items) { item in
             ClipboardHistoryRow(item: item, tokens: tokens, isSelected: item.id == selectedID,
+                                picks: picked.contains(item.id) ? picks : [],
                                 strings: s, media: media,
                                 select: { model.select(item.id) },
-                                perform: { service.perform($0, on: item) })
+                                perform: { service.perform($0, on: item) },
+                                performOnPicks: { service.perform($0, onSeveral: picks) })
                 .background(ClipboardHistoryRowMarkerView(item: item, markers: model.rowMarkers))
                 .id(item.id)
         }
@@ -616,13 +708,16 @@ struct ClipboardHistoryWindowView: View {
         }
     }
 
-    private var pasteButton: some View {
+    private func pasteButton(_ picks: [ClipboardHistoryItem]) -> some View {
         Button {
-            if let selected = model.selected { service.perform(.paste, on: selected) }
+            if !picks.isEmpty {
+                service.perform(.paste, onSeveral: picks)
+            } else if let selected = model.selected {
+                service.perform(.paste, on: selected)
+            }
         } label: {
             HStack(spacing: 6) {
-                Text(service.pasteTargetName.map { String(format: s.clipboardHistoryPasteToFormat, $0) }
-                     ?? s.clipboardHistoryCopy)
+                Text(pasteTitle(count: picks.count))
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
                 ClipboardHistoryKeyCap(text: "↵")
@@ -634,6 +729,55 @@ struct ClipboardHistoryWindowView: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
+    }
+}
+
+extension ClipboardHistoryWindowView {
+    private func pasteTitle(count: Int) -> String {
+        guard count > 1 else {
+            return service.pasteTargetName.map { String(format: s.clipboardHistoryPasteToFormat, $0) }
+                ?? s.clipboardHistoryCopy
+        }
+        let number = count.formatted()
+        return service.pasteTargetName.map { String(format: s.clipboardHistoryPasteSeveralToFormat, number, $0) }
+            ?? String(format: s.clipboardHistoryCopySeveralFormat, number)
+    }
+}
+
+/// How many entries are picked, how many of them the list does not show,
+/// and a button that lets them go (Escape does too).
+private struct ClipboardHistoryPicksLine: View {
+    let count: Int
+    let hidden: Int
+    let strings: Strings
+    let clear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(Color.accentColor)
+            Text(String(format: strings.clipboardHistorySelectedFormat, count.formatted()))
+            if hidden > 0 {
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Image(systemName: "eye.slash")
+                    .foregroundStyle(.orange)
+                Text(String(format: strings.clipboardHistorySelectedHiddenFormat, hidden.formatted()))
+                    .foregroundStyle(.orange)
+            }
+            Button(action: clear) {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("\(strings.clipboardHistoryClearSelection)  esc")
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .lineLimit(1)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Color.accentColor.opacity(0.1), in: Capsule())
     }
 }
 
@@ -728,9 +872,9 @@ private struct ClipboardHistoryNoticeBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: notice == .pinsFull ? "pin.slash" : notice.offersUndo ? "trash" : "arrow.uturn.backward")
+            Image(systemName: symbol)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(notice == .pinsFull ? Color.orange : Color.secondary)
+                .foregroundStyle(isWarning ? Color.orange : Color.secondary)
             Text(message)
                 .font(.system(size: 12, weight: .medium))
                 .fixedSize(horizontal: false, vertical: true)
@@ -756,6 +900,22 @@ private struct ClipboardHistoryNoticeBar: View {
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
     }
 
+    private var symbol: String {
+        switch notice {
+        case .removed: return "trash"
+        case .restored: return "arrow.uturn.backward"
+        case .pinsFull, .pinsLeftOut: return "pin.slash"
+        case .mixedKinds: return "exclamationmark.triangle"
+        }
+    }
+
+    private var isWarning: Bool {
+        switch notice {
+        case .removed, .restored: return false
+        case .pinsFull, .pinsLeftOut, .mixedKinds: return true
+        }
+    }
+
     private var message: String {
         switch notice {
         case .removed(let count):
@@ -766,6 +926,10 @@ private struct ClipboardHistoryNoticeBar: View {
                 : String(format: strings.clipboardHistoryRestoredFormat, count.formatted())
         case .pinsFull:
             return strings.clipboardHistoryUndoPinsFull
+        case .pinsLeftOut(let count):
+            return String(format: strings.clipboardHistoryPinsLeftOutFormat, count.formatted())
+        case .mixedKinds:
+            return strings.clipboardHistoryMixedKinds
         }
     }
 }
@@ -787,11 +951,16 @@ private struct ClipboardHistoryRow: View {
     let item: ClipboardHistoryItem
     let tokens: [String]
     let isSelected: Bool
+    /// All the picks when this row is one of several, else empty.
+    let picks: [ClipboardHistoryItem]
     let strings: Strings
     let media: ClipboardHistoryMedia
     let select: () -> Void
     let perform: (ClipboardHistoryAction) -> Void
+    let performOnPicks: (ClipboardHistoryAction) -> Void
     @State private var isHovered = false
+
+    private var isPicked: Bool { !picks.isEmpty }
 
     var body: some View {
         HStack(alignment: .center, spacing: 9) {
@@ -807,6 +976,11 @@ private struct ClipboardHistoryRow: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
             }
+            if isPicked {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.accentColor)
+            }
             ClipboardHistoryAgeText(copiedAt: item.entry.copiedAt, strings: strings)
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -817,7 +991,8 @@ private struct ClipboardHistoryRow: View {
         .frame(minHeight: 36)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isSelected ? Color.primary.opacity(0.12)
+                .fill(isPicked ? Color.accentColor.opacity(isSelected ? 0.3 : 0.16)
+                      : isSelected ? Color.primary.opacity(0.12)
                       : isHovered ? Color.primary.opacity(0.05) : Color.clear)
         )
         .contentShape(Rectangle())
@@ -825,10 +1000,19 @@ private struct ClipboardHistoryRow: View {
         .gesture(TapGesture(count: 2).onEnded { perform(.paste) })
         .simultaneousGesture(TapGesture().onEnded(select))
         .contextMenu {
-            ForEach(ClipboardHistoryAction.allCases.filter { $0.applies(to: item.entry.content) }, id: \.self) { action in
-                if action == .delete || action == .showInFinder { Divider() }
-                Button(action.title(for: item.entry, strings), role: action == .delete ? .destructive : nil) {
-                    perform(action)
+            if isPicked {
+                ForEach(ClipboardHistoryAction.forSeveral, id: \.self) { action in
+                    if action == .delete { Divider() }
+                    Button(action.title(forSeveral: picks, strings), role: action == .delete ? .destructive : nil) {
+                        performOnPicks(action)
+                    }
+                }
+            } else {
+                ForEach(ClipboardHistoryAction.allCases.filter { $0.applies(to: item.entry.content) }, id: \.self) { action in
+                    if action == .delete || action == .showInFinder { Divider() }
+                    Button(action.title(for: item.entry, strings), role: action == .delete ? .destructive : nil) {
+                        perform(action)
+                    }
                 }
             }
         }
