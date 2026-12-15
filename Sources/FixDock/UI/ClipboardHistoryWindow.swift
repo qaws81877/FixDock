@@ -350,8 +350,10 @@ struct ClipboardHistoryWindowView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottom) {
             if model.isPresented, let notice = service.removalNotice {
+                // Above the detail's footer, so the paste button stays in view.
                 ClipboardHistoryNoticeBar(notice: notice, strings: s) { model.undoRemoval() }
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 56)
                     .transition(.opacity)
             }
         }
@@ -661,7 +663,6 @@ private struct ClipboardHistoryNoticeBar: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .frame(maxWidth: 520)
         .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
