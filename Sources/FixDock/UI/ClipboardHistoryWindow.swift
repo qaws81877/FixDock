@@ -125,11 +125,14 @@ final class ClipboardHistoryWindow {
                 keyCode: event.keyCode,
                 modifiers: Self.modifiers(event.modifierFlags),
                 key: event.charactersIgnoringModifiers?.lowercased()) else { return event }
+            // With nothing to take back, Command-Z stays the search field's.
+            if action == .undo, !self.service.canUndoRemoval { return event }
             switch action {
             case .choose(let how): self.perform(how == .paste ? .paste : .copyOnly)
             case .move(let step): self.model.move(step)
             case .togglePin: self.perform(.togglePin)
             case .remove: self.model.removeSelected()
+            case .undo: self.model.undoRemoval()
             case .close: self.service.hideWindow()
             case .showActions: DispatchQueue.main.async { self.showActionsMenu() }
             case .showTypeMenu: DispatchQueue.main.async { self.showTypeMenu() }
@@ -299,6 +302,12 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         selectionID = remaining.isEmpty ? nil : remaining[min(position, remaining.count - 1)].id
     }
 
+    /// The highlight goes to what came back.
+    func undoRemoval() {
+        let restored = service.undoRemoval()
+        if let first = results.first(where: { restored.contains($0.id) }) { selectionID = first.id }
+    }
+
     func reset() {
         query = ""
         filter = .all
@@ -339,6 +348,16 @@ struct ClipboardHistoryWindowView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .bottom) {
+            if model.isPresented, let notice = service.removalNotice {
+                // Above the detail's footer, so the paste button stays in view.
+                ClipboardHistoryNoticeBar(notice: notice, strings: s) { model.undoRemoval() }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 56)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: service.removalNotice)
         .background(.regularMaterial)
         .ignoresSafeArea(.container, edges: .top)
         .onAppear { DispatchQueue.main.async { searchFocused = true } }
@@ -610,6 +629,57 @@ private struct ClipboardHistoryMenuAnchor: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// After a delete: how many went, and Undo (also Command-Z) while the window
+/// is open. After an undo: how many came back, or why the pins kept them out.
+private struct ClipboardHistoryNoticeBar: View {
+    let notice: ClipboardHistoryRemovalNotice
+    let strings: Strings
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: notice == .pinsFull ? "pin.slash" : notice.offersUndo ? "trash" : "arrow.uturn.backward")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(notice == .pinsFull ? Color.orange : Color.secondary)
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+            if notice.offersUndo {
+                Button(action: undo) {
+                    HStack(spacing: 5) {
+                        Text(strings.clipboardHistoryUndo)
+                            .font(.system(size: 12, weight: .semibold))
+                        ClipboardHistoryKeyCap(text: "⌘Z")
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
+
+    private var message: String {
+        switch notice {
+        case .removed(let count):
+            return count == 1 ? strings.clipboardHistoryRemovedOne
+                : String(format: strings.clipboardHistoryRemovedFormat, count.formatted())
+        case .restored(let count):
+            return count == 1 ? strings.clipboardHistoryRestoredOne
+                : String(format: strings.clipboardHistoryRestoredFormat, count.formatted())
+        case .pinsFull:
+            return strings.clipboardHistoryUndoPinsFull
+        }
+    }
 }
 
 private struct ClipboardHistoryKeyCap: View {

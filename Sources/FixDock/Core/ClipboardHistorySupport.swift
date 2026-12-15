@@ -434,6 +434,7 @@ enum ClipboardHistoryOwnCopy {
 ///   Down, Control-N / Up, Control-P move
 ///   Option-P                        pin or unpin
 ///   Command-Delete / Forward Delete remove
+///   Command-Z                       undo a remove (else the search field's)
 /// Anything else goes to the search field, Option-Delete (delete a word)
 /// included.
 enum ClipboardHistoryKeyAction: Equatable {
@@ -441,6 +442,7 @@ enum ClipboardHistoryKeyAction: Equatable {
     case move(Int)
     case togglePin
     case remove
+    case undo
     case close
     case showActions
     case showTypeMenu
@@ -452,6 +454,7 @@ enum ClipboardHistoryKeyAction: Equatable {
     private static let upArrow: UInt16 = 126
     private static let pKey: UInt16 = 35
     private static let kKey: UInt16 = 40
+    private static let zKey: UInt16 = 6
     private static let delete: UInt16 = 51
     private static let forwardDelete: UInt16 = 117
 
@@ -476,6 +479,8 @@ enum ClipboardHistoryKeyAction: Equatable {
             return .showActions
         case delete where modifiers == [.command], forwardDelete where modifiers == [.command]:
             return .remove
+        case zKey where modifiers == [.command]:
+            return .undo
         default:
             break
         }
@@ -484,6 +489,29 @@ enum ClipboardHistoryKeyAction: Equatable {
             if key == "p" { return .move(-1) }
         }
         return nil
+    }
+}
+
+// MARK: - Undo
+
+/// The line the window shows after a delete or an undo.
+enum ClipboardHistoryRemovalNotice: Equatable {
+    case removed(count: Int)
+    case restored(count: Int)
+    /// The undo was refused: the pins would not fit. It stays available.
+    case pinsFull
+
+    var duration: TimeInterval {
+        switch self {
+        case .removed: return 6
+        case .restored: return 2.5
+        case .pinsFull: return 7
+        }
+    }
+
+    var offersUndo: Bool {
+        if case .removed = self { return true }
+        return false
     }
 }
 
