@@ -109,6 +109,10 @@ enum DefaultsKey {
     static let clipboardHistoryJoinCustom = "clipboardHistoryJoinCustom"
     static let clipboardHistoryJoinCustomOwnLine = "clipboardHistoryJoinCustomOwnLine"
     static let clipboardHistoryJoinTrimsLines = "clipboardHistoryJoinTrimsLines"
+    /// Text in images (off by default): read pictures' text for search. It
+    /// counts as on only beside the date its consent sheet was confirmed.
+    static let clipboardHistoryImageText = "clipboardHistoryImageText"
+    static let clipboardHistoryImageTextConsentAt = "clipboardHistoryImageTextConsentAt"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

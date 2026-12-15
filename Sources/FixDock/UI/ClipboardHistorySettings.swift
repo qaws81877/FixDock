@@ -81,6 +81,22 @@ struct ClipboardHistorySettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                ConsentToggle(title: s.clipboardHistoryImageTextToggle,
+                              key: DefaultsKey.clipboardHistoryImageText,
+                              consentKey: DefaultsKey.clipboardHistoryImageTextConsentAt,
+                              text: ConsentSheetText(title: s.clipboardHistoryImageTextConsentTitle,
+                                                     reads: s.clipboardHistoryImageTextConsentReads,
+                                                     stores: s.clipboardHistoryImageTextConsentStores,
+                                                     sends: s.clipboardHistoryImageTextConsentSends,
+                                                     confirm: s.clipboardHistoryImageTextConsentConfirm)) { _ in
+                    service.syncImageText()
+                }
+                Text(s.clipboardHistoryImageTextCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section(s.clipboardHistoryJoinTitle) {
                 Picker(s.clipboardHistoryJoinSeparator, selection: $joinSeparator) {
                     ForEach(ClipboardHistorySeparator.allCases, id: \.self) { Text($0.label(s)).tag($0.rawValue) }

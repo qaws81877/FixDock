@@ -1070,6 +1070,23 @@ struct Strings {
     let clipboardHistoryJoinCustomOwnLine: String
     let clipboardHistoryJoinTrimLines: String
     let clipboardHistoryJoinCaption: String
+    let consentReadsTitle: String
+    let consentStoresTitle: String
+    let consentSendsTitle: String
+    let consentCancel: String
+    let clipboardHistoryImageTextToggle: String
+    let clipboardHistoryImageTextCaption: String
+    let clipboardHistoryImageTextConsentTitle: String
+    let clipboardHistoryImageTextConsentReads: String
+    let clipboardHistoryImageTextConsentStores: String
+    let clipboardHistoryImageTextConsentSends: String
+    let clipboardHistoryImageTextConsentConfirm: String
+    let clipboardHistoryImageTextTitle: String
+    let clipboardHistoryImageTextReading: String
+    let clipboardHistoryImageTextNone: String
+    let clipboardHistoryImageTextFailed: String
+    let clipboardHistoryImageTextCopy: String
+    let clipboardHistoryImageTextCopied: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2220,6 +2237,23 @@ struct Strings {
         clipboardHistoryJoinCustomOwnLine: "Put it on a line of its own",
         clipboardHistoryJoinTrimLines: "Trim spaces at the start and end of each line",
         clipboardHistoryJoinCaption: "In the history window, Shift-↑/↓ or ⌘-click picks several items. Return pastes their text in the order you picked them, with this between them, and ⌘Return copies it. Images and files are pasted one after another. Text can't go together with images or files.",
+        consentReadsTitle: "What it reads",
+        consentStoresTitle: "What it keeps",
+        consentSendsTitle: "What it sends",
+        consentCancel: "Cancel",
+        clipboardHistoryImageTextToggle: "Read text in images",
+        clipboardHistoryImageTextCaption: "Finds pictures in the history by the words in them, and the detail view can copy those words. Pictures are read on this Mac, one at a time in the background. Turning this off deletes all text read so far.",
+        clipboardHistoryImageTextConsentTitle: "Read the text in clipboard history images?",
+        clipboardHistoryImageTextConsentReads: "The contents of the pictures in your clipboard history, the ones already there and each new one. macOS text recognition reads them on this Mac.",
+        clipboardHistoryImageTextConsentStores: "The text found in each picture, in the clipboard history file on this Mac, next to that picture. It goes when the picture goes, and all of it is deleted when you turn this off.",
+        clipboardHistoryImageTextConsentSends: "Nothing. The text never leaves this Mac and never goes into feedback, diagnostics or a settings backup.",
+        clipboardHistoryImageTextConsentConfirm: "Turn On",
+        clipboardHistoryImageTextTitle: "Text in Image",
+        clipboardHistoryImageTextReading: "Reading the text…",
+        clipboardHistoryImageTextNone: "No text found in this image.",
+        clipboardHistoryImageTextFailed: "This image could not be read.",
+        clipboardHistoryImageTextCopy: "Copy Text",
+        clipboardHistoryImageTextCopied: "Copied the text in the image",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",

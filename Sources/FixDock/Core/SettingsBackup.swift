@@ -57,6 +57,10 @@ enum SettingsBackup {
         // the name it shows on the network. Another Mac makes its own.
         DefaultsKey.scannerReceiverId,
         DefaultsKey.scannerReceiverName,
+        // Consent given on this Mac (D-003): a backup or preset never turns
+        // reading text in images on without its consent sheet.
+        DefaultsKey.clipboardHistoryImageText,
+        DefaultsKey.clipboardHistoryImageTextConsentAt,
     ]
 
     /// AppKit and other system frameworks write window frames, panel sizes

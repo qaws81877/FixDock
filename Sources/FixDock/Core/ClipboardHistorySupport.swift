@@ -236,7 +236,9 @@ struct ClipboardHistorySearchCandidate: Equatable {
 
 struct ClipboardHistoryIndex {
     private var kinds: [UUID: ClipboardHistoryKind] = [:]
-    private var folded: [UUID: (normalized: String, words: Set<String>)] = [:]
+    /// `token` tells a picture's folded text from the one it had before
+    /// its reading changed (read, or dropped when the option went off).
+    private var folded: [UUID: (normalized: String, words: Set<String>, token: Int)] = [:]
     private var stamp: Int?
 
     mutating func results(_ entries: [ClipboardHistoryEntry], query: String,
@@ -268,12 +270,16 @@ struct ClipboardHistoryIndex {
     }
 
     private mutating func foldedText(of entry: ClipboardHistoryEntry) -> (normalized: String, words: Set<String>)? {
-        if let value = folded[entry.id] { return value }
-        guard let text = entry.content.searchText else { return nil }
+        let token = entry.imageText?.text?.utf16.count ?? -1
+        if let value = folded[entry.id], value.token == token { return (value.normalized, value.words) }
+        guard let text = entry.searchText else {
+            folded[entry.id] = nil
+            return nil
+        }
         let normalized = ClipboardHistorySearch.normalized(text)
-        let value = (normalized, ClipboardHistorySearch.words(in: normalized))
-        folded[entry.id] = value
-        return value
+        let words = ClipboardHistorySearch.words(in: normalized)
+        folded[entry.id] = (normalized, words, token)
+        return (normalized, words)
     }
 
     private mutating func prune(_ entries: [ClipboardHistoryEntry], stamp: Int) {
@@ -292,6 +298,57 @@ extension ClipboardHistoryContent {
         case .file(let file): return file.name + " " + file.path
         case .image: return nil
         }
+    }
+}
+
+extension ClipboardHistoryEntry {
+    /// A picture is found by the text read from it, once there is some.
+    var searchText: String? {
+        if case .image = content { return imageText?.text }
+        return content.searchText
+    }
+}
+
+// MARK: - Text in images
+
+/// Which pictures to read next. The entries themselves are the backlog, so
+/// nothing waits in memory but the readings in flight: at most `limit`, never
+/// two of one picture, never one already read. Newest first, in list order.
+/// `generation` moves on when the option is turned off, so a reading that
+/// started before lands nowhere.
+struct ClipboardImageTextQueue: Equatable {
+    static let defaultLimit = 1
+
+    let limit: Int
+    private(set) var inFlight: Set<ClipboardBlobName> = []
+    private(set) var generation = 0
+
+    init(limit: Int = defaultLimit) {
+        self.limit = max(1, limit)
+    }
+
+    /// The pictures to start now; they count as in flight from here.
+    mutating func next(from entries: [ClipboardHistoryEntry]) -> [ClipboardImageRef] {
+        var started: [ClipboardImageRef] = []
+        for entry in entries where inFlight.count < limit {
+            guard entry.imageText == nil, case .image(let ref) = entry.content,
+                  !inFlight.contains(ref.name) else { continue }
+            inFlight.insert(ref.name)
+            started.append(ref)
+        }
+        return started
+    }
+
+    /// True when the reading belongs to the current generation and may be kept.
+    mutating func finish(_ name: ClipboardBlobName, generation: Int) -> Bool {
+        guard generation == self.generation else { return false }
+        return inFlight.remove(name) != nil
+    }
+
+    /// The option went off: forget what is in flight.
+    mutating func cancelAll() {
+        inFlight.removeAll()
+        generation &+= 1
     }
 }
 
@@ -671,11 +728,13 @@ enum ClipboardHistoryRemovalNotice: Equatable {
     case pinsLeftOut(count: Int)
     /// Text was picked with pictures or files to paste or copy together.
     case mixedKinds
+    /// The text read from a picture went on the clipboard.
+    case imageTextCopied
 
     var duration: TimeInterval {
         switch self {
         case .removed: return 6
-        case .restored: return 2.5
+        case .restored, .imageTextCopied: return 2.5
         case .pinsFull, .pinsLeftOut, .mixedKinds: return 7
         }
     }
