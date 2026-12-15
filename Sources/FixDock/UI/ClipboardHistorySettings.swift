@@ -135,6 +135,28 @@ struct ClipboardHistorySettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                ConsentToggle(title: s.clipboardHistoryScreenshotFolderToggle,
+                              key: DefaultsKey.clipboardHistoryScreenshotFolder,
+                              consentKey: DefaultsKey.clipboardHistoryScreenshotFolderConsentAt,
+                              text: ConsentSheetText(title: s.clipboardHistoryScreenshotFolderConsentTitle,
+                                                     reads: s.clipboardHistoryScreenshotFolderConsentReads,
+                                                     stores: s.clipboardHistoryScreenshotFolderConsentStores,
+                                                     sends: s.clipboardHistoryScreenshotFolderConsentSends,
+                                                     confirm: s.clipboardHistoryScreenshotFolderConsentConfirm)) { _ in
+                    service.syncScreenshotFolder()
+                }
+                screenshotFolderStatus
+                Text(s.clipboardHistoryScreenshotFolderCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            // Access granted in System Settings meanwhile, or a new folder
+            // chosen in the Screenshot app, is picked up on return.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                service.syncScreenshotFolder()
+            }
+
             Section(s.clipboardHistoryJoinTitle) {
                 Picker(s.clipboardHistoryJoinSeparator, selection: $joinSeparator) {
                     ForEach(ClipboardHistorySeparator.allCases, id: \.self) { Text($0.label(s)).tag($0.rawValue) }
@@ -201,7 +223,40 @@ struct ClipboardHistorySettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { permissions.refresh() }
+        .onAppear {
+            permissions.refresh()
+            service.syncScreenshotFolder()
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotFolderStatus: some View {
+        switch service.screenshotFolderState {
+        case .off:
+            Text(s.clipboardHistoryScreenshotFolderOff)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .on(let folder):
+            Label(String(format: s.clipboardHistoryScreenshotFolderOnFormat, shownPath(folder)),
+                  systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(.green)
+        case .noAccess(let folder):
+            Label(String(format: s.clipboardHistoryScreenshotFolderNoAccessFormat, shownPath(folder)),
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+            Button(s.clipboardHistoryScreenshotFolderOpenSettings) { permissions.openFilesAndFoldersSettings() }
+        case .outsideHome(let folder):
+            Label(String(format: s.clipboardHistoryScreenshotFolderOutsideHomeFormat, shownPath(folder)),
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+
+    private func shownPath(_ folder: URL) -> String {
+        folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
     }
 
     /// Why a control is off while temporary history is on.

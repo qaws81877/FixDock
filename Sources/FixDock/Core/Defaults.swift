@@ -113,6 +113,14 @@ enum DefaultsKey {
     /// counts as on only beside the date its consent sheet was confirmed.
     static let clipboardHistoryImageText = "clipboardHistoryImageText"
     static let clipboardHistoryImageTextConsentAt = "clipboardHistoryImageTextConsentAt"
+    /// Add new screenshots (off by default): screenshots macOS saves from
+    /// now on go into the history. It counts as on only beside the date its
+    /// consent sheet was confirmed.
+    static let clipboardHistoryScreenshotFolder = "clipboardHistoryScreenshotFolder"
+    static let clipboardHistoryScreenshotFolderConsentAt = "clipboardHistoryScreenshotFolderConsentAt"
+    /// Developer runs only, read from the launch arguments: watch this
+    /// folder instead of the screenshot folder.
+    static let clipboardHistoryScreenshotFolderOverride = "clipboardHistoryScreenshotFolderOverride"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

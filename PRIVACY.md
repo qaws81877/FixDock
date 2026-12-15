@@ -18,6 +18,15 @@ Export Snippets writes your snippets, their text included, to a file you pick. I
 - **What is kept.** The text found in each picture (at most 10,000 characters), in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions, beside that picture's entry, so the history search finds the picture and the detail can copy the text. It goes when the picture goes, and turning the option off deletes all of it.
 - **What is sent.** Nothing. The text never goes into feedback or the diagnostics log, and a settings backup or preset carries neither the text nor the switch or its consent, so importing one never turns it on.
 
+## Screenshots added to clipboard history
+
+"Add new screenshots" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. While it is on and clipboard history records:
+
+- **What is read.** The folder macOS saves screenshots in (the Screenshot app's Options choice, the Desktop unless you changed it) is watched. Each new file that macOS marks as a screenshot, saved after you turned the option on, is read once. macOS may ask once whether FixDock can read that folder; Settings shows whether it is watched, cannot be read or is outside your home folder and not watched.
+- **What is kept.** The picture, as a clipboard history item like a copied picture, in FixDock's container on this Mac. It follows the same retention and image space limits, and goes to the temporary history while that is on. A picture already in the history is not added twice. Files that were in the folder before, and files macOS doesn't mark as screenshots, are not added.
+- **What is sent.** Nothing. The pictures never go into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
+- **What is never done.** FixDock never moves, renames, changes or deletes the files, and writes no attributes on them.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.

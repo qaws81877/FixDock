@@ -28,6 +28,9 @@ final class ClipboardHistoryService: ObservableObject {
     /// Text in images: consented to, switched on, and the history recording.
     @Published private(set) var readsImageText = false
 
+    /// Add new screenshots: whether the screenshot folder is watched, or why not.
+    @Published private(set) var screenshotFolderState = ClipboardHistoryScreenshotFolderState.off
+
     /// Temporary history is on: the history and its pins stay on disk as they
     /// are, out of sight, and new copies go to temporary history until it ends.
     @Published private(set) var isTemporary = false
@@ -82,6 +85,7 @@ final class ClipboardHistoryService: ObservableObject {
     private let mediaQueue = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.media",
                                            qos: .utility)
     private var imageTextQueue = ClipboardImageTextQueue()
+    private var screenshotFolderWatch: ClipboardHistoryFolderWatch?
     /// One editor window per entry being edited, until it closes.
     private var editors: [UUID: TextEditingWindow] = [:]
     /// One screenshot editor per picture entry being edited, until it closes.
@@ -121,6 +125,7 @@ final class ClipboardHistoryService: ObservableObject {
         }
         hotkeys.sync()
         syncImageText()
+        syncScreenshotFolder()
     }
 
     /// Main thread. Raises the live service's watermark past a FixDock write.
@@ -386,6 +391,53 @@ final class ClipboardHistoryService: ObservableObject {
                 }
             }
         }
+    }
+
+    // MARK: Screenshot folder
+
+    /// Shown as the source of a collected screenshot: the Screenshot app.
+    private static let screenshotSource = "com.apple.screenshot.launcher"
+
+    static var screenshotFolderGranted: Bool {
+        ConsentToggle.isGranted(key: DefaultsKey.clipboardHistoryScreenshotFolder,
+                                consentKey: DefaultsKey.clipboardHistoryScreenshotFolderConsentAt)
+    }
+
+    /// Watches while the option is granted and the history records. Each
+    /// call also picks up a folder newly chosen in the Screenshot app, or
+    /// access granted since the last try.
+    func syncScreenshotFolder() {
+        guard Self.screenshotFolderGranted, isRecording else {
+            screenshotFolderWatch?.cancel()
+            screenshotFolderWatch = nil
+            if screenshotFolderState != .off { screenshotFolderState = .off }
+            return
+        }
+        let folder = ClipboardHistoryScreenshotFolder.current()
+        if let watch = screenshotFolderWatch, watch.folder == folder { return }
+        screenshotFolderWatch?.cancel()
+        let watch = ClipboardHistoryFolderWatch(folder: folder) { [weak self] payload in
+            self?.collectScreenshot(payload)
+        }
+        screenshotFolderWatch = watch
+        watch.start { [weak self, weak watch] state in
+            guard let self, let watch, self.screenshotFolderWatch === watch else { return }
+            self.screenshotFolderState = state
+            // Only a running watch is kept; the next sync tries again.
+            if case .on = state { return }
+            watch.cancel()
+            self.screenshotFolderWatch = nil
+        }
+    }
+
+    /// A new screenshot goes in as a copied picture would, unless the
+    /// history already holds this picture (a FixDock capture copies its
+    /// picture before or while it saves the file), which is left as it is.
+    private func collectScreenshot(_ payload: ClipboardImagePayload) {
+        guard isRecording, recordsMedia, Self.screenshotFolderGranted,
+              !ClipboardIgnoredApps.shared.apps.contains(Self.screenshotSource),
+              !entries.contains(where: { $0.blobNames.contains(payload.ref.name) }) else { return }
+        record(.image(payload), source: Self.screenshotSource, observedAt: Date())
     }
 
     /// Returns how many entries went.
