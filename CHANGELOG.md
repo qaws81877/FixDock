@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Clipboard history: a new window layout. Under the search field a chip row switches between all of the history and pinned items. Each row shows the app it was copied from and how long ago (5m, 3h, 2d). The detail on the right ends in a line with that app, the time and the character count (a picture's size, a file's kind and size), with the rest in its help tag. The … button opens the actions (⌘K) and the expand button gives the detail the whole width. Every key works as before. (#168)
+- Clipboard history: a delete can be undone. After ⌘Delete or Delete in the actions, a line at the bottom of the window says what went and offers Undo; ⌘Z does the same, one delete at a time, and brings pictures back with their image. Undo lasts while the window is open and is gone once it closes or FixDock quits; only then are the deleted pictures removed from disk. When the pinned items are full, an undo that would bring a pin back says so and stays available. (#169)
 
 ## 1.3.0
 

@@ -22,6 +22,9 @@ final class ClipboardHistoryService: ObservableObject {
 
     @Published private(set) var pasteTargetName: String?
 
+    /// The window's line after a delete or an undo; it clears itself.
+    @Published private(set) var removalNotice: ClipboardHistoryRemovalNotice?
+
     var entries: [ClipboardHistoryEntry] { store.entries }
     var imageLocator: ClipboardImageLocator? { store.imageLocator }
     var storeProblem: ClipboardHistoryStoreProblem? { store.problem }
@@ -91,7 +94,10 @@ final class ClipboardHistoryService: ObservableObject {
         live.lastChangeCount = max(live.lastChangeCount, changeCount)
     }
 
+    /// Quitting ends the undo, so the save that lands now also sweeps the
+    /// images of what was deleted.
     static func flushIfLoaded() {
+        live?.store.endUndo()
         live?.store.flush()
     }
 
@@ -154,7 +160,46 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func remove(_ entry: ClipboardHistoryEntry) {
-        mutate { $0.remove(entry.id) }
+        remove([entry.id])
+    }
+
+    /// One undoable step, however many entries it takes.
+    func remove(_ ids: Set<UUID>) {
+        objectWillChange.send()
+        let count = store.remove(ids)
+        if count > 0 { notify(.removed(count: count)) }
+    }
+
+    var canUndoRemoval: Bool { store.canUndoRemoval }
+
+    /// Command-Z or the notice's Undo button, while the window is open.
+    /// Returns the entries put back.
+    @discardableResult
+    func undoRemoval() -> [UUID] {
+        objectWillChange.send()
+        switch store.undoRemoval() {
+        case .restored(let ids):
+            notify(.restored(count: ids.count))
+            return ids
+        case .pinsFull:
+            NSSound.beep()
+            notify(.pinsFull)
+        case .nothing:
+            NSSound.beep()
+        }
+        return []
+    }
+
+    private var noticeGeneration = 0
+
+    private func notify(_ notice: ClipboardHistoryRemovalNotice) {
+        removalNotice = notice
+        noticeGeneration &+= 1
+        let generation = noticeGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + notice.duration) { [weak self] in
+            guard let self, self.noticeGeneration == generation else { return }
+            self.removalNotice = nil
+        }
     }
 
     func applyRetention() {
@@ -385,6 +430,10 @@ final class ClipboardHistoryService: ObservableObject {
         // copy made right after in the app behind is credited to that app.
         captureIfChanged(historyPanelClosing: true)
         window.orderOut()
+        // Undo lives as long as the window: what is still deleted now is gone.
+        store.endUndo()
+        noticeGeneration &+= 1
+        removalNotice = nil
     }
 
     /// Return or Command-Return. The window leaves at once; the paste waits
