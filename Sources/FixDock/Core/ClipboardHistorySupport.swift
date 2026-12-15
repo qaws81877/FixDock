@@ -481,8 +481,10 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
     func applies(to content: ClipboardHistoryContent) -> Bool {
         if self == .showInFinder, case .text = content { return false }
         if self == .edit {
-            if case .text = content { return true }
-            return false
+            switch content {
+            case .text, .image: return true
+            case .file: return false
+            }
         }
         if self == .editColor {
             // Only what the history files as a colour (and shows as a swatch).
@@ -514,7 +516,8 @@ enum ClipboardHistoryOwnCopy {
 ///   Option-P                        pin or unpin
 ///   Command-Delete / Forward Delete remove
 ///   Command-Z                       undo a remove (else the search field's)
-///   Command-E                       edit a text in its own window
+///   Command-E                       edit a text in its own window, a picture
+///                                   in the screenshot editor
 /// Anything else goes to the search field, Option-Delete (delete a word)
 /// included.
 enum ClipboardHistoryKeyAction: Equatable {

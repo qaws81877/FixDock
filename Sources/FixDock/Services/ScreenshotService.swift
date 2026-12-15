@@ -248,16 +248,21 @@ final class ScreenshotService: ObservableObject {
 
     // MARK: - Editor
 
-    /// The only way into the editor; every editor answers to a pin, exactly
-    /// once. Unavailable: the pin hears `.cancelled` at once and comes back.
-    func openEditor(image: CGImage, scale: CGFloat, onFinish: @escaping (ScreenshotEditOutcome) -> Void) {
+    /// The only way into the editor: a picture in, and whoever opened it (a
+    /// pin, or a clipboard history entry) hears how it ended, exactly once,
+    /// and keeps the edit where it belongs. Unavailable: the opener hears
+    /// `.cancelled` at once and nil comes back.
+    @discardableResult
+    func openEditor(image: CGImage, scale: CGFloat,
+                    onFinish: @escaping (ScreenshotEditOutcome) -> Void) -> ScreenshotEditorController? {
         guard AppFeature.screenshot.isAvailable else {
             onFinish(.cancelled)
-            return
+            return nil
         }
         let editor = ScreenshotEditorController(image: image, scale: scale, onFinish: onFinish)
         editors.append(editor)
         editor.show()
+        return editor
     }
 
     func editorDidClose(_ editor: ScreenshotEditorController) {

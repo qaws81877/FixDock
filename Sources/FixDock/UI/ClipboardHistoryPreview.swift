@@ -10,12 +10,20 @@ struct ClipboardHistoryPictureView: View {
     let size: ClipboardHistoryMedia.Size
     let media: ClipboardHistoryMedia
     var contentMode: ContentMode = .fit
-    @State private var loaded: (id: UUID, image: CGImage?)?
+    /// Drawn instead of the entry's own content: an edited picture's original.
+    var content: ClipboardHistoryContent?
+    @State private var loaded: (key: LoadID, image: CGImage?)?
 
+    /// The picture too, so an edit that keeps the entry loads the new one.
     private struct LoadID: Hashable {
         let id: UUID
+        let blob: ClipboardBlobName?
         let size: ClipboardHistoryMedia.Size
     }
+
+    private var shownContent: ClipboardHistoryContent { content ?? item.entry.content }
+
+    private var loadID: LoadID { LoadID(id: item.id, blob: shownContent.blobName, size: size) }
 
     var body: some View {
         Group {
@@ -28,21 +36,22 @@ struct ClipboardHistoryPictureView: View {
                 placeholder
             }
         }
-        .task(id: LoadID(id: item.id, size: size)) {
-            let image = await media.picture(item.entry.content, size)
+        .task(id: loadID) {
+            let key = loadID
+            let image = await media.picture(shownContent, size)
             guard !Task.isCancelled else { return }
-            loaded = (item.id, image)
+            loaded = (key, image)
         }
     }
 
     private var shown: CGImage? {
-        if let loaded, loaded.id == item.id { return loaded.image }
-        return media.cached(item.entry.content, size)
+        if let loaded, loaded.key == loadID { return loaded.image }
+        return media.cached(shownContent, size)
     }
 
     @ViewBuilder
     private var placeholder: some View {
-        switch item.entry.content {
+        switch shownContent {
         case .file(let file):
             Image(nsImage: ClipboardHistoryMedia.placeholderIcon(for: file))
                 .resizable()
@@ -245,6 +254,11 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
         showsOriginal ? item.entry.original : nil
     }
 
+    /// An edited picture's original when it is the one shown.
+    private var shownImageOriginal: ClipboardImageOriginal? {
+        showsOriginal ? item.entry.imageOriginal : nil
+    }
+
     private static var previewCharacters: Int { 20_000 }
 
     private var s: Strings { l10n.s }
@@ -280,7 +294,11 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
         switch item.entry.content {
         case .image:
             VStack(spacing: 10) {
-                ClipboardHistoryPictureView(item: item, size: .preview, media: media)
+                if item.entry.imageOriginal != nil {
+                    originalPicker
+                }
+                ClipboardHistoryPictureView(item: item, size: .preview, media: media,
+                                            content: shownImageOriginal.map { .image($0.image) })
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.12)))
@@ -307,18 +325,23 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
             let text = shownOriginal?.text ?? edited
             VStack(alignment: .leading, spacing: 8) {
                 if item.entry.original != nil {
-                    Picker(s.clipboardHistoryShowEdited, selection: $showsOriginal) {
-                        Text(s.clipboardHistoryShowEdited).tag(false)
-                        Text(s.clipboardHistoryShowOriginal).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .fixedSize()
+                    originalPicker
                 }
                 textPreview(text)
             }
         }
+    }
+
+    /// The edit or what was first copied, for an edited text or picture.
+    private var originalPicker: some View {
+        Picker(s.clipboardHistoryShowEdited, selection: $showsOriginal) {
+            Text(s.clipboardHistoryShowEdited).tag(false)
+            Text(s.clipboardHistoryShowOriginal).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -437,8 +460,11 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
             return [characters == 1 ? s.clipboardHistoryOneCharacter
                     : String(format: s.clipboardHistoryCharactersFormat, characters.formatted(.number.locale(locale)))]
                 + mark
-        case .image(let ref):
-            return ["\(ref.pixelWidth)×\(ref.pixelHeight)", Self.bytes(ref.byteCount, locale: locale)]
+        case .image(let edited):
+            let ref = shownImageOriginal?.image ?? edited
+            let mark = item.entry.imageOriginal == nil ? []
+                : [shownImageOriginal == nil ? s.clipboardHistoryEditedMark : s.clipboardHistoryShowOriginal]
+            return ["\(ref.pixelWidth)×\(ref.pixelHeight)", Self.bytes(ref.byteCount, locale: locale)] + mark
         case .file:
             return [fileFacts?.kind, fileFacts?.byteCount.map { Self.bytes($0, locale: locale) }].compactMap { $0 }
         }
@@ -465,7 +491,8 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
             add(s.clipboardHistoryInfoPath, (file.path as NSString).abbreviatingWithTildeInPath)
         }
         add(s.clipboardHistoryInfoCopied, Self.copiedFormatter(locale).string(from: entry.copiedAt))
-        add(s.clipboardHistoryInfoEdited, entry.original.map { Self.copiedFormatter(locale).string(from: $0.editedAt) })
+        add(s.clipboardHistoryInfoEdited, (entry.original?.editedAt ?? entry.imageOriginal?.editedAt)
+            .map { Self.copiedFormatter(locale).string(from: $0) })
         return lines.joined(separator: "\n")
     }
 

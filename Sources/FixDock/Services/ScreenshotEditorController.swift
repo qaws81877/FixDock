@@ -1255,8 +1255,8 @@ extension ScreenshotEditorModel {
 
 // MARK: - Window controller
 
-/// How an edit session that a pin opened ends. Delivered exactly once, from
-/// `windowWillClose`, the editor's single exit.
+/// How an edit session that a pin or a history entry opened ends. Delivered
+/// exactly once, from `windowWillClose`, the editor's single exit.
 enum ScreenshotEditOutcome {
     /// Done (⌘↩), or a successful Copy, Save or Save As, each of which closes
     /// the editor. `display` is the edit without the backdrop: what the pin
@@ -1282,6 +1282,9 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     private var noticeWork: DispatchWorkItem?
     private var outcome: ScreenshotEditOutcome = .cancelled
     private var onFinish: ((ScreenshotEditOutcome) -> Void)?
+    /// Whether the edit handed back differs from the picture opened: false
+    /// for a Done, Copy or Save with nothing changed. Set by `handBack`.
+    private(set) var handedBackChanges = false
 
     init(image: CGImage, scale: CGFloat, onFinish: @escaping (ScreenshotEditOutcome) -> Void) {
         model = ScreenshotEditorModel(image: image, scale: scale)
@@ -1335,6 +1338,12 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     /// Closes without the unsaved-edit question, for an uninstall.
     func closeWithoutAsking() {
         window?.close()
+    }
+
+    /// An opener asked again for a picture this window already edits.
+    func bringToFront() {
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Keyboard
@@ -1466,6 +1475,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     /// What the pin gets back. `export` is the with-backdrop render the
     /// action already made, so only a backdrop costs a second render.
     private func handBack(_ export: ScreenshotRenderer.Export) {
+        handedBackChanges = model.isDirty
         if model.decor.showsBackdrop, let display = model.exportImage(withBackdrop: false) {
             outcome = .edited(display: display, output: export)
         } else {

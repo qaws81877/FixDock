@@ -1124,6 +1124,10 @@ struct Strings {
     let textEditorDiscardMessage: String
     let textEditorDiscard: String
     let textEditorKeepEditing: String
+    let clipboardHistoryImageEditSaved: String
+    let clipboardHistoryImageEditItemGone: String
+    let clipboardHistoryImageEditPinsFull: String
+    let clipboardHistoryImageEditFailed: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2328,6 +2332,10 @@ struct Strings {
         textEditorDiscardMessage: "Your changes to this text will be lost.",
         textEditorDiscard: "Close Without Saving",
         textEditorKeepEditing: "Keep Editing",
+        clipboardHistoryImageEditSaved: "Saved the edit to the history",
+        clipboardHistoryImageEditItemGone: "This image is no longer in the history, so the edit wasn't saved there.",
+        clipboardHistoryImageEditPinsFull: "Couldn't save the edit: the pinned items are full. Unpin some first.",
+        clipboardHistoryImageEditFailed: "Couldn't save the edited image to the history.",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",

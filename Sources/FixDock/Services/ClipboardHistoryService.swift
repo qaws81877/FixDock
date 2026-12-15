@@ -41,8 +41,8 @@ final class ClipboardHistoryService: ObservableObject {
             .map { ($0.id, $0.copiedAt) })
     }
 
-    /// Entries open in the editor; none of them can be deleted meanwhile.
-    var editingIDs: Set<UUID> { Set(editors.keys) }
+    /// Entries open in an editor; none of them can be deleted meanwhile.
+    var editingIDs: Set<UUID> { Set(editors.keys).union(imageEditors.keys) }
 
     /// The service that exists, if any, so a FixDock write or quitting never
     /// creates it.
@@ -75,6 +75,8 @@ final class ClipboardHistoryService: ObservableObject {
     private var imageTextQueue = ClipboardImageTextQueue()
     /// One editor window per entry being edited, until it closes.
     private var editors: [UUID: TextEditingWindow] = [:]
+    /// One screenshot editor per picture entry being edited, until it closes.
+    private var imageEditors: [UUID: ScreenshotEditorController] = [:]
     /// Text in images is read here, off the main thread, one picture at a
     /// time (`ClipboardImageTextQueue.limit`).
     private let imageTextReader = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.image-text",
@@ -735,12 +737,20 @@ final class ClipboardHistoryService: ObservableObject {
 
     // MARK: Editing
 
-    /// Command-E or Edit in the actions: the text opens in its own window and
-    /// the history window closes. The app that was in front stays in front
-    /// and is where Save and Paste goes. An entry already open comes forward.
+    /// Command-E or Edit in the actions: a text in its own window, a picture
+    /// in the screenshot editor. An entry already open comes forward.
     private func edit(_ entry: ClipboardHistoryEntry) {
-        guard let current = entries.first(where: { $0.id == entry.id }), case .text(let text) = current.content
-        else { return NSSound.beep() }
+        guard let current = entries.first(where: { $0.id == entry.id }) else { return NSSound.beep() }
+        switch current.content {
+        case .text(let text): editText(text, of: current)
+        case .image(let ref): editImage(ref, of: current.id)
+        case .file: NSSound.beep()
+        }
+    }
+
+    /// The text opens in its own window and the history window closes. The
+    /// app that was in front stays in front and is where Save and Paste goes.
+    private func editText(_ text: String, of current: ClipboardHistoryEntry) {
         let id = current.id
         let target = pasteTarget
         hideWindow()
@@ -765,6 +775,69 @@ final class ClipboardHistoryService: ObservableObject {
         editor.show()
     }
 
+    /// The picture opens in the screenshot editor, as a pin's does, and the
+    /// history window closes. Done, Copy, Save, Save As and Export each keep
+    /// the edit in the entry, the first picture kept as its original; Copy
+    /// also puts it on the clipboard, as for a capture.
+    private func editImage(_ ref: ClipboardImageRef, of id: UUID) {
+        guard AppFeature.screenshot.isAvailable else { return NSSound.beep() }
+        hideWindow()
+        if let open = imageEditors[id] { return open.bringToFront() }
+        guard let bytes = store.imageLocator?.verifiedBytes(ref.name),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            NSSound.beep()
+            return Self.toast(L10n.shared.s.clipboardHistoryToastUnavailable)
+        }
+        let editor = ScreenshotService.shared.openEditor(
+            image: image, scale: NSScreen.main?.backingScaleFactor ?? 2) { [weak self] outcome in
+            guard let self else { return }
+            let changed = self.imageEditors[id]?.handedBackChanges ?? false
+            self.objectWillChange.send()
+            self.imageEditors[id] = nil
+            if case .edited(let display, let output) = outcome, changed {
+                self.saveEditedImage((output ?? display).image, for: id)
+            }
+        }
+        guard let editor else { return }
+        objectWillChange.send()
+        imageEditors[id] = editor
+    }
+
+    /// The edit is encoded off the main thread, the way the editor's Copy
+    /// encodes it, so a Copy that lands next finds this entry and counts it
+    /// as just copied instead of adding the same picture again.
+    private func saveEditedImage(_ image: CGImage, for id: UUID) {
+        mediaQueue.async { [weak self] in
+            let payload = ScreenshotService.pngData(image).flatMap(ClipboardImagePayload.prepare(bytes:))
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let s = L10n.shared.s
+                guard let payload else {
+                    NSSound.beep()
+                    return Self.toast(s.clipboardHistoryImageEditFailed)
+                }
+                self.objectWillChange.send()
+                switch self.store.setEditedImage(payload, for: id, now: Date()) {
+                case .saved:
+                    self.scheduleImageText()
+                    Self.toast(s.clipboardHistoryImageEditSaved)
+                case .unchanged:
+                    break
+                case .missing, .notImage:
+                    NSSound.beep()
+                    Self.toast(s.clipboardHistoryImageEditItemGone)
+                case .pinsFull:
+                    NSSound.beep()
+                    Self.toast(s.clipboardHistoryImageEditPinsFull)
+                case .notText, .empty, .tooLong, .unavailable:
+                    NSSound.beep()
+                    Self.toast(s.clipboardHistoryImageEditFailed)
+                }
+            }
+        }
+    }
+
     /// Edit Colour in the detail or the actions: the colour opens in the
     /// colour editor and the history window closes. The item stays as it is;
     /// a Copy in the editor comes back as a new colour item.
@@ -781,7 +854,7 @@ final class ClipboardHistoryService: ObservableObject {
         let s = L10n.shared.s
         switch outcome {
         case .saved, .unchanged: return .saved
-        case .missing, .notText: return .failed(s.textEditorItemGone)
+        case .missing, .notText, .notImage: return .failed(s.textEditorItemGone)
         case .empty: return .failed(s.textEditorEmpty)
         case .tooLong:
             return .failed(String(format: s.textEditorTooLongFormat, ClipboardHistoryStore.maxCharacters.formatted()))
