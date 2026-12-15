@@ -37,6 +37,8 @@ final class TypingTap {
     private var tapThread: Thread?
     private var shouldStopTapThread = false
     private var pendingTapRestart = false
+    /// Under `tapLifecycleLock`: timeouts arrive on the tap's thread.
+    private var tapGuard = KeyTapGuard()
     private var activationObserver: NSObjectProtocol?
     private var sourceObserver: NSObjectProtocol?
     /// Guards `gate`, `kept` and `kickWaiters`, and every key event this
@@ -118,6 +120,7 @@ final class TypingTap {
                 KeyTapHealth.note("typing tap: stopping; wanted \(wanted), accessibility \(trusted), session active \(active)")
             }
             stop()
+            tapLifecycleLock.withLock { tapGuard = KeyTapGuard() }
         }
     }
 
@@ -140,6 +143,14 @@ final class TypingTap {
     }
 
     private func start() {
+        let (attempt, idle) = tapLifecycleLock.withLock {
+            (tapGuard.attempt(at: ProcessInfo.processInfo.systemUptime), tapGuard.idleState)
+        }
+        guard attempt == .now else {
+            report(idle)
+            if case .wait(let delay) = attempt { scheduleTapRetry(after: delay) }
+            return
+        }
         let thread = tapLifecycleLock.withLock { () -> Thread? in
             if tapThread != nil {
                 if shouldStopTapThread { pendingTapRestart = true }
@@ -156,11 +167,11 @@ final class TypingTap {
         thread?.start()
     }
 
-    private func stop() {
+    private func stop(reporting state: KeyTapHealth.TapState = .off) {
         cancelTapRetry()
         healthCheck?.invalidate()
         healthCheck = nil
-        report(.off)
+        report(state)
         let snapshot = tapLifecycleLock.withLock {
             () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
             shouldStopTapThread = true
@@ -270,9 +281,24 @@ final class TypingTap {
         // A stop or a new start since then owns the state.
         guard !isRunning, tapLifecycleLock.withLock({ tapThread == nil }) else { return }
         guard isWanted, AXIsProcessTrusted() else { return }
-        report(.failed)
+        let (delay, idle) = tapLifecycleLock.withLock { () -> (TimeInterval?, KeyTapHealth.TapState) in
+            let delay = KeyTapHealth.tapRefused(.textSnippets, guard: &tapGuard)
+            return (delay, tapGuard.idleState)
+        }
+        report(idle)
+        if let delay { scheduleTapRetry(after: delay) }
+    }
+
+    /// Main thread: the guard left the tap off after its timeouts. `start()`
+    /// reports that and schedules the next try, if any.
+    private func park() {
+        stop(reporting: tapLifecycleLock.withLock { tapGuard.idleState })
+        start()
+    }
+
+    private func scheduleTapRetry(after delay: TimeInterval) {
         guard tapRetry == nil else { return }
-        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             self?.tapRetry = nil
             self?.evaluate()
         }
@@ -293,8 +319,11 @@ final class TypingTap {
     }
 
     private func checkHealth() {
-        let (threadAlive, current, stopping) = tapLifecycleLock.withLock { (tapThread != nil, tap, shouldStopTapThread) }
-        switch TapRepair.judge(believedRunning: tapState == .running, threadAlive: threadAlive,
+        // A tap the guard just left off is not put back before park() runs.
+        let (threadAlive, current, stopping, held) = tapLifecycleLock.withLock {
+            (tapThread != nil, tap, shouldStopTapThread, tapGuard.hold != nil)
+        }
+        switch TapRepair.judge(believedRunning: tapState == .running && !held, threadAlive: threadAlive,
                                tapEnabled: current.map { CGEvent.tapIsEnabled(tap: $0) }, stopping: stopping) {
         case .restart:
             KeyTapHealth.note("typing tap: the periodic check found it gone; starting it again", error: true)
@@ -324,6 +353,7 @@ final class TypingTap {
             tap === startedTap && !shouldStopTapThread
         }
         guard active else { return }
+        tapLifecycleLock.withLock { tapGuard.created(at: ProcessInfo.processInfo.systemUptime) }
         cancelTapRetry()
         report(.running)
         startHealthCheck()
@@ -372,14 +402,16 @@ final class TypingTap {
             // like a disable by the system. A stop under way has nothing to
             // recover.
             let currentTap = tapLifecycleLock.withLock { shouldStopTapThread ? nil : tap }
-            let rearm = currentTap != nil && SessionActivity.shared.isActive && AXIsProcessTrusted()
-            if currentTap != nil {
-                KeyTapHealth.logTapDisabled(.textSnippets, type: type, rearmed: rearm)
+            let wanted = currentTap != nil && SessionActivity.shared.isActive && AXIsProcessTrusted()
+            let rearm = currentTap != nil && tapLifecycleLock.withLock {
+                KeyTapHealth.tapDisabled(.textSnippets, type: type, wanted: wanted, guard: &tapGuard)
             }
             // Keys went by unseen: a hold cannot be kept in order any more.
             releaseHold()
             if rearm, let currentTap {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
+            } else if wanted {
+                DispatchQueue.main.async { [weak self] in self?.park() }
             } else if currentTap != nil {
                 DispatchQueue.main.async { [weak self] in self?.evaluate() }
             }

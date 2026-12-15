@@ -148,6 +148,8 @@ extension Strings {
         keyTapUnknownApp: "알 수 없는 앱",
         keyTapStartFailed: "\(koNames.accessibilityGrant)이 있는데도 macOS가 FixDock의 키 감시를 거부했습니다. 몇 초마다 다시 시도합니다. 계속되면 시스템 설정 › 개인정보 보호 및 보안 › \(koNames.accessibility)에서 FixDock을 지웠다가 다시 추가하세요.",
         keyTapCleaningStartFailed: "\(koNames.accessibilityGrant)이 있는데도 macOS가 FixDock의 키 감시를 거부해 키보드를 잠그지 못했습니다. 계속되면 시스템 설정 › 개인정보 보호 및 보안 › \(koNames.accessibility)에서 FixDock을 지웠다가 다시 추가하세요.",
+        keyTapParked: "macOS가 FixDock의 키 감시를 응답이 느리다며 거듭 껐습니다. 키보드가 멈추지 않도록 잠시 꺼 두었고, 몇 분 뒤 다시 시도합니다.",
+        keyTapStopped: "macOS가 FixDock의 키 감시를 거듭 거부하거나 꺼서 더 시도하지 않습니다. FixDock을 종료했다가 다시 열면 다시 시도합니다. 계속되면 시스템 설정 › 개인정보 보호 및 보안 › \(koNames.accessibility)에서 FixDock을 지웠다가 다시 추가하세요.",
         keyTapCleaningSecureInputFormat: "보안 입력이 켜져 있습니다(macOS가 기록한 앱: %@). 키가 잠금을 지나갈 수 있습니다.",
         feedbackButton: "피드백 보내기…",
         feedbackTitle: "피드백",

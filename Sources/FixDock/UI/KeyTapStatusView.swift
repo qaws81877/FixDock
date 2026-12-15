@@ -15,9 +15,8 @@ struct KeyTapStatusView: View {
 
     var body: some View {
         Group {
-            if health.state(of: client) == .failed {
-                Label(client == .cleaningMode ? s.keyTapCleaningStartFailed : s.keyTapStartFailed,
-                      systemImage: "exclamationmark.triangle.fill")
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -33,5 +32,14 @@ struct KeyTapStatusView: View {
             }
         }
         .onAppear { health.refreshSecureInput() }
+    }
+
+    private var problem: String? {
+        switch health.state(of: client) {
+        case .off, .running: return nil
+        case .failed: return client == .cleaningMode ? s.keyTapCleaningStartFailed : s.keyTapStartFailed
+        case .parked: return s.keyTapParked
+        case .stopped: return s.keyTapStopped
+        }
     }
 }

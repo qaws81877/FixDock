@@ -38,6 +38,7 @@ final class QuitProtectionService: ObservableObject {
     private var permissionWatch: AnyCancellable?
     private var permissionPoll: Timer?
     private var tapRetry: Timer?
+    private var tapGuard = KeyTapGuard()
     private let hud = QuitProtectionHUD()
 
     private init() {
@@ -66,6 +67,7 @@ final class QuitProtectionService: ObservableObject {
             sessionIsActive: SessionActivity.shared.isActive
         ) else {
             stop()
+            tapGuard = KeyTapGuard()
             return
         }
         start()
@@ -121,13 +123,22 @@ final class QuitProtectionService: ObservableObject {
 
     private func start() {
         guard !isRunning else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let attempt = tapGuard.attempt(at: now)
+        guard attempt == .now else {
+            KeyTapHealth.shared.report(.quitProtection, tapGuard.idleState)
+            if case .wait(let delay) = attempt { scheduleTapRetry(after: delay) }
+            return
+        }
         guard installTap() else {
             // Accessibility reads as granted, yet the window server refused
             // the tap. Say so and try again rather than staying off silently.
-            KeyTapHealth.shared.report(.quitProtection, .failed)
-            scheduleTapRetry()
+            let delay = KeyTapHealth.tapRefused(.quitProtection, guard: &tapGuard, now: now)
+            KeyTapHealth.shared.report(.quitProtection, tapGuard.idleState)
+            if let delay { scheduleTapRetry(after: delay) }
             return
         }
+        tapGuard.created(at: now)
         cancelTapRetry()
         KeyTapHealth.shared.report(.quitProtection, .running)
         isRunning = true
@@ -156,9 +167,9 @@ final class QuitProtectionService: ObservableObject {
         frontmostProcessIdentifier = app.processIdentifier
     }
 
-    private func scheduleTapRetry() {
+    private func scheduleTapRetry(after delay: TimeInterval) {
         guard tapRetry == nil else { return }
-        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             self?.tapRetry = nil
             self?.syncWithPreferences()
         }
@@ -171,9 +182,9 @@ final class QuitProtectionService: ObservableObject {
         tapRetry = nil
     }
 
-    private func stop() {
+    private func stop(reporting state: KeyTapHealth.TapState = .off) {
         cancelTapRetry()
-        KeyTapHealth.shared.report(.quitProtection, .off)
+        KeyTapHealth.shared.report(.quitProtection, state)
         cancelPending()
         swallowShortcut = nil
         nativeSwitcherSessionActive = false
@@ -241,11 +252,17 @@ final class QuitProtectionService: ObservableObject {
             )
             // stop() clears `tap` right after switching it off, so a disable
             // it caused itself is not logged as a failure.
-            if tap != nil {
-                KeyTapHealth.logTapDisabled(.quitProtection, type: type, rearmed: shouldRearm)
-            }
-            if shouldRearm, let tap {
+            let rearm = tap != nil
+                && KeyTapHealth.tapDisabled(.quitProtection, type: type, wanted: shouldRearm, guard: &tapGuard)
+            if rearm, let tap {
                 CGEvent.tapEnable(tap: tap, enable: true)
+            } else if shouldRearm, tap != nil {
+                // Left off by the guard; start() schedules the next try.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.stop(reporting: self.tapGuard.idleState)
+                    self.syncWithPreferences()
+                }
             } else {
                 DispatchQueue.main.async { [weak self] in
                     self?.stop()
