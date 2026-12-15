@@ -1499,7 +1499,7 @@ enum LayoutFixPlanner {
     /// UTF-16 units, which is how Accessibility counts a range. A nil read
     /// is unreadable; this does not decide to withhold the replacement.
     /// The text before the caret must be what was shown minus what was
-    /// removed, exactly. Text that ends the same way as the removed part is
+    /// removed, exactly, apart from zero-width marks. Text that ends the same way as the removed part is
     /// not a sign the erase failed: "안녕 " undone out of "안녕 안녕 " leaves
     /// "안녕 " in front of the caret.
     static func afterErase(_ read: FieldReread?, expecting: EraseExpect) -> EraseLanding {
@@ -1516,7 +1516,13 @@ enum LayoutFixPlanner {
         let have = Array(text.utf16)
         let shown = Array(expecting.shownBefore.utf16)
         guard hasUTF16Suffix(shown, removed) else { return .stopped }
-        return have == Array(shown.dropLast(removed.count)) ? .landed : .stopped
+        return withoutZeroWidth(have) == withoutZeroWidth(Array(shown.dropLast(removed.count))) ? .landed : .stopped
+    }
+
+    /// A Slate field (a chat app's message box) shows a zero-width mark once
+    /// it is emptied. The mark shows nothing, so it is not part of the text.
+    private static func withoutZeroWidth(_ units: [UInt16]) -> [UInt16] {
+        units.filter { $0 != 0xFEFF && $0 != 0x200B }
     }
 
     private static func hasUTF16Suffix(_ text: [UInt16], _ suffix: [UInt16]) -> Bool {

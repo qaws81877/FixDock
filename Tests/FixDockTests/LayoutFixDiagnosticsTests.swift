@@ -80,6 +80,19 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         XCTAssertEqual(LayoutFixPlanner.afterErase(read, expecting: expecting), .landed)
     }
 
+    /// A Slate field (a chat app's message box) shows a zero-width mark once
+    /// the erase empties it. The erase landed; the replacement must follow.
+    func testEraseLandsWhenTheEmptiedFieldShowsAZeroWidthMark() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "dk", removed: "dk", caretBefore: 2, selectBack: false)
+        for mark in ["\u{FEFF}", "\u{200B}"] {
+            let read = LayoutFixPlanner.FieldReread(caret: 1, textBeforeCaret: mark, selectionLength: 0, selectedText: nil)
+            XCTAssertEqual(LayoutFixPlanner.afterErase(read, expecting: expecting), .landed)
+        }
+        let caretUnknown = LayoutFixPlanner.EraseExpect(shownBefore: "dk", removed: "dk", caretBefore: nil, selectBack: false)
+        let left = LayoutFixPlanner.FieldReread(caret: 2, textBeforeCaret: "\u{FEFF}d", selectionLength: 0, selectedText: nil)
+        XCTAssertEqual(LayoutFixPlanner.afterErase(left, expecting: caretUnknown), .stopped)
+    }
+
     // MARK: The source keys are read in
 
     /// B1: macOS's notice of a hand-off can come before the plan that asked
