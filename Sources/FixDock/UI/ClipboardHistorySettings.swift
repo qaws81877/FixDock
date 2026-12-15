@@ -23,6 +23,9 @@ struct ClipboardHistorySettings: View {
     @AppStorage(DefaultsKey.clipboardHistoryJoinCustomOwnLine) private var joinCustomOwnLine = false
     @AppStorage(DefaultsKey.clipboardHistoryJoinTrimsLines) private var joinTrimsLines = false
     @State private var confirmation: [UUID: Date]?
+    /// Bumped after each pick of a period or image space, so a refused or
+    /// cancelled pick shows the value in force again.
+    @State private var retentionRevision = 0
     private var s: Strings { l10n.s }
 
     var body: some View {
@@ -83,9 +86,12 @@ struct ClipboardHistorySettings: View {
             }
 
             Section {
-                Picker(s.clipboardHistoryRetentionTitle, selection: $retentionDays) {
+                Picker(s.clipboardHistoryRetentionTitle, selection: Binding(get: { retentionDays }, set: { days in
+                    changeRetention { $0.period = ClipboardHistoryRetention(storedDays: days) }
+                })) {
                     ForEach(ClipboardHistoryRetention.allCases) { Text($0.label(s)).tag($0.rawValue) }
                 }
+                .id(retentionRevision)
                 .onChange(of: retentionDays) { _, _ in service.applyRetention() }
                 .disabled(service.isTemporary)
                 Text(s.clipboardHistoryRetentionCaption)
@@ -99,9 +105,12 @@ struct ClipboardHistorySettings: View {
                 Text(s.clipboardHistoryRecordsMediaCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker(s.clipboardHistoryImageBudgetTitle, selection: $imageBudgetMB) {
+                Picker(s.clipboardHistoryImageBudgetTitle, selection: Binding(get: { imageBudgetMB }, set: { megabytes in
+                    changeRetention { $0.imageBudget = ClipboardHistoryImageBudget(storedMegabytes: megabytes) }
+                })) {
                     ForEach(ClipboardHistoryImageBudget.allCases) { Text($0.label(s)).tag($0.rawValue) }
                 }
+                .id(retentionRevision)
                 .onChange(of: imageBudgetMB) { _, _ in service.applyRetention() }
                 .disabled(service.isTemporary)
                 Text(String(format: s.clipboardHistoryImageBudgetCaptionFormat, unpinnedImageTotal))
@@ -205,6 +214,16 @@ struct ClipboardHistorySettings: View {
         }
     }
 
+    /// After the pick lands, so its question does not run inside the control's action.
+    private func changeRetention(_ change: @escaping (inout ClipboardHistoryRetentionPolicy) -> Void) {
+        DispatchQueue.main.async {
+            var next = service.retentionPolicy
+            change(&next)
+            ClipboardHistoryRetentionChange.apply(next)
+            retentionRevision &+= 1
+        }
+    }
+
     private func pickApplication() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
@@ -260,7 +279,8 @@ enum ClipboardHistoryTemporaryFlow {
         if outcome == .switched, reopenWindow { service.toggleWindow() }
     }
 
-    /// Each question and notice `toggle` shows; with `confirm`, also Cancel.
+    /// Each question and notice `toggle` and `ClipboardHistoryRetentionChange`
+    /// show; with `confirm`, also Cancel.
     static func alert(_ title: String, _ message: String, confirm: String?, style: NSAlert.Style) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = style
@@ -279,6 +299,43 @@ enum ClipboardHistoryTemporaryFlow {
 
     private static func inform(_ message: String) {
         _ = alert(L10n.shared.s.clipboardHistoryTemporaryTitle, message, confirm: nil, style: .warning).runModal()
+    }
+}
+
+/// A new retention period or image space from Settings. One that keeps less
+/// and deletes anything now asks first, with the count from the cleanup's
+/// own pass; if nothing can be counted the setting stays and nothing goes.
+enum ClipboardHistoryRetentionChange {
+    static func apply(_ next: ClipboardHistoryRetentionPolicy) {
+        let service = ClipboardHistoryService.shared
+        let current = service.retentionPolicy
+        guard next != current else { return }
+        let s = L10n.shared.s
+        guard let loss = service.retentionLoss(under: next) else {
+            _ = ClipboardHistoryTemporaryFlow.alert(s.clipboardHistoryRetentionUnchangedTitle,
+                                                    s.clipboardHistoryRetentionUncountable,
+                                                    confirm: nil, style: .warning).runModal()
+            return
+        }
+        let asks = next.lowers(from: current) && loss.entries > 0
+        if asks {
+            let alert = ClipboardHistoryTemporaryFlow.alert(
+                s.clipboardHistoryRetentionConfirmTitle,
+                String(format: s.clipboardHistoryRetentionConfirmMessageFormat, loss.entries, loss.images),
+                confirm: s.clipboardHistoryRetentionConfirm, style: .warning)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        let defaults = UserDefaults.standard
+        if next.period != current.period {
+            defaults.set(next.period.rawValue, forKey: DefaultsKey.clipboardHistoryRetentionDays)
+        }
+        if next.imageBudget != current.imageBudget {
+            defaults.set(next.imageBudget.rawValue, forKey: DefaultsKey.clipboardHistoryImageBudgetMB)
+        }
+        let removed = service.applyRetention()
+        if asks, removed != loss.entries {
+            DiagnosticsJournal.shared.record("clipboard history retention: confirmed \(loss.entries) to delete, deleted \(removed)")
+        }
     }
 }
 

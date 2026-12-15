@@ -416,6 +416,23 @@ enum ClipboardHistoryImageBudget: Int, CaseIterable, Identifiable {
 struct ClipboardHistoryRetentionPolicy: Equatable {
     var period: ClipboardHistoryRetention
     var imageBudget: ClipboardHistoryImageBudget
+
+    /// Keeps less than `old` somewhere: a shorter period or less image
+    /// space. Forever and Unlimited keep the most.
+    func lowers(from old: Self) -> Bool {
+        Self.reach(period.rawValue) < Self.reach(old.period.rawValue)
+            || Self.reach(imageBudget.rawValue) < Self.reach(old.imageBudget.rawValue)
+    }
+
+    /// Both settings store 0 for no limit.
+    private static func reach(_ stored: Int) -> Int { stored == 0 ? .max : stored }
+}
+
+/// What a retention pass deletes (`ClipboardHistoryRecords.retentionLoss`).
+struct ClipboardHistoryRetentionLoss: Equatable {
+    var entries: Int
+    /// Of `entries`, the pictures.
+    var images: Int
 }
 
 enum ClipboardHistoryStoreProblem: Equatable {
@@ -657,6 +674,21 @@ struct ClipboardHistoryRecords: Equatable {
     }
 
     mutating func applyRetention(_ policy: ClipboardHistoryRetentionPolicy, now: Date) {
+        let keep = retentionKeeps(policy, now: now)
+        let next = entries.filter { keep.contains($0.id) }
+        if next != entries { entries = next }
+    }
+
+    /// What `applyRetention` with the same policy and time deletes, from the
+    /// same pass, so a confirmation's number is the number that goes.
+    func retentionLoss(_ policy: ClipboardHistoryRetentionPolicy, now: Date) -> ClipboardHistoryRetentionLoss {
+        let keep = retentionKeeps(policy, now: now)
+        let gone = entries.filter { !keep.contains($0.id) }
+        return ClipboardHistoryRetentionLoss(entries: gone.count,
+                                             images: gone.filter { $0.content.blobName != nil }.count)
+    }
+
+    private func retentionKeeps(_ policy: ClipboardHistoryRetentionPolicy, now: Date) -> Set<UUID> {
         var remainingText = ClipboardHistoryStore.maxTextBytes
         var keep = Set<UUID>()
         for entry in entries where entry.isPinned {
@@ -700,8 +732,7 @@ struct ClipboardHistoryRecords: Equatable {
             keep.insert(entry.id)
             kept += 1
         }
-        let next = entries.filter { keep.contains($0.id) }
-        if next != entries { entries = next }
+        return keep
     }
 
     private static func textCost(_ entry: ClipboardHistoryEntry) -> Int {

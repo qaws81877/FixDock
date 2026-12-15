@@ -970,6 +970,11 @@ struct Strings {
     let clipboardHistoryRetentionDaysFormat: String
     let clipboardHistoryRetentionForever: String
     let clipboardHistoryRetentionCaption: String
+    let clipboardHistoryRetentionConfirmTitle: String
+    let clipboardHistoryRetentionConfirmMessageFormat: String
+    let clipboardHistoryRetentionConfirm: String
+    let clipboardHistoryRetentionUnchangedTitle: String
+    let clipboardHistoryRetentionUncountable: String
     let clipboardHistoryExcludedTitle: String
     let clipboardHistoryExcludedCaption: String
     let clipboardHistoryExcludedNone: String
@@ -2205,6 +2210,11 @@ struct Strings {
         clipboardHistoryRetentionDaysFormat: "%d days",
         clipboardHistoryRetentionForever: "Forever",
         clipboardHistoryRetentionCaption: "Pinned items are always kept. Up to 1,000 other items are kept, oldest removed first.",
+        clipboardHistoryRetentionConfirmTitle: "Delete items now?",
+        clipboardHistoryRetentionConfirmMessageFormat: "With this setting, %1$d items are deleted now (%2$d of them images). Pinned items stay.",
+        clipboardHistoryRetentionConfirm: "Change and Delete",
+        clipboardHistoryRetentionUnchangedTitle: "Setting not changed",
+        clipboardHistoryRetentionUncountable: "The history can't be read, so what this would delete can't be counted.",
         clipboardHistoryExcludedTitle: "Apps to skip",
         clipboardHistoryExcludedCaption: "Nothing you copy while one of these apps is in front is saved to the history.",
         clipboardHistoryExcludedNone: "No apps yet.",
