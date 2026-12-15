@@ -1130,7 +1130,8 @@ private struct ClipboardHistoryCommandPalette: View {
             }
             .padding(5)
         }
-        .frame(width: 290)
+        // Wide enough for the longest title, "Paste with Korean/English Keys Swapped".
+        .frame(width: 330)
         .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
