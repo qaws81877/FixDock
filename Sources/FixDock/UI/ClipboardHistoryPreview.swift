@@ -109,6 +109,52 @@ extension ClipboardHistoryFilter {
     }
 }
 
+extension ClipboardHistoryScope {
+    var symbol: String {
+        switch self {
+        case .history: return "clock"
+        case .pinned: return "pin"
+        }
+    }
+
+    func title(_ s: Strings) -> String {
+        switch self {
+        case .history: return s.clipboardHistoryScopeHistory
+        case .pinned: return s.clipboardHistoryScopePinned
+        }
+    }
+}
+
+extension ClipboardHistoryAge {
+    func label(_ s: Strings) -> String {
+        switch self {
+        case .now: return s.clipboardHistoryAgeNow
+        case .minutes(let n): return String(format: s.clipboardHistoryAgeMinutesFormat, n)
+        case .hours(let n): return String(format: s.clipboardHistoryAgeHoursFormat, n)
+        case .days(let n): return String(format: s.clipboardHistoryAgeDaysFormat, n)
+        case .weeks(let n): return String(format: s.clipboardHistoryAgeWeeksFormat, n)
+        case .months(let n): return String(format: s.clipboardHistoryAgeMonthsFormat, n)
+        case .years(let n): return String(format: s.clipboardHistoryAgeYearsFormat, n)
+        }
+    }
+}
+
+/// "5m", "3h": how long ago, kept current while the window is open.
+struct ClipboardHistoryAgeText: View {
+    let copiedAt: Date
+    let strings: Strings
+    var suffix: [String] = []
+
+    var body: some View {
+        // The schedule's date is the minute boundary before now, up to a
+        // minute early; it only says when to read the clock again.
+        TimelineView(.everyMinute) { _ in
+            Text(([ClipboardHistoryAge(copiedAt: copiedAt, now: Date()).label(strings)] + suffix)
+                .joined(separator: " · "))
+        }
+    }
+}
+
 extension ClipboardHistorySection {
     func title(_ s: Strings) -> String {
         switch self {
@@ -148,14 +194,18 @@ extension ClipboardHistoryColor {
     var swiftUIColor: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
 }
 
-struct ClipboardHistoryPreviewPane: View {
+/// The selected entry in full, with a footer line: where it came from, how
+/// long ago, and its size. The rest of what is known sits in the footer's
+/// help tag.
+struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     let item: ClipboardHistoryItem
     let media: ClipboardHistoryMedia
+    @ViewBuilder let accessory: () -> Accessory
     @ObservedObject private var l10n = L10n.shared
     @State private var file: (id: UUID, facts: ClipboardHistoryFileFacts?)?
     @State private var counts: (id: UUID, characters: Int, words: Int)?
 
-    private static let previewCharacters = 20_000
+    private static var previewCharacters: Int { 20_000 }
 
     private var s: Strings { l10n.s }
 
@@ -163,12 +213,14 @@ struct ClipboardHistoryPreviewPane: View {
         VStack(alignment: .leading, spacing: 0) {
             preview
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .padding(.top, 12)
                 .padding(.bottom, 10)
-            info
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+            Divider()
+            footer
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .padding(.vertical, 6)
         }
         .task(id: item.id) { await loadFacts() }
     }
@@ -176,6 +228,11 @@ struct ClipboardHistoryPreviewPane: View {
     private var fileFacts: ClipboardHistoryFileFacts? {
         guard let file, file.id == item.id else { return nil }
         return file.facts
+    }
+
+    private var itemCounts: (characters: Int, words: Int)? {
+        guard let counts, counts.id == item.id else { return nil }
+        return (counts.characters, counts.words)
     }
 
     @ViewBuilder
@@ -224,71 +281,66 @@ struct ClipboardHistoryPreviewPane: View {
         }
     }
 
-    private var info: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(s.clipboardHistoryInfoTitle)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 4)
-            ForEach(rows) { row in
-                Divider()
-                HStack(spacing: 6) {
-                    Text(row.title)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 12)
-                    if let icon = row.icon {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .frame(width: 14, height: 14)
-                    }
-                    Text(row.value)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
+    private var footer: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                if let source = item.entry.source {
+                    Image(nsImage: ClipboardHistorySourceApp.info(for: source).icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 15, height: 15)
                 }
-                .font(.system(size: 11.5))
-                .padding(.vertical, 5)
+                ClipboardHistoryAgeText(copiedAt: item.entry.copiedAt, strings: s, suffix: facts)
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
+            .help(details)
+            Spacer(minLength: 8)
+            accessory()
+        }
+        .frame(minHeight: 28)
+    }
+
+    private var locale: Locale { Locale(identifier: l10n.language.rawValue) }
+
+    /// Shown after the age: the character count, or a picture's or file's size.
+    private var facts: [String] {
+        switch item.entry.content {
+        case .text:
+            guard let characters = itemCounts?.characters else { return [] }
+            return [characters == 1 ? s.clipboardHistoryOneCharacter
+                    : String(format: s.clipboardHistoryCharactersFormat, characters.formatted(.number.locale(locale)))]
+        case .image(let ref):
+            return ["\(ref.pixelWidth)×\(ref.pixelHeight)", Self.bytes(ref.byteCount, locale: locale)]
+        case .file:
+            return [fileFacts?.kind, fileFacts?.byteCount.map { Self.bytes($0, locale: locale) }].compactMap { $0 }
         }
     }
 
-    private struct Row: Identifiable {
-        let id: Int
-        let title: String
-        let value: String
-        var icon: NSImage?
-    }
-
-    private var rows: [Row] {
+    /// The footer's help tag: one line per fact the footer has no room for.
+    private var details: String {
         let entry = item.entry
-        let locale = Locale(identifier: l10n.language.rawValue)
-        var rows: [Row] = []
-        func add(_ title: String, _ value: String?, icon: NSImage? = nil) {
+        var lines: [String] = []
+        func add(_ title: String, _ value: String?) {
             guard let value else { return }
-            rows.append(Row(id: rows.count, title: title, value: value, icon: icon))
+            lines.append("\(title): \(value)")
         }
         if let source = entry.source {
-            let app = ClipboardHistorySourceApp.info(for: source)
-            add(s.clipboardHistoryInfoSource, app.name, icon: app.icon)
+            add(s.clipboardHistoryInfoSource, ClipboardHistorySourceApp.info(for: source).name)
         }
+        add(s.clipboardHistoryInfoKind, item.kind.title(s))
         switch entry.content {
         case .text:
-            add(s.clipboardHistoryInfoKind, item.kind.title(s))
-            if item.kind == .text, let counts, counts.id == item.id {
-                add(s.clipboardHistoryInfoCharacters, counts.characters.formatted(.number.locale(locale)))
-                add(s.clipboardHistoryInfoWords, counts.words.formatted(.number.locale(locale)))
-            }
-        case .image(let ref):
-            add(s.clipboardHistoryInfoKind, item.kind.title(s))
-            add(s.clipboardHistoryInfoDimensions, "\(ref.pixelWidth)×\(ref.pixelHeight)")
-            add(s.clipboardHistoryInfoSize, Self.bytes(ref.byteCount, locale: locale))
+            add(s.clipboardHistoryInfoWords, itemCounts.map { $0.words.formatted(.number.locale(locale)) })
+        case .image:
+            break
         case .file(let file):
-            add(s.clipboardHistoryInfoKind, fileFacts?.kind ?? item.kind.title(s))
             add(s.clipboardHistoryInfoPath, (file.path as NSString).abbreviatingWithTildeInPath)
-            add(s.clipboardHistoryInfoSize, fileFacts?.byteCount.map { Self.bytes($0, locale: locale) })
         }
         add(s.clipboardHistoryInfoCopied, Self.copiedFormatter(locale).string(from: entry.copiedAt))
-        return rows
+        return lines.joined(separator: "\n")
     }
 
     private func loadFacts() async {
@@ -298,7 +350,7 @@ struct ClipboardHistoryPreviewPane: View {
             let facts = await media.facts(ref)
             guard !Task.isCancelled else { return }
             file = (id, facts)
-        case .text(let text) where item.kind == .text:
+        case .text(let text):
             let counted = await Task.detached(priority: .userInitiated) { () -> (Int, Int) in
                 var words = 0
                 text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, _ in
@@ -308,7 +360,7 @@ struct ClipboardHistoryPreviewPane: View {
             }.value
             guard !Task.isCancelled else { return }
             counts = (id, counted.0, counted.1)
-        default:
+        case .image:
             return
         }
     }
@@ -317,16 +369,19 @@ struct ClipboardHistoryPreviewPane: View {
         Int64(count).formatted(.byteCount(style: .file).locale(locale))
     }
 
-    private static var copiedFormatters: [String: DateFormatter] = [:]
-
     private static func copiedFormatter(_ locale: Locale) -> DateFormatter {
-        if let formatter = copiedFormatters[locale.identifier] { return formatter }
+        if let formatter = ClipboardHistoryCopiedFormatters.byLocale[locale.identifier] { return formatter }
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .medium
         formatter.doesRelativeDateFormatting = true
-        copiedFormatters[locale.identifier] = formatter
+        ClipboardHistoryCopiedFormatters.byLocale[locale.identifier] = formatter
         return formatter
     }
+}
+
+/// A generic view cannot hold static stored properties.
+private enum ClipboardHistoryCopiedFormatters {
+    static var byLocale: [String: DateFormatter] = [:]
 }
