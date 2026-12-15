@@ -344,8 +344,11 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     /// The row whose visible part holds `point`, in window coordinates.
     func row(at point: CGPoint) -> ClipboardHistoryItem? {
         rowMarkers.allObjects.lazy.compactMap { marker in
+            // `visibleRect` here is the list's visible area, not clipped to
+            // the marker, so the row's own bounds narrow it.
             guard let item = marker.item, marker.window != nil,
-                  marker.visibleRect.contains(marker.convert(point, from: nil)) else { return nil }
+                  marker.bounds.intersection(marker.visibleRect).contains(marker.convert(point, from: nil))
+            else { return nil }
             return item
         }.first
     }
