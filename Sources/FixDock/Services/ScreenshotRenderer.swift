@@ -33,12 +33,23 @@ enum ScreenshotRenderer {
     }
 
     /// Measures a text annotation's box for hit-testing and the inline editor.
-    static func textBounds(_ text: String, at origin: CGPoint, textSize: Int, scale: CGFloat) -> CGRect {
+    /// An outline reaches past the letters, so outlined text gets room for it.
+    static func textBounds(_ text: String, at origin: CGPoint, textSize: Int, scale: CGFloat,
+                           outlined: Bool = false) -> CGRect {
         let font = NSFont.systemFont(ofSize: fontSize(for: textSize, scale: scale), weight: .semibold)
         let measured = (text.isEmpty ? " " : text).size(withAttributes: [.font: font])
+        let outline = outlined ? outlineReach(fontSize: font.pointSize) * 2 : 0
         return CGRect(origin: origin,
-                      size: CGSize(width: ceil(measured.width) + 4, height: ceil(measured.height)))
+                      size: CGSize(width: ceil(measured.width + outline) + 4, height: ceil(measured.height + outline)))
     }
+
+    /// How far an outline reaches past the letters: half of its stroke.
+    static func outlineReach(fontSize: CGFloat) -> CGFloat {
+        fontSize * outlineStrokePercent / 200
+    }
+
+    /// The outline's stroke in percent of the font size, as AppKit takes it.
+    private static let outlineStrokePercent: CGFloat = 18
 
     // MARK: - Annotation pass
 
@@ -108,6 +119,9 @@ enum ScreenshotRenderer {
                 if annotation.id != editingID {
                     drawText(annotation, in: context, scale: scale, shadowsEnabled: shadows)
                 }
+            case .balloon:
+                drawBalloon(annotation, in: context, scale: scale, shadowsEnabled: shadows,
+                            showsText: annotation.id != editingID)
             case .sticker:
                 drawSticker(annotation, in: context, scale: scale, shadowsEnabled: shadows)
             case .counter:
@@ -175,8 +189,15 @@ enum ScreenshotRenderer {
         context.setLineWidth(annotation.stroke.width * scale)
         context.setLineJoin(.round)
         context.setLineCap(.round)
+        applyDash(annotation, in: context, width: annotation.stroke.width * scale)
         stroke()
         context.restoreGState()
+    }
+
+    private static func applyDash(_ annotation: ScreenshotSupport.Annotation, in context: CGContext,
+                                  width: CGFloat) {
+        guard annotation.dashed else { return }
+        context.setLineDash(phase: 0, lengths: ScreenshotSupport.dashLengths(for: width))
     }
 
     private static func drawLine(_ annotation: ScreenshotSupport.Annotation,
@@ -187,6 +208,7 @@ enum ScreenshotRenderer {
         context.setStrokeColor(color(annotation.color))
         context.setLineWidth(annotation.stroke.width * scale)
         context.setLineCap(.round)
+        applyDash(annotation, in: context, width: annotation.stroke.width * scale)
         context.beginPath()
         context.move(to: annotation.points[0])
         context.addLine(to: annotation.points[1])
@@ -202,6 +224,11 @@ enum ScreenshotRenderer {
         let start = annotation.points[0]
         let end = annotation.points[1]
         let width = annotation.stroke.width * scale
+        if annotation.dashed {
+            drawDashedArrow(annotation, from: start, to: end, width: width, in: context,
+                            scale: scale, shadowsEnabled: shadowsEnabled)
+            return
+        }
         context.saveGState()
         applyShadow(context, scale: scale, enabled: shadowsEnabled)
         context.setStrokeColor(color(annotation.color))
@@ -232,6 +259,7 @@ enum ScreenshotRenderer {
         context.setLineWidth(annotation.stroke.width * scale)
         context.setLineJoin(.round)
         context.setLineCap(.round)
+        applyDash(annotation, in: context, width: annotation.stroke.width * scale)
         context.beginPath()
         context.move(to: annotation.points[0])
         // Quadratic curves through midpoints smooth hand jitter without
@@ -269,10 +297,28 @@ enum ScreenshotRenderer {
         // NSAttributedString draws in an unflipped space; flip locally.
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        annotation.text.draw(at: CGPoint(x: annotation.rect.minX + 2, y: annotation.rect.minY),
-                             withAttributes: attributes)
+        let reach = annotation.outlined ? outlineReach(fontSize: font.pointSize) : 0
+        let origin = CGPoint(x: annotation.rect.minX + 2 + reach, y: annotation.rect.minY + reach)
+        if annotation.outlined {
+            // The outline first, with the shadow, then the letters over it,
+            // so the outline only ever shows outside them.
+            var outline = attributes
+            outline[.strokeColor] = outlineColor(for: annotation.color)
+            outline[.strokeWidth] = outlineStrokePercent
+            context.setLineJoin(.round)
+            annotation.text.draw(at: origin, withAttributes: outline)
+            attributes[.shadow] = nil
+        }
+        annotation.text.draw(at: origin, withAttributes: attributes)
         NSGraphicsContext.current = previous
         context.restoreGState()
+    }
+
+    /// Dark around light letters, white around the rest.
+    static func outlineColor(for id: ScreenshotSupport.ColorID) -> NSColor {
+        let c = id.components
+        let light = 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue > 0.55
+        return light ? NSColor(srgbRed: 0.09, green: 0.09, blue: 0.11, alpha: 1) : .white
     }
 
     /// A filled disc with a white ring and the number centered on it. The
@@ -326,6 +372,169 @@ enum ScreenshotRenderer {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         glyph.draw(at: origin, withAttributes: attributes)
         NSGraphicsContext.current = previous
+    }
+
+    /// A dashed arrow: the shaft in dashes, the heads whole, and one
+    /// shadow for all of it.
+    private static func drawDashedArrow(_ annotation: ScreenshotSupport.Annotation,
+                                        from start: CGPoint, to end: CGPoint, width: CGFloat,
+                                        in context: CGContext, scale: CGFloat, shadowsEnabled: Bool) {
+        let head = ScreenshotSupport.arrowHead(from: start, to: end, strokeWidth: width)
+        let base = CGPoint(x: (head.left.x + head.right.x) / 2, y: (head.left.y + head.right.y) / 2)
+        let shaft = CGMutablePath()
+        let heads = CGMutablePath()
+        var fillsHeads = false
+        switch annotation.arrowStyle {
+        case .filled:
+            shaft.addLines(between: [start, base])
+            heads.addLines(between: [head.left, end, head.right])
+            heads.closeSubpath()
+            fillsHeads = true
+        case .outline:
+            shaft.addLines(between: [start, base])
+            heads.addLines(between: [head.left, end, head.right])
+            heads.closeSubpath()
+        case .open:
+            shaft.addLines(between: [start, end])
+            heads.addLines(between: [head.left, end, head.right])
+        case .doubleEnded:
+            let tailHead = ScreenshotSupport.arrowHead(from: end, to: start, strokeWidth: width)
+            shaft.addLines(between: [start, end])
+            heads.addLines(between: [head.left, end, head.right])
+            heads.addLines(between: [tailHead.left, start, tailHead.right])
+        case .scribbly:
+            let geometry = ScreenshotSupport.scribblyArrowGeometry(from: start, to: end, strokeWidth: width,
+                                                                   seed: annotation.scribbleSeed)
+            shaft.addLines(between: geometry.shaft)
+            heads.addLines(between: geometry.leftWing)
+            heads.addLines(between: geometry.rightWing)
+        }
+        context.saveGState()
+        applyShadow(context, scale: scale, enabled: shadowsEnabled)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        context.setStrokeColor(color(annotation.color))
+        context.setFillColor(color(annotation.color))
+        context.setLineWidth(width)
+        context.setLineJoin(.round)
+        context.setLineCap(.round)
+        context.addPath(heads)
+        if fillsHeads {
+            context.drawPath(using: .fillStroke)
+        } else {
+            context.strokePath()
+        }
+        context.setLineDash(phase: 0, lengths: ScreenshotSupport.dashLengths(for: width))
+        context.addPath(shaft)
+        context.strokePath()
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    // MARK: - Speech balloon
+
+    /// Space between a balloon's outline and its words.
+    static func balloonPadding(body: CGRect, scale: CGFloat) -> CGSize {
+        let radius = balloonCornerRadius(body: body, scale: scale)
+        return CGSize(width: max(8 * scale, radius * 0.7), height: 6 * scale)
+    }
+
+    static func balloonCornerRadius(body: CGRect, scale: CGFloat) -> CGFloat {
+        min(16 * scale, min(body.width, body.height) / 2)
+    }
+
+    /// Where a balloon's words wrap.
+    static func balloonTextRect(body: CGRect, scale: CGFloat) -> CGRect {
+        let padding = balloonPadding(body: body, scale: scale)
+        return body.standardized.insetBy(dx: padding.width, dy: padding.height)
+    }
+
+    private static func balloonAttributes(_ annotation: ScreenshotSupport.Annotation,
+                                          scale: CGFloat) -> [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byWordWrapping
+        return [
+            .font: NSFont.systemFont(ofSize: fontSize(for: annotation.textSize, scale: scale), weight: .semibold),
+            .foregroundColor: balloonColors(annotation.color).text,
+            .paragraphStyle: paragraph,
+        ]
+    }
+
+    /// The body height that holds `text` wrapped at `width`.
+    static func balloonBodyHeight(for text: String, width: CGFloat, textSize: Int, scale: CGFloat) -> CGFloat {
+        let body = CGRect(x: 0, y: 0, width: width, height: 1000 * scale)
+        let inner = balloonTextRect(body: body, scale: scale)
+        let probe = ScreenshotSupport.Annotation(tool: .balloon, rect: body, text: text, textSize: textSize)
+        let measured = (text.isEmpty ? " " : text as NSString).boundingRect(
+            with: CGSize(width: max(1, inner.width), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: balloonAttributes(probe, scale: scale))
+        return ceil(measured.height) + balloonPadding(body: body, scale: scale).height * 2
+    }
+
+    /// White with an outline and words in the chosen colour; a white
+    /// balloon turns dark so it still shows. Yellow words would vanish on
+    /// white, so they are dark.
+    static func balloonColors(_ id: ScreenshotSupport.ColorID) -> (fill: CGColor, outline: CGColor, text: NSColor) {
+        let dark = NSColor(srgbRed: 0.09, green: 0.09, blue: 0.11, alpha: 1)
+        switch id {
+        case .white: return (dark.cgColor, color(.white), .white)
+        case .yellow: return (CGColor(gray: 1, alpha: 1), color(.yellow), dark)
+        default: return (CGColor(gray: 1, alpha: 1), color(id), nsColor(id))
+        }
+    }
+
+    /// The body and its tail as one outline, so one stroke draws both.
+    static func balloonPath(_ annotation: ScreenshotSupport.Annotation, scale: CGFloat) -> CGPath {
+        let body = annotation.rect.standardized
+        let radius = balloonCornerRadius(body: body, scale: scale)
+        let rounded = CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        guard let tip = annotation.points.first,
+              let tail = ScreenshotSupport.balloonTail(body: body, tip: tip)
+        else { return rounded }
+        let wedge = CGMutablePath()
+        wedge.addLines(between: [tail.baseStart, tail.tip, tail.baseEnd])
+        wedge.closeSubpath()
+        return rounded.union(wedge)
+    }
+
+    private static func drawBalloon(_ annotation: ScreenshotSupport.Annotation, in context: CGContext,
+                                    scale: CGFloat, shadowsEnabled: Bool, showsText: Bool) {
+        let body = annotation.rect.standardized
+        guard body.width > 0, body.height > 0 else { return }
+        let path = balloonPath(annotation, scale: scale)
+        let colors = balloonColors(annotation.color)
+        let outline = 2.5 * scale
+        context.saveGState()
+        applyShadow(context, scale: scale, enabled: shadowsEnabled)
+        context.setFillColor(colors.fill)
+        context.addPath(path)
+        context.fillPath()
+        context.restoreGState()
+        context.saveGState()
+        context.setStrokeColor(colors.outline)
+        context.setLineWidth(outline)
+        context.setLineJoin(.round)
+        context.setLineCap(.round)
+        applyDash(annotation, in: context, width: outline)
+        context.addPath(path)
+        context.strokePath()
+        context.restoreGState()
+        guard showsText, !annotation.text.isEmpty else { return }
+        let inner = balloonTextRect(body: body, scale: scale)
+        let attributes = balloonAttributes(annotation, scale: scale)
+        let measured = (annotation.text as NSString).boundingRect(
+            with: CGSize(width: max(1, inner.width), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: attributes)
+        let height = min(ceil(measured.height), inner.height)
+        let target = CGRect(x: inner.minX, y: inner.midY - height / 2, width: inner.width, height: height)
+        context.saveGState()
+        context.clip(to: body)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        (annotation.text as NSString).draw(with: target, options: [.usesLineFragmentOrigin],
+                                           attributes: attributes, context: nil)
+        NSGraphicsContext.current = previous
+        context.restoreGState()
     }
 
     private static func applyShadow(_ context: CGContext, scale: CGFloat, enabled: Bool) {
@@ -854,6 +1063,50 @@ enum ScreenshotRenderer {
 
     /// PNG carrying the picture's pixels per point as standard DPI, the same
     /// convention the system screenshot tool writes.
+    /// The formats this Mac can write, in the order Export offers them.
+    static var exportFormats: [ScreenshotSupport.ExportFormat] {
+        let writable = Set((CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? [])
+        return ScreenshotSupport.ExportFormat.allCases.filter { writable.contains($0.typeIdentifier) }
+    }
+
+    /// The picture at `percent` of its size in `format`. The DPI follows the
+    /// new size, so the file still opens at the same size on screen; JPEG
+    /// lays clear pixels on white.
+    static func exportData(from image: CGImage, scale: CGFloat,
+                           format: ScreenshotSupport.ExportFormat, percent: Int) -> Data? {
+        let original = CGSize(width: image.width, height: image.height)
+        let size = ScreenshotSupport.exportPixelSize(original, percent: percent)
+        var output = image
+        if size != original || !format.keepsTransparency {
+            guard let context = CGContext(
+                data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: format.keepsTransparency ? CGImageAlphaInfo.premultipliedLast.rawValue
+                    : CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return nil }
+            if !format.keepsTransparency {
+                context.setFillColor(CGColor(gray: 1, alpha: 1))
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(origin: .zero, size: size))
+            guard let resized = context.makeImage() else { return nil }
+            output = resized
+        }
+        let dpi = Double(scale) * 72 * Double(size.width / original.width)
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data, format.typeIdentifier as CFString, 1, nil)
+        else { return nil }
+        var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
+        if let quality = format.quality {
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
+        }
+        CGImageDestinationAddImage(destination, output, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+
     static func pngData(from image: CGImage, scale: CGFloat) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(

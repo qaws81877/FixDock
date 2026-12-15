@@ -618,6 +618,25 @@ struct Strings {
     let screenshotEditorBlurStrength: String
     let screenshotEditorSpotlightDim: String
     let screenshotEditorShadows: String
+    let screenshotEditorToolBalloon: String
+    let screenshotEditorDashed: String
+    let screenshotEditorTextOutline: String
+    let screenshotEditorDuplicate: String
+    let screenshotEditorCropRatio: String
+    let screenshotEditorCropRatioFree: String
+    let screenshotEditorCropRatioOriginal: String
+    let screenshotEditorCropRatioCustom: String
+    let screenshotEditorCropRatioWidth: String
+    let screenshotEditorCropRatioHeight: String
+    let screenshotEditorRotateLeft: String
+    let screenshotEditorRotateRight: String
+    let screenshotEditorFlipHorizontal: String
+    let screenshotEditorFlipVertical: String
+    let screenshotEditorExport: String
+    let screenshotEditorExportFormat: String
+    let screenshotEditorExportSize: String
+    let screenshotEditorExportNoTransparency: String
+    let screenshotEditorExportFailed: String
     let screenshotEditorCropApply: String
     let screenshotEditorToolExpandCanvas: String
     let screenshotEditorPastedImage: String
@@ -1735,6 +1754,25 @@ struct Strings {
         screenshotEditorBlurStrength: "Blur strength",
         screenshotEditorSpotlightDim: "Dim outside",
         screenshotEditorShadows: "Shadows",
+        screenshotEditorToolBalloon: "Speech balloon",
+        screenshotEditorDashed: "Dashed line",
+        screenshotEditorTextOutline: "Outlined text",
+        screenshotEditorDuplicate: "Duplicate",
+        screenshotEditorCropRatio: "Crop ratio",
+        screenshotEditorCropRatioFree: "Free",
+        screenshotEditorCropRatioOriginal: "Original",
+        screenshotEditorCropRatioCustom: "Custom…",
+        screenshotEditorCropRatioWidth: "Width",
+        screenshotEditorCropRatioHeight: "Height",
+        screenshotEditorRotateLeft: "Rotate left",
+        screenshotEditorRotateRight: "Rotate right",
+        screenshotEditorFlipHorizontal: "Flip horizontally",
+        screenshotEditorFlipVertical: "Flip vertically",
+        screenshotEditorExport: "Export…",
+        screenshotEditorExportFormat: "Format:",
+        screenshotEditorExportSize: "Size:",
+        screenshotEditorExportNoTransparency: "JPEG has no transparency, so clear areas turn white.",
+        screenshotEditorExportFailed: "Could not write the file.",
         screenshotEditorCropApply: "Crop",
         screenshotEditorToolExpandCanvas: "Expand canvas",
         screenshotEditorPastedImage: "Pasted image",
