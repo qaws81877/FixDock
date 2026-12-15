@@ -285,6 +285,24 @@ struct Strings {
     let snippetsCancelButton: String
     let snippetsCountFormat: String
     let snippetsCountSingularFormat: String
+    let snippetsKoreanVariablesHint: String
+    let snippetsCursorHint: String
+    let snippetsShareTitle: String
+    let snippetsShareCaption: String
+    let snippetsExportButton: String
+    let snippetsImportButton: String
+    let snippetsExportFailed: String
+    let snippetsImportInvalid: String
+    let snippetsImportNewer: String
+    let snippetsImportConfirmTitleFormat: String
+    let snippetsImportAddedFormat: String
+    let snippetsImportOffFormat: String
+    let snippetsImportSameFormat: String
+    let snippetsImportSkippedFormat: String
+    let snippetsImportKeepsFormat: String
+    let snippetsImportConfirm: String
+    let snippetsImportNothing: String
+    let snippetsImportSafetyFailed: String
     let featureMediaName: String
     let featureMediaSummary: String
     let mediaIntro: String
@@ -600,6 +618,25 @@ struct Strings {
     let screenshotEditorBlurStrength: String
     let screenshotEditorSpotlightDim: String
     let screenshotEditorShadows: String
+    let screenshotEditorToolBalloon: String
+    let screenshotEditorDashed: String
+    let screenshotEditorTextOutline: String
+    let screenshotEditorDuplicate: String
+    let screenshotEditorCropRatio: String
+    let screenshotEditorCropRatioFree: String
+    let screenshotEditorCropRatioOriginal: String
+    let screenshotEditorCropRatioCustom: String
+    let screenshotEditorCropRatioWidth: String
+    let screenshotEditorCropRatioHeight: String
+    let screenshotEditorRotateLeft: String
+    let screenshotEditorRotateRight: String
+    let screenshotEditorFlipHorizontal: String
+    let screenshotEditorFlipVertical: String
+    let screenshotEditorExport: String
+    let screenshotEditorExportFormat: String
+    let screenshotEditorExportSize: String
+    let screenshotEditorExportNoTransparency: String
+    let screenshotEditorExportFailed: String
     let screenshotEditorCropApply: String
     let screenshotEditorToolExpandCanvas: String
     let screenshotEditorPastedImage: String
@@ -1401,6 +1438,24 @@ struct Strings {
         snippetsCancelButton: "Cancel",
         snippetsCountFormat: "%d snippets",
         snippetsCountSingularFormat: "%d snippet",
+        snippetsKoreanVariablesHint: "Korean dates, in Korean on any Mac: {{date-ko}}, {{weekday-ko}}, or a format after a colon, like {{date-ko:M월 d일 (E)}}.",
+        snippetsCursorHint: "{{cursor}} puts the cursor there once the text is in. The space, Tab or Return typed after the trigger is then left out.",
+        snippetsShareTitle: "Share snippets",
+        snippetsShareCaption: "Export saves every snippet to one file. Import adds the snippets you don't have yet and changes none of yours; one whose trigger you already use comes in turned off.",
+        snippetsExportButton: "Export Snippets…",
+        snippetsImportButton: "Import Snippets…",
+        snippetsExportFailed: "The snippets could not be exported.",
+        snippetsImportInvalid: "This is not a FixDock snippets file.",
+        snippetsImportNewer: "This file is from a newer FixDock. Update FixDock to import it.",
+        snippetsImportConfirmTitleFormat: "Import snippets from “%@”?",
+        snippetsImportAddedFormat: "New: %d",
+        snippetsImportOffFormat: "New, turned off because the trigger is already used: %d",
+        snippetsImportSameFormat: "Already here: %d",
+        snippetsImportSkippedFormat: "Skipped, empty or unreadable: %d",
+        snippetsImportKeepsFormat: "Your snippets stay as they are. A copy of them is saved first in %@.",
+        snippetsImportConfirm: "Import",
+        snippetsImportNothing: "Nothing new to import.",
+        snippetsImportSafetyFailed: "Your snippets could not be copied first, so nothing was imported.",
         featureMediaName: "Media",
         featureMediaSummary: "Compress images and videos by hand.",
         mediaIntro: "Compress images and videos when you choose to. Everything happens on this Mac, and the originals are never changed.",
@@ -1716,6 +1771,25 @@ struct Strings {
         screenshotEditorBlurStrength: "Blur strength",
         screenshotEditorSpotlightDim: "Dim outside",
         screenshotEditorShadows: "Shadows",
+        screenshotEditorToolBalloon: "Speech balloon",
+        screenshotEditorDashed: "Dashed line",
+        screenshotEditorTextOutline: "Outlined text",
+        screenshotEditorDuplicate: "Duplicate",
+        screenshotEditorCropRatio: "Crop ratio",
+        screenshotEditorCropRatioFree: "Free",
+        screenshotEditorCropRatioOriginal: "Original",
+        screenshotEditorCropRatioCustom: "Custom…",
+        screenshotEditorCropRatioWidth: "Width",
+        screenshotEditorCropRatioHeight: "Height",
+        screenshotEditorRotateLeft: "Rotate left",
+        screenshotEditorRotateRight: "Rotate right",
+        screenshotEditorFlipHorizontal: "Flip horizontally",
+        screenshotEditorFlipVertical: "Flip vertically",
+        screenshotEditorExport: "Export…",
+        screenshotEditorExportFormat: "Format:",
+        screenshotEditorExportSize: "Size:",
+        screenshotEditorExportNoTransparency: "JPEG has no transparency, so clear areas turn white.",
+        screenshotEditorExportFailed: "Could not write the file.",
         screenshotEditorCropApply: "Crop",
         screenshotEditorToolExpandCanvas: "Expand canvas",
         screenshotEditorPastedImage: "Pasted image",

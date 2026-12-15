@@ -329,6 +329,19 @@ enum TextSnippetSupport {
         String(raw.filter { !$0.isWhitespace }.prefix(maxTriggerLength))
     }
 
+    /// The shortest trigger the editor saves.
+    static let minTriggerLength = 2
+
+    /// Whether two snippets answer to the same typing: the same trigger, or
+    /// the same apart from capitals when either ignores them. The editor
+    /// refuses such a trigger, and an import brings such a snippet in off.
+    static func triggersConflict(_ lhs: TextSnippet, _ rhs: TextSnippet) -> Bool {
+        if lhs.ignoresCase || rhs.ignoresCase {
+            return lhs.trigger.compare(rhs.trigger, options: .caseInsensitive) == .orderedSame
+        }
+        return lhs.trigger == rhs.trigger
+    }
+
     /// The typing buffer after one insertion. Anything beyond the limit
     /// slides off the front; the buffer only ever needs to hold the longest
     /// possible trigger.
@@ -516,12 +529,69 @@ enum TextSnippetSupport {
         return before.compare(typed, options: .caseInsensitive) == .orderedSame ? deleteCount + 1 : deleteCount
     }
 
-    /// Replaces the dynamic variables. Unknown {{tags}} pass through
-    /// untouched, so a typo stays visible instead of vanishing silently.
+    /// Where the caret goes once the text is in. Only the first one counts;
+    /// any later ones are dropped.
+    static let cursorMarker = "{{cursor}}"
+
+    /// The replacement as it goes in: its variables filled in and the cursor
+    /// marker taken out.
     static func expand(_ replacement: String,
                        date: Date,
                        clipboard: String?,
                        locale: Locale = .current) -> String {
+        expansion(replacement, date: date, clipboard: clipboard, locale: locale).text
+    }
+
+    /// The replacement as it goes in, and `caretSteps`: how many characters
+    /// of it follow the cursor marker, the left-arrow presses that put the
+    /// caret there afterwards (0 without a marker). The text on each side of
+    /// the marker is filled in on its own, so a value that holds the marker's
+    /// spelling (copied text) never moves the caret.
+    static func expansion(_ replacement: String,
+                          date: Date,
+                          clipboard: String?,
+                          locale: Locale = .current) -> (text: String, caretSteps: Int) {
+        guard let marker = replacement.range(of: cursorMarker) else {
+            return (filled(replacement, date: date, clipboard: clipboard, locale: locale), 0)
+        }
+        let head = filled(String(replacement[..<marker.lowerBound]), date: date, clipboard: clipboard, locale: locale)
+        let tail = filled(replacement[marker.upperBound...].replacingOccurrences(of: cursorMarker, with: ""),
+                          date: date, clipboard: clipboard, locale: locale)
+        return (head + tail, tail.count)
+    }
+
+    /// Left arrow, `kVK_LeftArrow`.
+    private static let leftArrowKeyCode: UInt16 = 0x7B
+
+    /// The left-arrow presses that take the caret back over `caretSteps`
+    /// characters, as the executor's own output after the text. Plain
+    /// arrows: a Shift still held would select instead. Empty for a snippet
+    /// without the marker, so its output is what it always was.
+    static func caretReturn(_ caretSteps: Int) -> [OutputEvent] {
+        Array(repeating: .key(KeyStroke(keyCode: leftArrowKeyCode, rawFlags: 0)), count: max(0, caretSteps))
+    }
+
+    /// What the typed path posts after its erase: the text, the delimiter
+    /// that completed the trigger, then the caret's way back.
+    static func typedOutput(_ text: String, trailing: KeyStroke?, caretSteps: Int) -> [OutputEvent] {
+        var events = OutputEvent.typing(text)
+        if let trailing { events.append(.key(trailing)) }
+        return events + caretReturn(caretSteps)
+    }
+
+    /// Whether the snippet puts the caret somewhere in its text. The
+    /// delimiter that completed it is then not typed after the text: the
+    /// person goes on typing at the marker.
+    static func placesCursor(_ replacement: String) -> Bool {
+        replacement.contains(cursorMarker)
+    }
+
+    /// Replaces the dynamic variables. Unknown {{tags}} pass through
+    /// untouched, so a typo stays visible instead of vanishing silently.
+    private static func filled(_ replacement: String,
+                               date: Date,
+                               clipboard: String?,
+                               locale: Locale) -> String {
         guard replacement.contains("{{") else { return replacement }
         let dateFormatter = DateFormatter()
         dateFormatter.locale = locale
@@ -533,13 +603,32 @@ enum TextSnippetSupport {
         timeFormatter.timeStyle = .short
         let dateText = dateFormatter.string(from: date)
         let timeText = timeFormatter.string(from: date)
-        let expanded = replacement
+        var expanded = replacement
             .replacingOccurrences(of: "{{date}}", with: dateText)
             .replacingOccurrences(of: "{{time}}", with: timeText)
             .replacingOccurrences(of: "{{datetime}}", with: "\(dateText) \(timeText)")
+        for (token, pattern) in koreanTokens where expanded.contains(token) {
+            expanded = expanded.replacingOccurrences(of: token,
+                                                     with: koreanFormatter(pattern).string(from: date))
+        }
         // The clipboard goes in last so pasted text is never re-expanded.
         return expandingFormattedDates(expanded, date: date, locale: locale)
             .replacingOccurrences(of: "{{clipboard}}", with: clipboard ?? "")
+    }
+
+    /// The Korean date variables, spelled in Korean whatever the Mac's
+    /// language: {{date-ko}} is "2026년 12월 15일", {{weekday-ko}} is "화요일".
+    /// {{date-ko:pattern}} takes a pattern like {{date:pattern}}, so
+    /// {{date-ko:M월 d일 (E)}} is "12월 15일 (화)".
+    private static let koreanTokens = [("{{date-ko}}", "y년 M월 d일"), ("{{weekday-ko}}", "EEEE")]
+    private static let koreanPatternPrefix = "{{date-ko:"
+
+    private static func koreanFormatter(_ pattern: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = pattern
+        return formatter
     }
 
     /// The date variables also take an explicit pattern after a colon, in the
@@ -571,8 +660,18 @@ enum TextSnippetSupport {
         while let start = rest.range(of: "{{") {
             result += rest[..<start.lowerBound]
             let tail = rest[start.lowerBound...]
-            guard let close = tail.range(of: "}}"),
-                  let match = formattedPattern(in: tail[..<close.lowerBound]) else {
+            guard let close = tail.range(of: "}}") else {
+                result += "{{"
+                rest = rest[start.upperBound...]
+                continue
+            }
+            let tag = tail[..<close.lowerBound]
+            if tag.hasPrefix(koreanPatternPrefix), tag.count > koreanPatternPrefix.count {
+                result += koreanFormatter(String(tag.dropFirst(koreanPatternPrefix.count))).string(from: date)
+                rest = rest[close.upperBound...]
+                continue
+            }
+            guard let match = formattedPattern(in: tag) else {
                 result += "{{"
                 rest = rest[start.upperBound...]
                 continue
@@ -650,6 +749,135 @@ enum TextSnippetSupport {
     }
 }
 
+/// Snippets on their own in a file, to carry to another Mac or hand to a
+/// colleague without the rest of the settings: the file format, parsing a
+/// file someone picked and the rule for adding it to the snippets already
+/// here. Pure; the panels, alerts and the write live in
+/// `TextSnippetsBundleFlow`. Shaped like `SettingsBackup`, as JSON because a
+/// snippet already is.
+enum TextSnippetBundle {
+    static let format = "fixdock-snippets"
+    static let formatVersion = 1
+
+    private struct Document: Encodable {
+        let format: String
+        let formatVersion: Int
+        let appVersion: String
+        let exportedAt: Date
+        let snippets: [TextSnippet]
+    }
+
+    /// Every snippet, on or off, as stored.
+    static func exportData(_ snippets: [TextSnippet], appVersion: String, exportedAt: Date) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(Document(format: format, formatVersion: formatVersion, appVersion: appVersion,
+                                           exportedAt: exportedAt, snippets: snippets))
+    }
+
+    /// "FixDock-Snippets-2026-12-15.json", for the save panel.
+    static func exportFileName(on date: Date) -> String {
+        "FixDock-Snippets-\(stamp(date, "yyyy-MM-dd")).json"
+    }
+
+    /// The copy of the snippets written before an import.
+    static func safetyFileName(at date: Date) -> String {
+        "FixDock-Snippets-before-import-\(stamp(date, "yyyy-MM-dd-HHmmss")).json"
+    }
+
+    private static func stamp(_ date: Date, _ pattern: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = pattern
+        return formatter.string(from: date)
+    }
+
+    struct Contents: Equatable {
+        let snippets: [TextSnippet]
+        /// Entries this FixDock cannot read, such as an option from a newer
+        /// one. They are counted, never dropped without a word.
+        let unreadable: Int
+    }
+
+    enum ParseError: Error, Equatable {
+        case notJSON
+        case notFixDockSnippets
+        case unsupportedVersion
+    }
+
+    static func parse(_ data: Data) -> Result<Contents, ParseError> {
+        guard let document = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return .failure(.notJSON) }
+        guard document["format"] as? String == format else { return .failure(.notFixDockSnippets) }
+        // A version this FixDock does not know came from a newer one.
+        guard document["formatVersion"] as? Int == formatVersion else { return .failure(.unsupportedVersion) }
+        guard let entries = document["snippets"] as? [Any] else { return .failure(.notFixDockSnippets) }
+        var snippets: [TextSnippet] = []
+        for entry in entries {
+            guard JSONSerialization.isValidJSONObject(entry),
+                  let data = try? JSONSerialization.data(withJSONObject: entry),
+                  let snippet = try? JSONDecoder().decode(TextSnippet.self, from: data)
+            else { continue }
+            snippets.append(snippet)
+        }
+        return .success(Contents(snippets: snippets, unreadable: entries.count - snippets.count))
+    }
+
+    /// What an import does to the snippets here.
+    struct Merge: Equatable {
+        /// The snippets here, unchanged and in their order, then the ones
+        /// the file adds.
+        let snippets: [TextSnippet]
+        /// Added as they were in the file.
+        let added: Int
+        /// Added switched off: their trigger answers to the same typing as a
+        /// snippet here or one added before them.
+        let addedOff: Int
+        /// Left out: a snippet with the same trigger, text and options is
+        /// already here, so importing a file twice adds nothing.
+        let alreadyHere: Int
+        /// Left out: no trigger of at least `minTriggerLength` characters, or
+        /// no text. The editor would not save them either.
+        let invalid: Int
+
+        var adds: Bool { added + addedOff > 0 }
+    }
+
+    /// The import rule. A snippet here is never changed or removed; a
+    /// snippet from the file is added unless the same one is already here,
+    /// switched off when its trigger conflicts, so typing keeps doing what it
+    /// did and nothing from the file is lost. It takes a new id when its id
+    /// is already used.
+    static func merge(_ imported: [TextSnippet], into existing: [TextSnippet],
+                      newID: () -> UUID = UUID.init) -> Merge {
+        var result = existing
+        var added = 0, addedOff = 0, alreadyHere = 0, invalid = 0
+        for original in imported {
+            var snippet = original
+            snippet.trigger = TextSnippetSupport.sanitizedTrigger(snippet.trigger)
+            guard snippet.trigger.count >= TextSnippetSupport.minTriggerLength, !snippet.replacement.isEmpty else {
+                invalid += 1
+                continue
+            }
+            if result.contains(where: { $0.trigger == snippet.trigger && $0.replacement == snippet.replacement
+                                        && $0.expansion == snippet.expansion && $0.ignoresCase == snippet.ignoresCase }) {
+                alreadyHere += 1
+                continue
+            }
+            if result.contains(where: { $0.id == snippet.id }) { snippet.id = newID() }
+            if snippet.enabled, result.contains(where: { TextSnippetSupport.triggersConflict($0, snippet) }) {
+                snippet.enabled = false
+                addedOff += 1
+            } else {
+                added += 1
+            }
+            result.append(snippet)
+        }
+        return Merge(snippets: result, added: added, addedOff: addedOff, alreadyHere: alreadyHere, invalid: invalid)
+    }
+}
+
 /// Text snippets as a tool of the shared typing tap: the matching above,
 /// answered as a plan the tap's executor runs.
 struct SnippetConsumer {
@@ -699,12 +927,15 @@ struct SnippetConsumer {
                                                        swallowed: "",
                                                        swallowedAsTyped: "")
             guard let match = result.match else { return result.completed ? .passAndForget : .pass }
+            // A snippet that places the caret keeps its delimiter out, so
+            // the caret lands on its marker, not one character past it.
+            let keepsDelimiter = !TextSnippetSupport.placesCursor(match.snippet.replacement)
             return .claim(ReplacementPlan(steps: [.snippet(SnippetInsert(
                 deleteCount: match.deleteCount,
                 typedTrigger: match.typedTrigger,
                 template: match.snippet.replacement,
-                trailing: key.stroke,
-                trailingText: key.typed,
+                trailing: keepsDelimiter ? key.stroke : nil,
+                trailingText: keepsDelimiter ? key.typed : "",
                 failure: KeyStroke(keyCode: key.stroke.keyCode, rawFlags: 0),
                 shownLength: HangulTwoSet.composedLength(chunk.typedText.suffix(match.snippet.trigger.count))))]))
         case .text(let key):

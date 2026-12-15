@@ -301,6 +301,15 @@ struct ScreenshotEditorView: View {
         }
         cg.stroke(box)
         cg.setLineDash(phase: 0, lengths: [])
+        if selected.tool == .balloon, let tip = selected.points.first {
+            // The tail's tip is a grip of its own.
+            let grip = CGRect(x: tip.x - 4.5 * scale, y: tip.y - 4.5 * scale, width: 9 * scale, height: 9 * scale)
+            cg.setFillColor(CGColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1))
+            cg.fillEllipse(in: grip)
+            cg.setStrokeColor(CGColor(gray: 1, alpha: 1))
+            cg.strokeEllipse(in: grip)
+            cg.setStrokeColor(CGColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 0.9))
+        }
         if selected.tool.resizesWithHandles {
             for handle in ScreenshotSupport.Handle.allCases {
                 let position = handle.position(in: selected.rect)
@@ -490,6 +499,10 @@ struct ScreenshotEditorView: View {
     @ViewBuilder
     private func textEditorOverlay(zoom: CGFloat) -> some View {
         if let editingID = model.editingTextID,
+           let annotation = model.annotations.first(where: { $0.id == editingID }),
+           annotation.tool == .balloon {
+            balloonEditor(annotation, zoom: zoom)
+        } else if let editingID = model.editingTextID,
            let annotation = model.annotations.first(where: { $0.id == editingID }) {
             let fontSize = max(11, ScreenshotRenderer.fontSize(for: annotation.textSize, scale: model.scale) * zoom)
             TextField(s.screenshotEditorTextPlaceholder, text: $editingText)
@@ -515,6 +528,36 @@ struct ScreenshotEditorView: View {
                 .onSubmit { model.commitText(editingID, text: editingText) }
                 .onExitCommand { model.commitText(editingID, text: editingText) }
         }
+    }
+
+    /// A balloon's words are typed where they will sit: centered in its
+    /// body, wrapping at its width, over the balloon itself.
+    private func balloonEditor(_ annotation: ScreenshotSupport.Annotation, zoom: CGFloat) -> some View {
+        let editingID = annotation.id
+        let inner = ScreenshotRenderer.balloonTextRect(body: annotation.rect, scale: model.scale)
+        let fontSize = max(11, ScreenshotRenderer.fontSize(for: annotation.textSize, scale: model.scale) * zoom)
+        let pad = model.backdropPaddingPixels
+        let width = max(60, inner.width * zoom)
+        return TextField(s.screenshotEditorTextPlaceholder, text: $editingText, axis: .vertical)
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.center)
+            .font(.system(size: fontSize, weight: .semibold))
+            .foregroundStyle(Color(nsColor: ScreenshotRenderer.balloonColors(annotation.color).text))
+            .focused($textFieldFocused)
+            .frame(width: width)
+            .fixedSize(horizontal: false, vertical: true)
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1)
+                .padding(-3))
+            .offset(x: (inner.minX + pad) * zoom,
+                    y: (inner.midY + pad) * zoom - fontSize * 0.65)
+            .id(editingID)
+            .onAppear {
+                editingText = annotation.text
+                DispatchQueue.main.async { textFieldFocused = true }
+            }
+            .onSubmit { model.commitText(editingID, text: editingText) }
+            .onExitCommand { model.commitText(editingID, text: editingText) }
     }
 
     private func commitEditingTextIfNeeded() {
@@ -677,6 +720,10 @@ struct ScreenshotEditorView: View {
                     commitEditingTextIfNeeded()
                     controller.saveAs()
                 }
+                Button(s.screenshotEditorExport + "  (⌘E)") {
+                    commitEditingTextIfNeeded()
+                    controller.export()
+                }
             } label: {
                 Text(s.screenshotPreviewSave)
             } primaryAction: {
@@ -732,7 +779,7 @@ struct ScreenshotEditorView: View {
 
     private var showsColorControls: Bool {
         switch model.tool {
-        case .arrow, .line, .rect, .ellipse, .freehand, .highlight, .text, .counter, .redact:
+        case .arrow, .line, .rect, .ellipse, .freehand, .highlight, .text, .counter, .redact, .balloon:
             return true
         case .select:
             guard let selected = selectedAnnotation else { return false }
@@ -742,8 +789,20 @@ struct ScreenshotEditorView: View {
         }
     }
 
-    /// Text takes a point size where shapes take a thickness.
-    private var showsTextSizeControls: Bool { controlsApply(to: .text) }
+    /// Text and balloons take a point size where shapes take a thickness.
+    private var showsTextSizeControls: Bool { controlsApply(to: .text) || controlsApply(to: .balloon) }
+
+    /// Strokes that can be dashed, for the active tool or the picked mark.
+    private var showsDashControl: Bool {
+        model.tool.canDash || (model.tool == .select && selectedAnnotation?.tool.canDash == true)
+    }
+
+    private var showsOutlineControl: Bool { controlsApply(to: .text) }
+
+    /// Shown whenever there is a mark to copy, dimmed until one is picked.
+    private var showsDuplicateControl: Bool {
+        model.annotations.contains { $0.id != model.draftID }
+    }
 
     /// A picked region keeps the dim control, so its strength changes
     /// without going back to the tool.
@@ -830,7 +889,23 @@ struct ScreenshotEditorView: View {
                         ForEach(ScreenshotSupport.StrokeID.allCases, id: \.self) { strokeGlyph($0) }
                     }
                 }
+                if showsDashControl {
+                    ScreenshotEditorStyleToggle(symbol: "square.dashed", title: s.screenshotEditorDashed,
+                                                isOn: model.dashed) { model.dashed.toggle() }
+                }
+                if showsOutlineControl {
+                    ScreenshotEditorStyleToggle(symbol: "character", title: s.screenshotEditorTextOutline,
+                                                isOn: model.textOutlined) { model.textOutlined.toggle() }
+                }
                 Divider().frame(height: 16)
+            }
+            if showsDuplicateControl {
+                iconButton("plus.square.on.square", s.screenshotEditorDuplicate + "  (⌘D)",
+                           enabled: selectedAnnotation != nil) {
+                    commitEditingTextIfNeeded()
+                    model.duplicateSelected()
+                }
+                if !showsLayerControls { Divider().frame(height: 16) }
             }
             if showsLayerControls {
                 layerButton(.backward, symbol: "square.2.layers.3d.bottom.filled",
@@ -850,6 +925,8 @@ struct ScreenshotEditorView: View {
 
     private var cropBar: some View {
         HStack(spacing: 8) {
+            ScreenshotEditorCropControls(model: model)
+            Divider().frame(height: 16)
             Button(s.screenshotEditorCancel) {
                 model.tool = .select
             }

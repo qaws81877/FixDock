@@ -77,9 +77,28 @@ struct TextSnippetsSettings: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.snippetsVariablesHint)
                     Text(s.snippetsVariablesCaption)
+                    Text(s.snippetsKoreanVariablesHint)
+                    Text(s.snippetsCursorHint)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
+
+            if let snippets {
+                Section {
+                    Text(s.snippetsShareCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Button(s.snippetsExportButton) { TextSnippetsBundleFlow.export(snippets) }
+                            .disabled(snippets.isEmpty)
+                        Button(s.snippetsImportButton) {
+                            if let merged = TextSnippetsBundleFlow.importFile(into: snippets) { persist(merged) }
+                        }
+                    }
+                } header: {
+                    Text(s.snippetsShareTitle)
+                }
             }
         }
         .formStyle(.grouped)
@@ -119,6 +138,13 @@ struct TextSnippetsSettings: View {
     private func setEnabled(_ on: Bool, id: UUID) {
         guard var list = snippets,
               let index = list.firstIndex(where: { $0.id == id }) else { return }
+        // One imported switched off because its trigger is taken opens in
+        // the editor, which asks for another trigger, instead of coming on
+        // beside the snippet that already answers to it.
+        if on, list.contains(where: { $0.id != id && $0.enabled && TextSnippetSupport.triggersConflict($0, list[index]) }) {
+            editing = list[index]
+            return
+        }
         list[index].enabled = on
         persist(list)
     }
@@ -197,16 +223,15 @@ private struct SnippetEditor: View {
     }
 
     private var triggerTooShort: Bool {
-        sanitizedTrigger.count < 2
+        sanitizedTrigger.count < TextSnippetSupport.minTriggerLength
     }
 
+    /// The import's conflict rule, so a snippet imported switched off cannot
+    /// be saved with its trigger as it is.
     private var duplicateTrigger: Bool {
-        others.contains { other in
-            if snippet.ignoresCase || other.ignoresCase {
-                return other.trigger.compare(sanitizedTrigger, options: .caseInsensitive) == .orderedSame
-            }
-            return other.trigger == sanitizedTrigger
-        }
+        var candidate = snippet
+        candidate.trigger = sanitizedTrigger
+        return others.contains { TextSnippetSupport.triggersConflict($0, candidate) }
     }
 
     var body: some View {
@@ -231,9 +256,14 @@ private struct SnippetEditor: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.12))
                         )
-                    Text(s.snippetsVariablesHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Group {
+                        Text(s.snippetsVariablesHint)
+                        Text(s.snippetsKoreanVariablesHint)
+                        Text(s.snippetsCursorHint)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .formStyle(.columns)
