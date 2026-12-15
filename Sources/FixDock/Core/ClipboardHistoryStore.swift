@@ -737,6 +737,72 @@ enum ClipboardHistoryUndoOutcome: Equatable {
     case nothing
 }
 
+/// Which history a store holds. Temporary history has a folder of its own
+/// beside the history file, with its own file and image folder, so nothing
+/// done to it (ending it included) ever writes the history's file or touches
+/// its pictures.
+enum ClipboardHistoryGeneration: Equatable {
+    case history
+    case temporary
+
+    static let temporaryFolderName = "TemporaryClipboardHistory"
+
+    func fileURL(in container: URL?) -> URL? {
+        switch self {
+        case .history: return container?.appendingPathComponent(ClipboardHistoryStore.fileName)
+        case .temporary:
+            return container?.appendingPathComponent(Self.temporaryFolderName, isDirectory: true)
+                .appendingPathComponent(ClipboardHistoryStore.fileName)
+        }
+    }
+}
+
+/// Whether temporary history is on: `Mode` in its folder holds "on", written
+/// durably, so a relaunch or a crash keeps the mode. Anything else (absent,
+/// unreadable, other bytes) reads as off, which shows the history and leaves
+/// temporary history on disk as it is: only ending it deletes anything.
+enum ClipboardHistoryTemporaryMode {
+    private static let fileName = "Mode"
+    private static let on = Data("on".utf8)
+    private static let off = Data("off".utf8)
+
+    private static func url(in container: URL?) -> URL? {
+        container?.appendingPathComponent(ClipboardHistoryGeneration.temporaryFolderName, isDirectory: true)
+            .appendingPathComponent(fileName)
+    }
+
+    static func isOn(in container: URL?) -> Bool {
+        guard let url = url(in: container) else { return false }
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 16 else { return false }
+        return (try? Data(contentsOf: url)) == on
+    }
+
+    /// False, and the mode as it was, when it could not be written.
+    static func set(_ isOn: Bool, in container: URL?) -> Bool {
+        guard let container, let url = url(in: container) else { return false }
+        guard PrivateFileStore.createDirectory(at: url.deletingLastPathComponent(), container: container) else {
+            return false
+        }
+        return PrivateFileStore.writeDurably(isOn ? on : off, to: url)
+    }
+}
+
+/// Why ending temporary history deleted nothing.
+enum ClipboardHistoryDiscardOutcome: Equatable {
+    /// Every entry went, pins too, and the pictures only they used.
+    case discarded(entries: Int)
+    /// Not a temporary history store: the history is never discarded.
+    case notTemporary
+    /// The file could not be read, or there is no file at all (no container).
+    case unavailable
+    /// The file on disk does not hold what is shown, so what would go is not
+    /// known for sure.
+    case notOnDisk
+    /// The empty file did not land; the pictures stay.
+    case notWritten
+}
+
 /// Proof that a history file write landed durably, carrying the image names
 /// of the snapshot that was saved. The only way to ask
 /// `ClipboardHistoryBlobs` to delete anything; made once, in `persist()`.
@@ -771,6 +837,7 @@ final class ClipboardHistoryStore {
     static let maxEncodedBytes = 96 * 1_024 * 1_024
 
     let fileURL: URL?
+    let generation: ClipboardHistoryGeneration
     private(set) var state: State
     /// Bumped on every change to the entries, saves that trimmed them
     /// included, so caches keyed on it cannot outlive what they describe.
@@ -804,10 +871,11 @@ final class ClipboardHistoryStore {
 
     var imageLocator: ClipboardImageLocator? { blobs?.locator }
 
-    init(fileURL: URL?,
+    init(fileURL: URL?, generation: ClipboardHistoryGeneration = .history,
          persistQueue: DispatchQueue = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history",
                                                      qos: .utility)) {
         self.fileURL = fileURL
+        self.generation = generation
         self.persistQueue = persistQueue
         let state = Self.read(fileURL: fileURL)
         self.state = state
@@ -926,6 +994,40 @@ final class ClipboardHistoryStore {
             persist()
         }
         persistQueue.sync {}
+    }
+
+    /// Ending temporary history, once the owner confirmed it: every entry
+    /// goes, pins too, and a save of the empty file lands before the image
+    /// sweep takes the pictures in this store's own folder. Deletes nothing
+    /// unless all hold (the deletion guard for temporary history):
+    /// 1. This store holds temporary history, and its file sits in the
+    ///    temporary folder, never the history's.
+    /// 2. It is ready, so the file was read whole (or is absent with no
+    ///    pictures beside it).
+    /// 3. After pending saves land, the file read again from disk holds the
+    ///    same entries as memory, so this is not a store running on a copy
+    ///    in memory or on a file changed or damaged since it was read.
+    /// The empty file is read back too; when it did not land, `notWritten`.
+    func discardTemporary() -> ClipboardHistoryDiscardOutcome {
+        precondition(Thread.isMainThread)
+        guard generation == .temporary else { return .notTemporary }
+        guard let fileURL, case .ready = state else { return .unavailable }
+        guard fileURL.deletingLastPathComponent().lastPathComponent == ClipboardHistoryGeneration.temporaryFolderName
+        else { return .notTemporary }
+        flush()
+        guard case .ready(let onDisk) = Self.read(fileURL: fileURL),
+              onDisk.entries.map(\.id) == entries.map(\.id) else { return .notOnDisk }
+        let count = entries.count
+        removals.removeAll()
+        state = .ready(ClipboardHistoryRecords(entries: []))
+        revision &+= 1
+        // Saved even when it held nothing, so the sweep also takes a picture
+        // whose entry never reached the file.
+        saveScheduled = false
+        persist()
+        persistQueue.sync {}
+        guard case .ready(let after) = Self.read(fileURL: fileURL), after.entries.isEmpty else { return .notWritten }
+        return .discarded(entries: count)
     }
 
     /// `done` runs on main once every image write queued so far has landed,

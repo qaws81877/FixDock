@@ -39,6 +39,31 @@ struct ClipboardHistorySettings: View {
             }
 
             Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.clipboardHistoryTemporaryTitle)
+                        if service.isTemporary {
+                            Label(s.clipboardHistoryTemporaryOn, systemImage: "clock.badge.exclamationmark")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text(s.clipboardHistoryTemporaryOff)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button(service.isTemporary ? s.clipboardHistoryTemporaryEnd : s.clipboardHistoryTemporaryStart) {
+                        ClipboardHistoryTemporaryFlow.toggle()
+                    }
+                    .disabled(!service.isTemporary && !enabled)
+                }
+                Text(s.clipboardHistoryTemporaryCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 ShortcutRecorderRow(role: .clipboardHistory, title: s.clipboardHistoryShortcut,
                                     enabledKey: DefaultsKey.clipboardHistoryShortcutEnabled)
                     .disabled(!enabled)
@@ -62,9 +87,11 @@ struct ClipboardHistorySettings: View {
                     ForEach(ClipboardHistoryRetention.allCases) { Text($0.label(s)).tag($0.rawValue) }
                 }
                 .onChange(of: retentionDays) { _, _ in service.applyRetention() }
+                .disabled(service.isTemporary)
                 Text(s.clipboardHistoryRetentionCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                temporaryLockedLine(s.clipboardHistoryTemporaryLocked)
             }
 
             Section {
@@ -76,9 +103,11 @@ struct ClipboardHistorySettings: View {
                     ForEach(ClipboardHistoryImageBudget.allCases) { Text($0.label(s)).tag($0.rawValue) }
                 }
                 .onChange(of: imageBudgetMB) { _, _ in service.applyRetention() }
+                .disabled(service.isTemporary)
                 Text(String(format: s.clipboardHistoryImageBudgetCaptionFormat, unpinnedImageTotal))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                temporaryLockedLine(s.clipboardHistoryTemporaryLocked)
             }
 
             Section {
@@ -149,7 +178,7 @@ struct ClipboardHistorySettings: View {
                 Button(s.clipboardHistoryClearUnpinned, role: .destructive) {
                     confirmation = service.unpinnedSnapshot
                 }
-                .disabled(service.storeProblem != nil || service.unpinnedSnapshot.isEmpty)
+                .disabled(service.isTemporary || service.storeProblem != nil || service.unpinnedSnapshot.isEmpty)
                 .confirmationDialog(String(format: s.clipboardHistoryClearConfirmFormat, confirmation?.count ?? 0),
                                     isPresented: Binding(get: { confirmation != nil },
                                                          set: { if !$0 { confirmation = nil } }),
@@ -159,10 +188,21 @@ struct ClipboardHistorySettings: View {
                         confirmation = nil
                     }
                 }
+                temporaryLockedLine(s.clipboardHistoryTemporaryClearLocked)
             }
         }
         .formStyle(.grouped)
         .onAppear { permissions.refresh() }
+    }
+
+    /// Why a control is off while temporary history is on.
+    @ViewBuilder
+    private func temporaryLockedLine(_ text: String) -> some View {
+        if service.isTemporary {
+            Label(text, systemImage: "lock.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
     }
 
     private func pickApplication() {
@@ -185,6 +225,60 @@ struct ClipboardHistorySettings: View {
             return total + ref.byteCount
         }
         return Int64(bytes).formatted(.byteCount(style: .file).locale(Locale(identifier: l10n.language.rawValue)))
+    }
+}
+
+/// Starting and ending temporary history, the same from the menu bar menu,
+/// the history window's actions and Settings. Ending always asks first, with
+/// what it deletes; an open editor is offered "Close and Switch".
+enum ClipboardHistoryTemporaryFlow {
+    /// `reopenWindow`: started from the history window, which closes for the
+    /// questions and opens again on the other history.
+    static func toggle(reopenWindow: Bool = false) {
+        let service = ClipboardHistoryService.shared
+        let s = L10n.shared.s
+        service.hideWindow()
+        NSApp.activate()
+        if service.isSwitchBlocked {
+            guard ask(s.clipboardHistoryTemporaryEditorsTitle, s.clipboardHistoryTemporaryEditorsMessage,
+                      confirm: s.clipboardHistoryTemporaryCloseAndSwitch, style: .informational) else { return }
+            service.closeEditors()
+            // An editor with unsaved changes asks its owner; the switch waits.
+            guard !service.isSwitchBlocked else { return }
+        }
+        let outcome: ClipboardHistoryService.TemporarySwitch
+        if let counts = service.temporaryCounts {
+            guard ask(s.clipboardHistoryTemporaryEndTitle,
+                      String(format: s.clipboardHistoryTemporaryEndMessageFormat, counts.entries, counts.pins),
+                      confirm: s.clipboardHistoryTemporaryEndConfirm, style: .warning) else { return }
+            outcome = service.endTemporary()
+            if outcome == .failed { inform(s.clipboardHistoryTemporaryEndFailed) }
+        } else {
+            outcome = service.beginTemporary()
+            if outcome == .failed { inform(s.clipboardHistoryTemporaryStartFailed) }
+        }
+        if outcome == .switched, reopenWindow { service.toggleWindow() }
+    }
+
+    /// Each question and notice `toggle` shows; with `confirm`, also Cancel.
+    static func alert(_ title: String, _ message: String, confirm: String?, style: NSAlert.Style) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = style
+        alert.messageText = title
+        alert.informativeText = message
+        if let confirm {
+            alert.addButton(withTitle: confirm)
+            alert.addButton(withTitle: L10n.shared.s.clipboardHistoryTemporaryCancel)
+        }
+        return alert
+    }
+
+    private static func ask(_ title: String, _ message: String, confirm: String, style: NSAlert.Style) -> Bool {
+        alert(title, message, confirm: confirm, style: style).runModal() == .alertFirstButtonReturn
+    }
+
+    private static func inform(_ message: String) {
+        _ = alert(L10n.shared.s.clipboardHistoryTemporaryTitle, message, confirm: nil, style: .warning).runModal()
     }
 }
 

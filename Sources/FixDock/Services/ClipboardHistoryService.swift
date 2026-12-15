@@ -28,6 +28,10 @@ final class ClipboardHistoryService: ObservableObject {
     /// Text in images: consented to, switched on, and the history recording.
     @Published private(set) var readsImageText = false
 
+    /// Temporary history is on: the history and its pins stay on disk as they
+    /// are, out of sight, and new copies go to temporary history until it ends.
+    @Published private(set) var isTemporary = false
+
     var entries: [ClipboardHistoryEntry] { store.entries }
     var imageLocator: ClipboardImageLocator? { store.imageLocator }
     var storeProblem: ClipboardHistoryStoreProblem? { store.problem }
@@ -51,7 +55,12 @@ final class ClipboardHistoryService: ObservableObject {
     private static let urlType = NSPasteboard.PasteboardType("public.url")
     private static let gifType = NSPasteboard.PasteboardType("com.compuserve.gif")
 
-    private let store: ClipboardHistoryStore
+    private let historyStore: ClipboardHistoryStore
+    /// Set while temporary history is on.
+    private var temporaryStore: ClipboardHistoryStore?
+    /// The one everything reads and writes: temporary history while it is
+    /// on, so the history's file is not written meanwhile.
+    private var store: ClipboardHistoryStore { temporaryStore ?? historyStore }
     private var window: ClipboardHistoryWindow?
     /// The last change count accounted for: this service's reads and every
     /// FixDock write reported through `ownWriteSettled`.
@@ -82,9 +91,16 @@ final class ClipboardHistoryService: ObservableObject {
     private let imageTextReader = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.image-text",
                                                 qos: .utility)
 
+    /// A launch keeps temporary history on and deletes nothing: only
+    /// `endTemporary`, after the owner confirmed it, does.
     private init() {
-        store = ClipboardHistoryStore(fileURL: PrivateFileStore.containerURL?
-            .appendingPathComponent(ClipboardHistoryStore.fileName))
+        let container = PrivateFileStore.containerURL
+        historyStore = ClipboardHistoryStore(fileURL: ClipboardHistoryGeneration.history.fileURL(in: container))
+        if ClipboardHistoryTemporaryMode.isOn(in: container) {
+            temporaryStore = ClipboardHistoryStore(fileURL: ClipboardHistoryGeneration.temporary.fileURL(in: container),
+                                                   generation: .temporary)
+            isTemporary = true
+        }
         Self.live = self
     }
 
@@ -378,10 +394,99 @@ final class ClipboardHistoryService: ObservableObject {
         mutate { $0.applyRetention(policy, now: now) }
     }
 
-    /// An entry open in the editor stays, whatever was confirmed.
+    /// An entry open in the editor stays, whatever was confirmed. Not while
+    /// temporary history is on: ending it is how that is emptied.
     func clearUnpinned(confirmed: [UUID: Date]) {
+        guard !isTemporary else { return NSSound.beep() }
         let editing = editingIDs
         mutate { $0.clearUnpinned(confirmed: confirmed.filter { !editing.contains($0.key) }) }
+    }
+
+    // MARK: Temporary history
+
+    enum TemporarySwitch: Equatable {
+        case switched
+        /// An entry is open in an editor, whose save would land in the other
+        /// history, or Text Snippets settings are open; `closeEditors()` first.
+        case editorsOpen
+        /// Nothing changed: temporary history could not be read or written.
+        case failed
+    }
+
+    /// What ending temporary history deletes; nil while it is off.
+    var temporaryCounts: (entries: Int, pins: Int)? {
+        guard isTemporary else { return nil }
+        let entries = entries
+        return (entries.count, entries.filter(\.isPinned).count)
+    }
+
+    /// What keeps a switch waiting: an editor opened from the history, or
+    /// the Text Snippets page of Settings on screen.
+    var isSwitchBlocked: Bool { !editingIDs.isEmpty || snippetSettingsWindow != nil }
+
+    private var snippetSettingsWindow: NSWindow? {
+        guard case .feature(let page) = SettingsNavigator.shared.destination, page.feature == .textSnippets
+        else { return nil }
+        return NSApp.windows.first { $0 is SettingsWindow && $0.isVisible }
+    }
+
+    /// The history's last change lands first; its file is not written again
+    /// until temporary history ends.
+    func beginTemporary() -> TemporarySwitch {
+        guard !isTemporary else { return .switched }
+        guard !isSwitchBlocked else { return .editorsOpen }
+        let container = PrivateFileStore.containerURL
+        historyStore.endUndo()
+        historyStore.flush()
+        let temporary = ClipboardHistoryStore(fileURL: ClipboardHistoryGeneration.temporary.fileURL(in: container),
+                                              generation: .temporary)
+        guard temporary.problem == nil, ClipboardHistoryTemporaryMode.set(true, in: container) else {
+            NSSound.beep()
+            return .failed
+        }
+        switchStore(to: temporary)
+        return .switched
+    }
+
+    /// After the owner confirmed it: temporary history's entries, pins and
+    /// pictures go (`ClipboardHistoryStore.discardTemporary`, which refuses
+    /// unless it is sure what goes) and the history comes back as it was.
+    func endTemporary() -> TemporarySwitch {
+        guard let temporaryStore else { return .switched }
+        guard !isSwitchBlocked else { return .editorsOpen }
+        guard case .discarded = temporaryStore.discardTemporary() else {
+            NSSound.beep()
+            return .failed
+        }
+        // Not written means on after a relaunch, with nothing in it.
+        _ = ClipboardHistoryTemporaryMode.set(false, in: PrivateFileStore.containerURL)
+        switchStore(to: nil)
+        return .switched
+    }
+
+    /// "Close and switch": Settings showing Text Snippets close, and each
+    /// editor opened from the history closes as its own Close would, so a
+    /// changed text still asks first. A picture with unsaved changes comes
+    /// forward instead, for its owner to keep or drop. The switch waits
+    /// until none is left open.
+    func closeEditors() {
+        snippetSettingsWindow?.performClose(nil)
+        for editor in editors.values { editor.panel.performClose(nil) }
+        for editor in imageEditors.values {
+            if editor.model.isDirty { editor.bringToFront() } else { editor.closeWithoutAsking() }
+        }
+    }
+
+    private func switchStore(to temporary: ClipboardHistoryStore?) {
+        objectWillChange.send()
+        temporaryStore = temporary
+        isTemporary = temporary != nil
+        index.clear()
+        resultsCache = nil
+        imageTextQueue.cancelAll()
+        noticeGeneration &+= 1
+        removalNotice = nil
+        syncWithPreferences()
     }
 
     private func mutate(_ change: (inout ClipboardHistoryRecords) -> Void) {

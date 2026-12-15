@@ -1135,6 +1135,24 @@ struct Strings {
     let clipboardHistoryPinNamePlaceholder: String
     let clipboardHistoryPinNameHint: String
     let clipboardHistoryInfoPinName: String
+    let clipboardHistoryTemporaryTitle: String
+    let clipboardHistoryTemporaryOn: String
+    let clipboardHistoryTemporaryOff: String
+    let clipboardHistoryTemporaryStart: String
+    let clipboardHistoryTemporaryEnd: String
+    let clipboardHistoryTemporaryCaption: String
+    let clipboardHistoryTemporaryBadgeHelp: String
+    let clipboardHistoryTemporaryLocked: String
+    let clipboardHistoryTemporaryClearLocked: String
+    let clipboardHistoryTemporaryEndTitle: String
+    let clipboardHistoryTemporaryEndMessageFormat: String
+    let clipboardHistoryTemporaryEndConfirm: String
+    let clipboardHistoryTemporaryCancel: String
+    let clipboardHistoryTemporaryEditorsTitle: String
+    let clipboardHistoryTemporaryEditorsMessage: String
+    let clipboardHistoryTemporaryCloseAndSwitch: String
+    let clipboardHistoryTemporaryStartFailed: String
+    let clipboardHistoryTemporaryEndFailed: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2350,6 +2368,24 @@ struct Strings {
         clipboardHistoryPinNamePlaceholder: "Name shown for this pin",
         clipboardHistoryPinNameHint: "↵ save · esc cancel · leave empty to remove",
         clipboardHistoryInfoPinName: "Name",
+        clipboardHistoryTemporaryTitle: "Temporary History",
+        clipboardHistoryTemporaryOn: "Temporary history is on",
+        clipboardHistoryTemporaryOff: "Off",
+        clipboardHistoryTemporaryStart: "Start Temporary History",
+        clipboardHistoryTemporaryEnd: "End Temporary History…",
+        clipboardHistoryTemporaryCaption: "For screen sharing or a demo. While it is on, your history and pins stay as they are, out of sight, and what you copy goes only to a separate temporary history, where you can pin too. Ending it deletes every temporary item and pin with their pictures and brings your history back. It stays on through a restart until you end it.",
+        clipboardHistoryTemporaryBadgeHelp: "What you copy now goes only to temporary history. Your history and pins come back when it ends.",
+        clipboardHistoryTemporaryLocked: "Can't change while temporary history is on.",
+        clipboardHistoryTemporaryClearLocked: "Not while temporary history is on: ending it deletes the temporary items.",
+        clipboardHistoryTemporaryEndTitle: "End temporary history?",
+        clipboardHistoryTemporaryEndMessageFormat: "%1$d temporary items, %2$d of them pinned, and their pictures will be deleted. Your history and pins come back as they were.\n\nUnlike Clear Unpinned Items, this also deletes the temporary pins.",
+        clipboardHistoryTemporaryEndConfirm: "Delete and End",
+        clipboardHistoryTemporaryCancel: "Cancel",
+        clipboardHistoryTemporaryEditorsTitle: "Close the open editors?",
+        clipboardHistoryTemporaryEditorsMessage: "Temporary history starts and ends only with no history item open in an editor and Text Snippets settings closed. An editor with unsaved changes asks first.",
+        clipboardHistoryTemporaryCloseAndSwitch: "Close and Switch",
+        clipboardHistoryTemporaryStartFailed: "Couldn't start temporary history: its file can't be read or written. Nothing was changed.",
+        clipboardHistoryTemporaryEndFailed: "Temporary history couldn't be read back for sure, so nothing was deleted and it stays on.",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",
