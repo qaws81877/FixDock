@@ -244,7 +244,8 @@ final class ClipboardHistoryWindow {
         service.perform(action, on: selected)
     }
 
-    /// Command-E: one text, in its own editor window.
+    /// Command-E: one text in its own editor window, or one picture in the
+    /// screenshot editor.
     private func edit() {
         guard model.picks.isEmpty, let selected = model.selected,
               ClipboardHistoryAction.edit.applies(to: selected.entry.content) else { return NSSound.beep() }
@@ -994,7 +995,7 @@ private struct ClipboardHistoryRow: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
             }
-            if item.entry.original != nil {
+            if item.entry.original != nil || item.entry.imageOriginal != nil {
                 Image(systemName: "pencil")
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(.secondary)

@@ -155,6 +155,40 @@ struct ClipboardTextOriginal: Equatable {
     fileprivate var stored: Stored { Stored(v: Self.version, text: text, editedAt: editedAt) }
 }
 
+/// The picture an image entry held before it was first changed in the
+/// screenshot editor. Its file stays beside the edit's, referenced like any
+/// entry's picture, so the detail can show it. Stored as an optional
+/// `imageOriginal` object with its own version inside the version 2 envelope,
+/// like `original` for text: an older FixDock ignores the key, and this one
+/// reads an object it does not understand as no original.
+struct ClipboardImageOriginal: Equatable {
+    let image: ClipboardImageRef
+    /// When the picture last changed in the editor.
+    let editedAt: Date
+
+    static let version = 1
+
+    fileprivate struct Stored: Codable {
+        let v: Int
+        var image: ClipboardImageRef?
+        var editedAt: Date?
+    }
+
+    /// Nil for anything but this version's shape.
+    fileprivate init?(_ stored: Stored) {
+        guard stored.v == Self.version, let image = stored.image, let editedAt = stored.editedAt else { return nil }
+        self.image = image
+        self.editedAt = editedAt
+    }
+
+    fileprivate init(image: ClipboardImageRef, editedAt: Date) {
+        self.image = image
+        self.editedAt = editedAt
+    }
+
+    fileprivate var stored: Stored { Stored(v: Self.version, image: image, editedAt: editedAt) }
+}
+
 /// Why an edit was not kept. `saved` and `unchanged` keep the editor's text.
 enum ClipboardHistoryEditOutcome: Equatable {
     case saved
@@ -163,6 +197,7 @@ enum ClipboardHistoryEditOutcome: Equatable {
     /// The entry left the history meanwhile.
     case missing
     case notText
+    case notImage
     /// Nothing but space and line breaks.
     case empty
     /// Longer than the history keeps (`ClipboardHistoryStore.maxCharacters`).
@@ -175,7 +210,8 @@ enum ClipboardHistoryEditOutcome: Equatable {
 
 struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     let id: UUID
-    /// Only an edit (`setEditedText`) replaces it, and only for text.
+    /// Only an edit (`setEditedText`, `setEditedImage`) replaces it, and only
+    /// with content of the same kind.
     fileprivate(set) var content: ClipboardHistoryContent
     var copiedAt: Date
     var pinnedAt: Date?
@@ -185,8 +221,17 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     /// Text only: what was copied, once the text was changed in the editor;
     /// nil while the entry holds what was copied.
     fileprivate(set) var original: ClipboardTextOriginal?
+    /// Pictures only: what was copied, once the picture was changed in the
+    /// screenshot editor; nil while the entry holds what was copied.
+    fileprivate(set) var imageOriginal: ClipboardImageOriginal?
 
     var isPinned: Bool { pinnedAt != nil }
+
+    /// The image files this entry needs: its picture, and the one it was
+    /// edited from.
+    var blobNames: [ClipboardBlobName] {
+        [content.blobName, imageOriginal?.image.name].compactMap { $0 }
+    }
 
     var text: String? {
         if case .text(let text) = content { return text }
@@ -214,7 +259,8 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     }
 
     fileprivate init(id: UUID, content: ClipboardHistoryContent, copiedAt: Date, pinnedAt: Date?, source: String?,
-                     imageText: ClipboardImageText? = nil, original: ClipboardTextOriginal? = nil) {
+                     imageText: ClipboardImageText? = nil, original: ClipboardTextOriginal? = nil,
+                     imageOriginal: ClipboardImageOriginal? = nil) {
         self.id = id
         self.content = content
         self.copiedAt = copiedAt
@@ -222,12 +268,13 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         self.source = source
         self.imageText = imageText
         self.original = original
+        self.imageOriginal = imageOriginal
     }
 
     private enum Kind: String, Codable { case text, image, file }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, text, image, file, copiedAt, pinnedAt, source, imageText, original
+        case id, kind, text, image, file, copiedAt, pinnedAt, source, imageText, original, imageOriginal
     }
 
     init(from decoder: Decoder) throws {
@@ -263,6 +310,13 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         } else {
             original = nil
         }
+        if case .image(let current) = content,
+           let stored = try? container.decodeIfPresent(ClipboardImageOriginal.Stored.self, forKey: .imageOriginal),
+           let kept = ClipboardImageOriginal(stored), kept.image.name != current.name {
+            imageOriginal = kept
+        } else {
+            imageOriginal = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -287,6 +341,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         }
         if case .text = content, let original {
             try container.encode(original.stored, forKey: .original)
+        }
+        if case .image = content, let imageOriginal {
+            try container.encode(imageOriginal.stored, forKey: .imageOriginal)
         }
     }
 }
@@ -368,7 +425,7 @@ struct ClipboardHistoryRecords: Equatable {
     }
 
     var referencedBlobNames: Set<ClipboardBlobName> {
-        Set(entries.compactMap(\.content.blobName))
+        Set(entries.flatMap(\.blobNames))
     }
 
     fileprivate mutating func insert(_ content: ClipboardHistoryContent, source: String?, now: Date) {
@@ -385,7 +442,7 @@ struct ClipboardHistoryRecords: Equatable {
             keptSource = source ?? existing.source
             entries.insert(ClipboardHistoryEntry(id: id, content: existing.content, copiedAt: now,
                                                  pinnedAt: nil, source: keptSource, imageText: existing.imageText,
-                                                 original: existing.original),
+                                                 original: existing.original, imageOriginal: existing.imageOriginal),
                            at: unpinnedIndex(for: now))
             return
         }
@@ -504,6 +561,25 @@ struct ClipboardHistoryRecords: Equatable {
         return .saved
     }
 
+    /// The screenshot editor's picture becomes the entry's, in place, as
+    /// `setEditedText` does for text: its date, pin and source stay, and the
+    /// first edit keeps the copied picture as the original. What was read
+    /// from the old picture goes, so the new one is read.
+    mutating func setEditedImage(_ image: ClipboardImageRef, for id: UUID, now: Date) -> ClipboardHistoryEditOutcome {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return .missing }
+        guard case .image(let current) = entries[index].content else { return .notImage }
+        guard image.name != current.name else { return .unchanged }
+        var next = entries
+        let original = next[index].imageOriginal?.image ?? current
+        next[index].content = .image(image)
+        next[index].imageText = nil
+        next[index].imageOriginal = image.name == original.name
+            ? nil : ClipboardImageOriginal(image: original, editedAt: now)
+        if next[index].isPinned, !ClipboardHistoryStore.pinnedEntriesFit(next) { return .pinsFull }
+        entries = next
+        return .saved
+    }
+
     /// The option was turned off: nothing read from a picture stays.
     mutating func clearImageText() {
         for index in entries.indices where entries[index].imageText != nil {
@@ -538,12 +614,14 @@ struct ClipboardHistoryRecords: Equatable {
         for entry in recent {
             if kept >= ClipboardHistoryRetention.recentCap { break }
             if case .image(let ref) = entry.content {
+                // An edited picture keeps its original's file too.
+                let cost = ref.byteCount + (entry.imageOriginal?.image.byteCount ?? 0)
                 if let left = remainingImages {
-                    guard !imagesFull, ref.byteCount <= left else {
+                    guard !imagesFull, cost <= left else {
                         imagesFull = true
                         continue
                     }
-                    remainingImages = left - ref.byteCount
+                    remainingImages = left - cost
                 }
             } else {
                 let cost = Self.textCost(entry)
@@ -579,7 +657,7 @@ struct ClipboardHistoryRemoval: Equatable {
         self.entries = entries
     }
 
-    var blobNames: Set<ClipboardBlobName> { Set(entries.compactMap(\.content.blobName)) }
+    var blobNames: Set<ClipboardBlobName> { Set(entries.flatMap(\.blobNames)) }
 }
 
 enum ClipboardHistoryUndoOutcome: Equatable {
@@ -704,6 +782,23 @@ final class ClipboardHistoryStore {
             }
         }
         return ran
+    }
+
+    /// The screenshot editor's picture for an entry (`setEditedImage`). Its
+    /// bytes are queued as `record` queues a copy's: in this same main turn,
+    /// ahead of every save that will name them. The original's file is
+    /// already referenced, so no sweep can take it meanwhile.
+    func setEditedImage(_ payload: ClipboardImagePayload, for id: UUID, now: Date) -> ClipboardHistoryEditOutcome {
+        precondition(Thread.isMainThread)
+        var outcome = ClipboardHistoryEditOutcome.unavailable
+        mutate { outcome = $0.setEditedImage(payload.ref, for: id, now: now) }
+        if outcome == .saved, let blobs, let fileURL {
+            persistQueue.async {
+                guard Self.ensureHistoryFile(at: fileURL) else { return }
+                blobs.put(payload)
+            }
+        }
+        return outcome
     }
 
     /// The guard. Runs `change` and schedules a save only while `.ready`;
@@ -928,7 +1023,7 @@ final class ClipboardHistoryStore {
             switch entry.content {
             case .text(let text): return total + 512 + text.utf8.count + (entry.original?.storedBytes ?? 0)
             case .file(let file): return total + 512 + file.path.utf8.count
-            case .image: return total + 512 + (entry.imageText?.storedBytes ?? 0)
+            case .image: return total + (entry.imageOriginal == nil ? 512 : 1_024) + (entry.imageText?.storedBytes ?? 0)
             }
         }
         guard rawBound > limit / 6 else { return true }
