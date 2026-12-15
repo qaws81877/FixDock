@@ -1009,6 +1009,12 @@ struct Strings {
     let clipboardHistoryCharactersFormat: String
     let clipboardHistoryExpand: String
     let clipboardHistoryShowList: String
+    let clipboardHistoryRemovedOne: String
+    let clipboardHistoryRemovedFormat: String
+    let clipboardHistoryRestoredOne: String
+    let clipboardHistoryRestoredFormat: String
+    let clipboardHistoryUndo: String
+    let clipboardHistoryUndoPinsFull: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2098,6 +2104,12 @@ struct Strings {
         clipboardHistoryCharactersFormat: "%@ characters",
         clipboardHistoryExpand: "Expand",
         clipboardHistoryShowList: "Show List",
+        clipboardHistoryRemovedOne: "1 item deleted",
+        clipboardHistoryRemovedFormat: "%@ items deleted",
+        clipboardHistoryRestoredOne: "1 item restored",
+        clipboardHistoryRestoredFormat: "%@ items restored",
+        clipboardHistoryUndo: "Undo",
+        clipboardHistoryUndoPinsFull: "Can't undo yet: the pinned items are full. Unpin some, then press ⌘Z again.",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",
