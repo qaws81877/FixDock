@@ -5,7 +5,8 @@
 import Foundation
 
 /// Text snippets: typing a trigger replaces it with its expansion, with
-/// {{date}}, {{time}}, {{datetime}} and {{clipboard}} filled in. This service
+/// {{date}}, {{time}}, {{datetime}}, {{clipboard}} and the Korean dates
+/// filled in (`TextSnippetSupport.expansion`). This service
 /// only turns the preferences into what the shared typing tap matches
 /// against; the tap and the typing live in `TypingTap`, and off means
 /// nothing lives. Requires Accessibility (the tap).

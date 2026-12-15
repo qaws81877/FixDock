@@ -17,6 +17,11 @@ struct ClipboardHistorySettings: View {
     @AppStorage(DefaultsKey.clipboardHistoryRecordsMedia) private var recordsMedia = true
     @AppStorage(DefaultsKey.clipboardHistoryImageBudgetMB) private var imageBudgetMB =
         ClipboardHistoryImageBudget.default.rawValue
+    @AppStorage(DefaultsKey.clipboardHistoryJoinSeparator) private var joinSeparator =
+        ClipboardHistorySeparator.default.rawValue
+    @AppStorage(DefaultsKey.clipboardHistoryJoinCustom) private var joinCustom = ""
+    @AppStorage(DefaultsKey.clipboardHistoryJoinCustomOwnLine) private var joinCustomOwnLine = false
+    @AppStorage(DefaultsKey.clipboardHistoryJoinTrimsLines) private var joinTrimsLines = false
     @State private var confirmation: [UUID: Date]?
     private var s: Strings { l10n.s }
 
@@ -72,6 +77,20 @@ struct ClipboardHistorySettings: View {
                 }
                 .onChange(of: imageBudgetMB) { _, _ in service.applyRetention() }
                 Text(String(format: s.clipboardHistoryImageBudgetCaptionFormat, unpinnedImageTotal))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section(s.clipboardHistoryJoinTitle) {
+                Picker(s.clipboardHistoryJoinSeparator, selection: $joinSeparator) {
+                    ForEach(ClipboardHistorySeparator.allCases, id: \.self) { Text($0.label(s)).tag($0.rawValue) }
+                }
+                if joinSeparator == ClipboardHistorySeparator.custom.rawValue {
+                    TextField(s.clipboardHistoryJoinCustomField, text: $joinCustom)
+                    Toggle(s.clipboardHistoryJoinCustomOwnLine, isOn: $joinCustomOwnLine)
+                }
+                Toggle(s.clipboardHistoryJoinTrimLines, isOn: $joinTrimsLines)
+                Text(s.clipboardHistoryJoinCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -150,6 +169,16 @@ struct ClipboardHistorySettings: View {
             return total + ref.byteCount
         }
         return Int64(bytes).formatted(.byteCount(style: .file).locale(Locale(identifier: l10n.language.rawValue)))
+    }
+}
+
+extension ClipboardHistorySeparator {
+    func label(_ s: Strings) -> String {
+        switch self {
+        case .blankLine: return s.clipboardHistoryJoinBlankLine
+        case .newline: return s.clipboardHistoryJoinNewline
+        case .custom: return s.clipboardHistoryJoinCustom
+        }
     }
 }
 

@@ -179,6 +179,20 @@ extension ClipboardHistoryAction {
         }
     }
 
+    /// For `forSeveral`: pin when any of them is not pinned, else unpin.
+    func title(forSeveral items: [ClipboardHistoryItem], _ s: Strings) -> String {
+        let count = items.count.formatted()
+        switch self {
+        case .paste: return String(format: s.clipboardHistoryPasteSeveralFormat, count)
+        case .copyOnly: return String(format: s.clipboardHistoryCopySeveralFormat, count)
+        case .togglePin:
+            return String(format: items.contains { !$0.entry.isPinned } ? s.clipboardHistoryPinSeveralFormat
+                          : s.clipboardHistoryUnpinSeveralFormat, count)
+        case .delete: return String(format: s.clipboardHistoryDeleteSeveralFormat, count)
+        case .swapLayout, .showInFinder: return items.first.map { title(for: $0.entry, s) } ?? ""
+        }
+    }
+
     var keyEquivalent: (key: String, modifiers: NSEvent.ModifierFlags)? {
         switch self {
         case .paste: return ("\r", [])

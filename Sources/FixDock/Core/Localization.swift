@@ -285,6 +285,24 @@ struct Strings {
     let snippetsCancelButton: String
     let snippetsCountFormat: String
     let snippetsCountSingularFormat: String
+    let snippetsKoreanVariablesHint: String
+    let snippetsCursorHint: String
+    let snippetsShareTitle: String
+    let snippetsShareCaption: String
+    let snippetsExportButton: String
+    let snippetsImportButton: String
+    let snippetsExportFailed: String
+    let snippetsImportInvalid: String
+    let snippetsImportNewer: String
+    let snippetsImportConfirmTitleFormat: String
+    let snippetsImportAddedFormat: String
+    let snippetsImportOffFormat: String
+    let snippetsImportSameFormat: String
+    let snippetsImportSkippedFormat: String
+    let snippetsImportKeepsFormat: String
+    let snippetsImportConfirm: String
+    let snippetsImportNothing: String
+    let snippetsImportSafetyFailed: String
     let featureMediaName: String
     let featureMediaSummary: String
     let mediaIntro: String
@@ -1015,6 +1033,28 @@ struct Strings {
     let clipboardHistoryRestoredFormat: String
     let clipboardHistoryUndo: String
     let clipboardHistoryUndoPinsFull: String
+    let clipboardHistorySelectedFormat: String
+    let clipboardHistorySelectedHiddenFormat: String
+    let clipboardHistoryClearSelection: String
+    let clipboardHistoryPasteSeveralFormat: String
+    let clipboardHistoryCopySeveralFormat: String
+    let clipboardHistoryPinSeveralFormat: String
+    let clipboardHistoryUnpinSeveralFormat: String
+    let clipboardHistoryDeleteSeveralFormat: String
+    let clipboardHistoryPasteSeveralToFormat: String
+    let clipboardHistoryToastCopiedSeveralFormat: String
+    let clipboardHistoryToastPasteStoppedFormat: String
+    let clipboardHistoryMixedKinds: String
+    let clipboardHistoryPinsLeftOutFormat: String
+    let clipboardHistoryJoinTitle: String
+    let clipboardHistoryJoinSeparator: String
+    let clipboardHistoryJoinBlankLine: String
+    let clipboardHistoryJoinNewline: String
+    let clipboardHistoryJoinCustom: String
+    let clipboardHistoryJoinCustomField: String
+    let clipboardHistoryJoinCustomOwnLine: String
+    let clipboardHistoryJoinTrimLines: String
+    let clipboardHistoryJoinCaption: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -1381,6 +1421,24 @@ struct Strings {
         snippetsCancelButton: "Cancel",
         snippetsCountFormat: "%d snippets",
         snippetsCountSingularFormat: "%d snippet",
+        snippetsKoreanVariablesHint: "Korean dates, in Korean on any Mac: {{date-ko}}, {{weekday-ko}}, or a format after a colon, like {{date-ko:M월 d일 (E)}}.",
+        snippetsCursorHint: "{{cursor}} puts the cursor there once the text is in. The space, Tab or Return typed after the trigger is then left out.",
+        snippetsShareTitle: "Share snippets",
+        snippetsShareCaption: "Export saves every snippet to one file. Import adds the snippets you don't have yet and changes none of yours; one whose trigger you already use comes in turned off.",
+        snippetsExportButton: "Export Snippets…",
+        snippetsImportButton: "Import Snippets…",
+        snippetsExportFailed: "The snippets could not be exported.",
+        snippetsImportInvalid: "This is not a FixDock snippets file.",
+        snippetsImportNewer: "This file is from a newer FixDock. Update FixDock to import it.",
+        snippetsImportConfirmTitleFormat: "Import snippets from “%@”?",
+        snippetsImportAddedFormat: "New: %d",
+        snippetsImportOffFormat: "New, turned off because the trigger is already used: %d",
+        snippetsImportSameFormat: "Already here: %d",
+        snippetsImportSkippedFormat: "Skipped, empty or unreadable: %d",
+        snippetsImportKeepsFormat: "Your snippets stay as they are. A copy of them is saved first in %@.",
+        snippetsImportConfirm: "Import",
+        snippetsImportNothing: "Nothing new to import.",
+        snippetsImportSafetyFailed: "Your snippets could not be copied first, so nothing was imported.",
         featureMediaName: "Media",
         featureMediaSummary: "Compress images and videos by hand.",
         mediaIntro: "Compress images and videos when you choose to. Everything happens on this Mac, and the originals are never changed.",
@@ -2110,6 +2168,28 @@ struct Strings {
         clipboardHistoryRestoredFormat: "%@ items restored",
         clipboardHistoryUndo: "Undo",
         clipboardHistoryUndoPinsFull: "Can't undo yet: the pinned items are full. Unpin some, then press ⌘Z again.",
+        clipboardHistorySelectedFormat: "%@ selected",
+        clipboardHistorySelectedHiddenFormat: "%@ not in this list",
+        clipboardHistoryClearSelection: "Clear Selection",
+        clipboardHistoryPasteSeveralFormat: "Paste %@ Items",
+        clipboardHistoryCopySeveralFormat: "Copy %@ Items",
+        clipboardHistoryPinSeveralFormat: "Pin %@ Items",
+        clipboardHistoryUnpinSeveralFormat: "Unpin %@ Items",
+        clipboardHistoryDeleteSeveralFormat: "Delete %@ Items",
+        clipboardHistoryPasteSeveralToFormat: "Paste %1$@ items to %2$@",
+        clipboardHistoryToastCopiedSeveralFormat: "Copied %@ items",
+        clipboardHistoryToastPasteStoppedFormat: "Pasted %1$@ of %2$@ items, then stopped. The next one is on the clipboard.",
+        clipboardHistoryMixedKinds: "Text can't be pasted or copied together with images or files. Pick only text, or only images and files.",
+        clipboardHistoryPinsLeftOutFormat: "The pinned items are full: %@ not pinned.",
+        clipboardHistoryJoinTitle: "Pasting several items",
+        clipboardHistoryJoinSeparator: "Between items",
+        clipboardHistoryJoinBlankLine: "Blank line",
+        clipboardHistoryJoinNewline: "New line",
+        clipboardHistoryJoinCustom: "Custom",
+        clipboardHistoryJoinCustomField: "Separator",
+        clipboardHistoryJoinCustomOwnLine: "Put it on a line of its own",
+        clipboardHistoryJoinTrimLines: "Trim spaces at the start and end of each line",
+        clipboardHistoryJoinCaption: "In the history window, Shift-↑/↓ or ⌘-click picks several items. Return pastes their text in the order you picked them, with this between them, and ⌘Return copies it. Images and files are pasted one after another. Text can't go together with images or files.",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",
