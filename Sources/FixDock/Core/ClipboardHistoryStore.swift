@@ -59,12 +59,72 @@ struct ClipboardFileRef: Hashable, Codable {
     }
 }
 
+/// What was read from a picture's pixels (the history's "text in image"),
+/// kept beside the picture's entry so each picture is read once. Stored as an
+/// optional `imageText` object with its own version inside the version 2
+/// envelope: an older FixDock ignores the key, and this one reads an object it
+/// does not understand as not read yet, so neither ever refuses the file over
+/// it. Derived data: it may be dropped at any time and read again.
+enum ClipboardImageText: Equatable {
+    /// The text in reading order; empty when the picture holds none.
+    case recognized(String)
+    /// The picture could not be read (missing or undecodable).
+    case failed
+
+    static let version = 1
+    /// Longest text kept for one picture, so a page of fine print cannot grow
+    /// the history file without bound.
+    static let maxCharacters = 10_000
+
+    static func recognized(clipping text: String) -> ClipboardImageText {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .recognized(trimmed.count > maxCharacters ? String(trimmed.prefix(maxCharacters)) : trimmed)
+    }
+
+    /// The text when there is some.
+    var text: String? {
+        if case .recognized(let text) = self, !text.isEmpty { return text }
+        return nil
+    }
+
+    fileprivate var storedBytes: Int {
+        if case .recognized(let text) = self { return text.utf8.count }
+        return 0
+    }
+
+    fileprivate struct Stored: Codable {
+        let v: Int
+        var text: String?
+        var failed: Bool?
+    }
+
+    /// Nil for anything but this version's shape.
+    fileprivate init?(_ stored: Stored) {
+        guard stored.v == Self.version else { return nil }
+        switch (stored.text, stored.failed) {
+        // A loose bound in bytes, so loading never walks the characters.
+        case (let text?, nil) where text.utf8.count <= Self.maxCharacters * 4: self = .recognized(text)
+        case (nil, true?): self = .failed
+        default: return nil
+        }
+    }
+
+    fileprivate var stored: Stored {
+        switch self {
+        case .recognized(let text): return Stored(v: Self.version, text: text, failed: nil)
+        case .failed: return Stored(v: Self.version, text: nil, failed: true)
+        }
+    }
+}
+
 struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     let id: UUID
     let content: ClipboardHistoryContent
     var copiedAt: Date
     var pinnedAt: Date?
     var source: String?
+    /// Pictures only; nil until read (or while the option is off).
+    var imageText: ClipboardImageText?
 
     var isPinned: Bool { pinnedAt != nil }
 
@@ -93,18 +153,20 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         }
     }
 
-    fileprivate init(id: UUID, content: ClipboardHistoryContent, copiedAt: Date, pinnedAt: Date?, source: String?) {
+    fileprivate init(id: UUID, content: ClipboardHistoryContent, copiedAt: Date, pinnedAt: Date?, source: String?,
+                     imageText: ClipboardImageText? = nil) {
         self.id = id
         self.content = content
         self.copiedAt = copiedAt
         self.pinnedAt = pinnedAt
         self.source = source
+        self.imageText = imageText
     }
 
     private enum Kind: String, Codable { case text, image, file }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, text, image, file, copiedAt, pinnedAt, source
+        case id, kind, text, image, file, copiedAt, pinnedAt, source, imageText
     }
 
     init(from decoder: Decoder) throws {
@@ -126,6 +188,12 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         case .image: content = .image(try container.decode(ClipboardImageRef.self, forKey: .image))
         case .file: content = .file(try container.decode(ClipboardFileRef.self, forKey: .file))
         }
+        // Leniently: a shape this build does not know reads as not read yet.
+        if kind == .image, let stored = try? container.decodeIfPresent(ClipboardImageText.Stored.self, forKey: .imageText) {
+            imageText = ClipboardImageText(stored)
+        } else {
+            imageText = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -145,6 +213,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         try container.encode(copiedAt, forKey: .copiedAt)
         try container.encodeIfPresent(pinnedAt, forKey: .pinnedAt)
         try container.encodeIfPresent(source, forKey: .source)
+        if case .image = content, let imageText {
+            try container.encode(imageText.stored, forKey: .imageText)
+        }
     }
 }
 
@@ -241,7 +312,7 @@ struct ClipboardHistoryRecords: Equatable {
             id = existing.id
             keptSource = source ?? existing.source
             entries.insert(ClipboardHistoryEntry(id: id, content: existing.content, copiedAt: now,
-                                                 pinnedAt: nil, source: keptSource),
+                                                 pinnedAt: nil, source: keptSource, imageText: existing.imageText),
                            at: unpinnedIndex(for: now))
             return
         }
@@ -325,6 +396,29 @@ struct ClipboardHistoryRecords: Equatable {
     /// a new copy of a counted text.
     mutating func clearUnpinned(confirmed: [UUID: Date]) {
         entries.removeAll { !$0.isPinned && confirmed[$0.id] == $0.copiedAt }
+    }
+
+    /// A reading lands on the picture's entry by name, so a picture removed
+    /// and copied again meanwhile still gets it, and one already read keeps
+    /// its first reading. False when no entry is waiting for it.
+    @discardableResult
+    mutating func setImageText(_ text: ClipboardImageText, for name: ClipboardBlobName) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.content.blobName == name && $0.imageText == nil })
+        else { return false }
+        entries[index].imageText = text
+        // A pin's text must not push the pins past the file, or the encoder
+        // would drop a pinned entry to fit; such a pin keeps no text.
+        if entries[index].isPinned, !ClipboardHistoryStore.pinnedEntriesFit(entries) {
+            entries[index].imageText = .failed
+        }
+        return true
+    }
+
+    /// The option was turned off: nothing read from a picture stays.
+    mutating func clearImageText() {
+        for index in entries.indices where entries[index].imageText != nil {
+            entries[index].imageText = nil
+        }
     }
 
     mutating func applyRetention(_ policy: ClipboardHistoryRetentionPolicy, now: Date) {
@@ -580,6 +674,12 @@ final class ClipboardHistoryStore {
         persistQueue.sync {}
     }
 
+    /// `done` runs on main once every image write queued so far has landed,
+    /// so a picture recorded before this call can be read from its file.
+    func afterQueuedImageWrites(_ done: @escaping () -> Void) {
+        persistQueue.async { DispatchQueue.main.async(execute: done) }
+    }
+
     private func scheduleSave() {
         guard !saveScheduled else { return }
         saveScheduled = true
@@ -730,7 +830,7 @@ final class ClipboardHistoryStore {
             switch entry.content {
             case .text(let text): return total + 512 + text.utf8.count
             case .file(let file): return total + 512 + file.path.utf8.count
-            case .image: return total + 512
+            case .image: return total + 512 + (entry.imageText?.storedBytes ?? 0)
             }
         }
         guard rawBound > limit / 6 else { return true }

@@ -3,6 +3,7 @@
 // Copyright (C) 2026 FixDock contributors
 
 import CoreGraphics
+import ImageIO
 import Vision
 
 /// Offline Vision reads of a capture for the preview and the editor: matrix
@@ -118,6 +119,26 @@ enum ScreenshotRecognition {
             lineOffset += observations.count
         }
         return ScreenshotSupport.mergedRecognition(reads, tiles: tiles)
+    }
+
+    /// A stored picture decoded for `readMixedText`: upright, its first frame,
+    /// and never more than about 24 megapixels, so a large picture is not
+    /// decoded whole just to be read. Nil when the bytes are no picture.
+    static func recognitionImage(from data: Data) -> CGImage? {
+        let noCache = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, noCache), CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, noCache) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { return nil }
+        let factor = min(1, (24_000_000 / (Double(width) * Double(height))).squareRoot())
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(Double(max(width, height)) * factor)),
+        ] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
     }
 
     /// The app's language first, so Korean text reads as Korean.

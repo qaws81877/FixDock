@@ -25,6 +25,9 @@ final class ClipboardHistoryService: ObservableObject {
     /// The window's line after a delete or an undo; it clears itself.
     @Published private(set) var removalNotice: ClipboardHistoryRemovalNotice?
 
+    /// Text in images: consented to, switched on, and the history recording.
+    @Published private(set) var readsImageText = false
+
     var entries: [ClipboardHistoryEntry] { store.entries }
     var imageLocator: ClipboardImageLocator? { store.imageLocator }
     var storeProblem: ClipboardHistoryStoreProblem? { store.problem }
@@ -63,6 +66,11 @@ final class ClipboardHistoryService: ObservableObject {
                                items: [ClipboardHistoryItem])?
     private let mediaQueue = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.media",
                                            qos: .utility)
+    private var imageTextQueue = ClipboardImageTextQueue()
+    /// Text in images is read here, off the main thread, one picture at a
+    /// time (`ClipboardImageTextQueue.limit`).
+    private let imageTextReader = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.image-text",
+                                                qos: .utility)
 
     private init() {
         store = ClipboardHistoryStore(fileURL: PrivateFileStore.containerURL?
@@ -86,6 +94,7 @@ final class ClipboardHistoryService: ObservableObject {
             hideWindow()
         }
         hotkeys.sync()
+        syncImageText()
     }
 
     /// Main thread. Raises the live service's watermark past a FixDock write.
@@ -229,6 +238,7 @@ final class ClipboardHistoryService: ObservableObject {
         switch store.undoRemoval() {
         case .restored(let ids):
             notify(.restored(count: ids.count))
+            scheduleImageText()
             return ids
         case .pinsFull:
             NSSound.beep()
@@ -248,6 +258,66 @@ final class ClipboardHistoryService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + notice.duration) { [weak self] in
             guard let self, self.noticeGeneration == generation else { return }
             self.removalNotice = nil
+        }
+    }
+
+    // MARK: Text in images
+
+    static var imageTextGranted: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.bool(forKey: DefaultsKey.clipboardHistoryImageText)
+            && defaults.object(forKey: DefaultsKey.clipboardHistoryImageTextConsentAt) is Date
+    }
+
+    /// Reads while the option is granted and the history records; with the
+    /// option off, no text read from a picture stays in the history.
+    func syncImageText() {
+        let granted = Self.imageTextGranted
+        let reads = granted && isRecording
+        if readsImageText != reads { readsImageText = reads }
+        if !reads { imageTextQueue.cancelAll() }
+        if !granted, entries.contains(where: { $0.imageText != nil }) {
+            mutate { $0.clearImageText() }
+        }
+        if reads { scheduleImageText() }
+    }
+
+    /// The text read from this picture goes on the clipboard; the window
+    /// stays open and the entry keeps its place.
+    func copyImageText(of entry: ClipboardHistoryEntry) {
+        guard let text = entries.first(where: { $0.id == entry.id })?.imageText?.text else { return NSSound.beep() }
+        write([.text(text)]) { [weak self] outcome in
+            guard case .written = outcome else { return NSSound.beep() }
+            self?.notify(.imageTextCopied)
+        }
+    }
+
+    /// After the image writes queued so far, so a picture just recorded is
+    /// on disk before it is read.
+    private func scheduleImageText() {
+        guard readsImageText else { return }
+        store.afterQueuedImageWrites { [weak self] in self?.readNextImages() }
+    }
+
+    private func readNextImages() {
+        guard readsImageText, let locator = store.imageLocator else { return }
+        let refs = imageTextQueue.next(from: entries)
+        guard !refs.isEmpty else { return }
+        let generation = imageTextQueue.generation
+        let languages = ScreenshotRecognition.preferredLanguages(for: L10n.shared.language)
+        for ref in refs {
+            imageTextReader.async { [weak self] in
+                let reading = autoreleasepool { () -> ClipboardImageText in
+                    guard let bytes = locator.verifiedBytes(ref.name),
+                          let image = ScreenshotRecognition.recognitionImage(from: bytes) else { return .failed }
+                    return .recognized(clipping: ScreenshotRecognition.readMixedText(image, languages: languages))
+                }
+                DispatchQueue.main.async {
+                    guard let self, self.imageTextQueue.finish(ref.name, generation: generation) else { return }
+                    self.mutate { $0.setImageText(reading, for: ref.name) }
+                    self.readNextImages()
+                }
+            }
         }
     }
 
@@ -285,6 +355,7 @@ final class ClipboardHistoryService: ObservableObject {
         store.record(capture, source: source, now: observedAt)
         let now = Date()
         store.mutate { $0.applyRetention(policy, now: now) }
+        if case .image = capture { scheduleImageText() }
     }
 
     private func recordImage(_ bytes: Data, source: String?, observedAt: Date) {

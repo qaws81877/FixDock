@@ -8,6 +8,14 @@ FixDock uses the network for three things: checking its own GitHub releases for 
 
 Text snippets and the Korean/English auto-fix watch the keys you type in other apps, which is what the Accessibility permission is for. They hold the word being typed in memory to decide whether it is a snippet trigger or a word typed on the wrong layout, and forget it at the next space, click or app switch. Nothing typed is sent anywhere, and nothing is read while macOS has secure input on (password fields). The auto-fix judges with two word lists bundled in the app. The only typed words written to disk are the auto-fix's own two kinds, kept in `LayoutFix.json` in FixDock's container on this Mac with owner-only permissions: words you add to its word lists, and a word you undid with ⌘Z three times, which it then learns to leave alone. Fewer undos are counted in memory and forgotten when FixDock quits. Both can be removed on the auto-fix settings page, and a settings export carries the added words only.
 
+## Text in clipboard history images
+
+"Read text in images" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. While it is on:
+
+- **What is read.** The pictures in your clipboard history, the ones already there and each new one, one at a time in the background, with macOS text recognition on this Mac.
+- **What is kept.** The text found in each picture (at most 10,000 characters), in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions, beside that picture's entry, so the history search finds the picture and the detail can copy the text. It goes when the picture goes, and turning the option off deletes all of it.
+- **What is sent.** Nothing. The text never goes into feedback, the diagnostics log or a settings backup; a settings backup carries only the switch.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.
