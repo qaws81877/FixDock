@@ -22,6 +22,49 @@ enum ClipboardHistoryFilter: Hashable {
     }
 }
 
+/// The character-count filter: the fewest and the most characters an entry
+/// may have, each open when nil. Characters are counted as the detail's
+/// footer counts them; a picture or a file has none, so it is left out while
+/// either bound is set.
+struct ClipboardHistoryLengthRange: Hashable {
+    var minimum: Int?
+    var maximum: Int?
+
+    var isActive: Bool { minimum != nil || maximum != nil }
+
+    func admits(characters: Int?) -> Bool {
+        guard isActive else { return true }
+        guard let characters else { return false }
+        if let minimum, characters < minimum { return false }
+        if let maximum, characters > maximum { return false }
+        return true
+    }
+
+    /// A bound as typed: its digits, at most seven; none is no limit.
+    static func bound(from typed: String) -> Int? {
+        Int(String(typed.filter { $0.isASCII && $0.isNumber }.prefix(7)))
+    }
+
+    /// What the footer counts: the text shown, an edit rather than its original.
+    static func characters(of content: ClipboardHistoryContent) -> Int? {
+        guard case .text(let text) = content else { return nil }
+        return text.count
+    }
+}
+
+/// A filter that is on, shown as a chip that turns it off. The search is not one.
+enum ClipboardHistoryActiveFilter: Hashable {
+    case kind(ClipboardHistoryKind)
+    case length(ClipboardHistoryLengthRange)
+
+    static func list(kind: ClipboardHistoryFilter, length: ClipboardHistoryLengthRange) -> [ClipboardHistoryActiveFilter] {
+        var filters: [ClipboardHistoryActiveFilter] = []
+        if case .only(let wanted) = kind { filters.append(.kind(wanted)) }
+        if length.isActive { filters.append(.length(length)) }
+        return filters
+    }
+}
+
 /// The chip row under the search field: which part of the history the list
 /// shows. Works with the kind filter and the search, never instead of them.
 enum ClipboardHistoryScope: CaseIterable, Hashable {
