@@ -647,11 +647,14 @@ final class TypingTap {
         let clipboard = TextSnippetSupport.needsClipboard(insert.template)
             ? NSPasteboard.general.string(forType: .string)
             : nil
-        let text = TextSnippetSupport.expand(
+        // `caretSteps` is 0 without a {{cursor}} marker: no arrows, the
+        // output stays as it was.
+        let expanded = TextSnippetSupport.expansion(
             insert.template,
             date: Date(),
             clipboard: clipboard
         )
+        let text = expanded.text
 
         if TextSnippetSupport.requiresPaste(text) {
             let payload = TextSnippetSupport.pastePayload(text: text, trailingText: insert.trailingText)
@@ -671,7 +674,10 @@ final class TypingTap {
                                 last: false) { posted in
                         guard posted else { return done(false) }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-                            self.submit(id, [.keyUp(shortcut)], last: true) { postedUp in
+                            // The caret goes back to the marker behind the
+                            // key up, as the executor's own marked keys.
+                            self.submit(id, [.keyUp(shortcut)] + TextSnippetSupport.caretReturn(expanded.caretSteps),
+                                        last: true) { postedUp in
                                 // The hold went away between the two: the
                                 // key up still has to follow its key down.
                                 if !postedUp { self.stateLock.withLock { self.perform([.output(.keyUp(shortcut))], proxy: nil) } }
@@ -699,8 +705,7 @@ final class TypingTap {
         } else {
             erase = Self.deletes(insert.deleteCount, typed: insert.typedTrigger)
         }
-        var events = OutputEvent.typing(text)
-        if let trailing = insert.trailing { events.append(.key(trailing)) }
+        let events = TextSnippetSupport.typedOutput(text, trailing: insert.trailing, caretSteps: expanded.caretSteps)
         guard !erase.isEmpty else {
             submit(id, events, last: true)
             return
