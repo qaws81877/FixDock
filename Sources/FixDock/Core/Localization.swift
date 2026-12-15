@@ -1064,6 +1064,18 @@ struct Strings {
     let clipboardHistorySelectedFormat: String
     let clipboardHistorySelectedHiddenFormat: String
     let clipboardHistoryClearSelection: String
+    let clipboardHistoryLengthFilter: String
+    let clipboardHistoryLengthTitle: String
+    let clipboardHistoryLengthMinimum: String
+    let clipboardHistoryLengthMaximum: String
+    let clipboardHistoryLengthNoLimit: String
+    let clipboardHistoryLengthCaption: String
+    let clipboardHistoryLengthBetweenFormat: String
+    let clipboardHistoryLengthAtLeastFormat: String
+    let clipboardHistoryLengthAtMostFormat: String
+    let clipboardHistoryRemoveFilter: String
+    let clipboardHistoryClearFilters: String
+    let clipboardHistoryHiddenByFiltersFormat: String
     let clipboardHistoryPasteSeveralFormat: String
     let clipboardHistoryCopySeveralFormat: String
     let clipboardHistoryPinSeveralFormat: String
@@ -2304,6 +2316,18 @@ struct Strings {
         clipboardHistorySelectedFormat: "%@ selected",
         clipboardHistorySelectedHiddenFormat: "%@ not in this list",
         clipboardHistoryClearSelection: "Clear Selection",
+        clipboardHistoryLengthFilter: "Characters",
+        clipboardHistoryLengthTitle: "Character Count",
+        clipboardHistoryLengthMinimum: "At least",
+        clipboardHistoryLengthMaximum: "At most",
+        clipboardHistoryLengthNoLimit: "No limit",
+        clipboardHistoryLengthCaption: "Images and files are left out while a limit is set. Tab switches fields, Return closes.",
+        clipboardHistoryLengthBetweenFormat: "%@–%@ characters",
+        clipboardHistoryLengthAtLeastFormat: "%@+ characters",
+        clipboardHistoryLengthAtMostFormat: "Up to %@ characters",
+        clipboardHistoryRemoveFilter: "Remove Filter",
+        clipboardHistoryClearFilters: "Clear Filters",
+        clipboardHistoryHiddenByFiltersFormat: "%@ hidden by filters",
         clipboardHistoryPasteSeveralFormat: "Paste %@ Items",
         clipboardHistoryCopySeveralFormat: "Copy %@ Items",
         clipboardHistoryPinSeveralFormat: "Pin %@ Items",

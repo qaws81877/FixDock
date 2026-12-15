@@ -292,6 +292,20 @@ struct ClipboardHistoryIndex {
     }
 }
 
+/// Each entry's character count, counted once per edit, for the
+/// character-count filter.
+struct ClipboardHistoryCharacterCounts {
+    private var counts: [UUID: (characters: Int?, token: Int)] = [:]
+
+    mutating func characters(of entry: ClipboardHistoryEntry) -> Int? {
+        let token = entry.indexToken
+        if let cached = counts[entry.id], cached.token == token { return cached.characters }
+        let characters = ClipboardHistoryLengthRange.characters(of: entry.content)
+        counts[entry.id] = (characters, token)
+        return characters
+    }
+}
+
 extension ClipboardHistoryContent {
     var searchText: String? {
         switch self {
@@ -551,6 +565,7 @@ enum ClipboardHistoryKeyAction: Equatable {
     case close
     case showActions
     case showTypeMenu
+    case showLengthFilter
 
     private static let returnKey: UInt16 = 36
     private static let keypadEnter: UInt16 = 76
@@ -588,6 +603,8 @@ enum ClipboardHistoryKeyAction: Equatable {
             return .togglePin
         case pKey where modifiers == [.command]:
             return .showTypeMenu
+        case pKey where modifiers == [.shift, .command]:
+            return .showLengthFilter
         case kKey where modifiers == [.command]:
             return .showActions
         case delete where modifiers == [.command], forwardDelete where modifiers == [.command]:

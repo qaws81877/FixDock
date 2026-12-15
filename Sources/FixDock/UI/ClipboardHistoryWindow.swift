@@ -97,6 +97,7 @@ final class ClipboardHistoryWindow {
             model.commands = nil
             return
         }
+        model.lengthField = nil
         let s = L10n.shared.s
         var commands: [ClipboardHistoryCommand] = []
         let picks = model.picks
@@ -158,7 +159,8 @@ final class ClipboardHistoryWindow {
         case nil:
             // Tab would take the focus out of the search field.
             return keyCode == Self.tabKey
-        case .choose(.copyOnly)?, .extend?, .togglePin?, .namePin?, .movePin?, .remove?, .edit?, .showTypeMenu?:
+        case .choose(.copyOnly)?, .extend?, .togglePin?, .namePin?, .movePin?, .remove?, .edit?, .showTypeMenu?,
+             .showLengthFilter?:
             if let wanted = action.flatMap(Self.commandAction),
                let command = model.commands?.commands.first(where: { $0.action == wanted }) {
                 run(command)
@@ -207,6 +209,19 @@ final class ClipboardHistoryWindow {
                 }
                 return nil
             }
+            // While a character count is typed, Tab goes to the other bound,
+            // Return, Escape and Shift-Command-P close it, and the rest is the field's.
+            if let field = self.model.lengthField {
+                if event.keyCode == Self.tabKey {
+                    self.model.lengthField = field == .minimum ? .maximum : .minimum
+                    return nil
+                }
+                switch action {
+                case .choose(.paste)?, .close?, .showLengthFilter?: self.model.lengthField = nil
+                default: return event
+                }
+                return nil
+            }
             guard let action else { return event }
             // With nothing to take back, Command-Z stays the search field's.
             if action == .undo, !self.service.canUndoRemoval { return event }
@@ -225,6 +240,7 @@ final class ClipboardHistoryWindow {
                 if self.model.picks.isEmpty { self.service.hideWindow() } else { self.model.clearPicks() }
             case .showActions: self.toggleCommands()
             case .showTypeMenu: DispatchQueue.main.async { self.showTypeMenu() }
+            case .showLengthFilter: self.model.showLengthFilter()
             }
             return nil
         }
@@ -430,6 +446,13 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     @Published var scope: ClipboardHistoryScope = .history {
         didSet { if scope != oldValue { selection.refocus() } }
     }
+    /// The character-count filter; like the type, it lasts until the window closes.
+    @Published var lengthRange = ClipboardHistoryLengthRange() {
+        didSet { if lengthRange != oldValue { selection.refocus() } }
+    }
+    /// The bound being typed while the character-count editor is open.
+    @Published var lengthField: ClipboardHistoryLengthField?
+    private var characterCounts = ClipboardHistoryCharacterCounts()
     /// The detail takes the list's room too; keys still move the selection.
     @Published var isExpanded = false
     /// The highlight, and the entries picked with Shift-arrows or
@@ -455,8 +478,43 @@ final class ClipboardHistoryWindowModel: ObservableObject {
 
     var results: [ClipboardHistoryItem] {
         let results = service.results(matching: query, filter: filter)
-        guard scope != .history else { return results }
-        return results.filter { scope.admits($0.entry) }
+        guard scope != .history || lengthRange.isActive else { return results }
+        return results.filter {
+            scope.admits($0.entry) && lengthRange.admits(characters: characterCounts.characters(of: $0.entry))
+        }
+    }
+
+    /// The type and the character count when set, each shown as a chip.
+    var activeFilters: [ClipboardHistoryActiveFilter] {
+        ClipboardHistoryActiveFilter.list(kind: filter, length: lengthRange)
+    }
+
+    func clear(_ active: ClipboardHistoryActiveFilter) {
+        switch active {
+        case .kind: filter = .all
+        case .length: lengthRange = ClipboardHistoryLengthRange()
+        }
+    }
+
+    /// Every filter goes; the search and the chip stay.
+    func clearFilters() {
+        filter = .all
+        lengthRange = ClipboardHistoryLengthRange()
+        lengthField = nil
+    }
+
+    /// How many entries the search and the chip find that the filters hide.
+    var hiddenByFilters: Int {
+        guard !activeFilters.isEmpty else { return 0 }
+        let found = service.results(matching: query, filter: .all).filter { scope.admits($0.entry) }
+        return found.count - results.count
+    }
+
+    /// Shift-Command-P or the character-count button: the editor, at its lower bound.
+    func showLengthFilter() {
+        commands = nil
+        naming = nil
+        lengthField = .minimum
     }
 
     /// The highlighted entry, or, when it left the results, the first pick
@@ -584,6 +642,9 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         query = ""
         filter = .all
         scope = .history
+        lengthRange = ClipboardHistoryLengthRange()
+        lengthField = nil
+        characterCounts = ClipboardHistoryCharacterCounts()
         isExpanded = false
         naming = nil
         pinDrag = nil
@@ -596,7 +657,12 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     func dismiss() {
         isPresented = false
         commands = nil
+        lengthField = nil
     }
+}
+
+enum ClipboardHistoryLengthField: Hashable {
+    case minimum, maximum
 }
 
 struct ClipboardHistoryPinDrag: Equatable {
@@ -614,6 +680,7 @@ struct ClipboardHistoryWindowView: View {
     @ObservedObject private var l10n = L10n.shared
     @FocusState private var searchFocused: Bool
     @FocusState private var nameFocused: Bool
+    @FocusState private var lengthFocus: ClipboardHistoryLengthField?
 
     private static let topID = "clipboard-history-top"
 
@@ -644,6 +711,7 @@ struct ClipboardHistoryWindowView: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .topTrailing) { lengthLayer }
         .overlay(alignment: .topTrailing) { commandsLayer }
         .animation(.easeOut(duration: 0.15), value: service.removalNotice)
         .background(.regularMaterial)
@@ -656,6 +724,15 @@ struct ClipboardHistoryWindowView: View {
             DispatchQueue.main.async {
                 if naming != nil { nameFocused = true } else { searchFocused = true }
             }
+        }
+        .onChange(of: model.lengthField) { _, field in
+            DispatchQueue.main.async {
+                if let field { lengthFocus = field } else { searchFocused = true }
+            }
+        }
+        // A click in the other bound's field.
+        .onChange(of: lengthFocus) { _, focus in
+            if let focus, model.lengthField != nil, model.lengthField != focus { model.lengthField = focus }
         }
         // A click elsewhere leaves the name as it was.
         .onChange(of: nameFocused) { _, focused in
@@ -687,6 +764,70 @@ struct ClipboardHistoryWindowView: View {
                     .padding(.top, 50)
                     .padding(.trailing, 12)
             }
+        }
+    }
+
+    /// Shift-Command-P: the fewest and the most characters, under the
+    /// character-count button. A click beside it closes it.
+    @ViewBuilder
+    private var lengthLayer: some View {
+        if model.isPresented, model.lengthField != nil {
+            ZStack(alignment: .topTrailing) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.lengthField = nil }
+                lengthEditor
+                    .padding(.top, 50)
+                    .padding(.trailing, 88)
+            }
+        }
+    }
+
+    private var lengthEditor: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(s.clipboardHistoryLengthTitle)
+                .font(.system(size: 12, weight: .semibold))
+            HStack(alignment: .bottom, spacing: 8) {
+                lengthBound(s.clipboardHistoryLengthMinimum, \.minimum, field: .minimum)
+                Text("–")
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 4)
+                lengthBound(s.clipboardHistoryLengthMaximum, \.maximum, field: .maximum)
+            }
+            Text(s.clipboardHistoryLengthCaption)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(width: 260, alignment: .leading)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
+
+    private func lengthBound(_ label: String, _ bound: WritableKeyPath<ClipboardHistoryLengthRange, Int?>,
+                             field: ClipboardHistoryLengthField) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField(s.clipboardHistoryLengthNoLimit, text: Binding(
+                get: { model.lengthRange[keyPath: bound].map(String.init) ?? "" },
+                set: { model.lengthRange[keyPath: bound] = ClipboardHistoryLengthRange.bound(from: $0) }))
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12).monospacedDigit())
+                .focused($lengthFocus, equals: field)
+        }
+    }
+
+    private func lengthTitle(_ range: ClipboardHistoryLengthRange) -> String {
+        switch (range.minimum, range.maximum) {
+        case let (minimum?, maximum?):
+            return String(format: s.clipboardHistoryLengthBetweenFormat, minimum.formatted(), maximum.formatted())
+        case let (minimum?, nil): return String(format: s.clipboardHistoryLengthAtLeastFormat, minimum.formatted())
+        case let (nil, maximum?): return String(format: s.clipboardHistoryLengthAtMostFormat, maximum.formatted())
+        case (nil, nil): return s.clipboardHistoryLengthFilter
         }
     }
 
@@ -742,6 +883,24 @@ struct ClipboardHistoryWindowView: View {
                 }
                 .buttonStyle(.plain)
                 .help("⌘P")
+                Button {
+                    if model.lengthField == nil { model.showLengthFilter() } else { model.lengthField = nil }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "textformat.size")
+                        Text(lengthTitle(model.lengthRange))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(model.lengthRange.isActive ? Color.accentColor : Color.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(s.clipboardHistoryLengthTitle)  ⇧⌘P")
             }
             .padding(.leading, 11)
             .padding(.trailing, 3)
@@ -779,6 +938,19 @@ struct ClipboardHistoryWindowView: View {
                     searchFocused = true
                 }
             }
+            let active = model.activeFilters
+            if !active.isEmpty {
+                Divider()
+                    .frame(height: 14)
+                ForEach(active, id: \.self) { filter in
+                    ClipboardHistoryFilterChip(title: title(of: filter), symbol: symbol(of: filter),
+                                               removeTitle: s.clipboardHistoryRemoveFilter) {
+                        model.clear(filter)
+                        searchFocused = true
+                    }
+                }
+                clearFiltersButton
+            }
             Spacer(minLength: 0)
             if service.isTemporary {
                 Label(s.clipboardHistoryTemporaryOn, systemImage: "clock.badge.exclamationmark")
@@ -801,6 +973,36 @@ struct ClipboardHistoryWindowView: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+    }
+
+    private var clearFiltersButton: some View {
+        Button {
+            model.clearFilters()
+            searchFocused = true
+        } label: {
+            Text(s.clipboardHistoryClearFilters)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func title(of filter: ClipboardHistoryActiveFilter) -> String {
+        switch filter {
+        case .kind(let kind): return kind.title(s)
+        case .length(let range): return lengthTitle(range)
+        }
+    }
+
+    private func symbol(of filter: ClipboardHistoryActiveFilter) -> String {
+        switch filter {
+        case .kind(let kind): return kind.symbol
+        case .length: return "textformat.size"
+        }
     }
 
     @ViewBuilder
@@ -839,6 +1041,14 @@ struct ClipboardHistoryWindowView: View {
                     Text(emptyMessage)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
+                    // The filters hide what the search found: say so, so nothing looks deleted.
+                    let hidden = model.hiddenByFilters
+                    if hidden > 0 {
+                        Text(String(format: s.clipboardHistoryHiddenByFiltersFormat, hidden.formatted()))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        clearFiltersButton
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -854,7 +1064,9 @@ struct ClipboardHistoryWindowView: View {
     }
 
     private var emptyMessage: String {
-        if !ClipboardHistorySearch.searchTokens(for: model.query).isEmpty { return s.clipboardHistoryNoMatches }
+        if !ClipboardHistorySearch.searchTokens(for: model.query).isEmpty || model.lengthRange.isActive {
+            return s.clipboardHistoryNoMatches
+        }
         if model.scope == .pinned { return s.clipboardHistoryEmptyPinned }
         switch model.filter {
         case .all: return s.clipboardHistoryEmpty
@@ -1032,6 +1244,39 @@ private struct ClipboardHistoryIconButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+}
+
+/// A filter that is on; its × turns it off.
+private struct ClipboardHistoryFilterChip: View {
+    let title: String
+    let symbol: String
+    let removeTitle: String
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .lineLimit(1)
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(removeTitle)
+            .accessibilityLabel("\(removeTitle): \(title)")
+        }
+        .foregroundStyle(Color.primary)
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 4)
+        .background(Color.accentColor.opacity(0.2), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.45)))
     }
 }
 
