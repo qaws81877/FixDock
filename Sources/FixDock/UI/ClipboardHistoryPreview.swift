@@ -172,6 +172,7 @@ extension ClipboardHistoryAction {
         switch self {
         case .paste: return s.clipboardHistoryPaste
         case .copyOnly: return s.clipboardHistoryCopy
+        case .edit: return s.clipboardHistoryEdit
         case .swapLayout: return s.clipboardHistorySwapLayout
         case .togglePin: return entry.isPinned ? s.clipboardHistoryUnpin : s.clipboardHistoryPin
         case .showInFinder: return s.clipboardHistoryRevealFile
@@ -189,7 +190,7 @@ extension ClipboardHistoryAction {
             return String(format: items.contains { !$0.entry.isPinned } ? s.clipboardHistoryPinSeveralFormat
                           : s.clipboardHistoryUnpinSeveralFormat, count)
         case .delete: return String(format: s.clipboardHistoryDeleteSeveralFormat, count)
-        case .swapLayout, .showInFinder: return items.first.map { title(for: $0.entry, s) } ?? ""
+        case .edit, .swapLayout, .showInFinder: return items.first.map { title(for: $0.entry, s) } ?? ""
         }
     }
 
@@ -198,6 +199,7 @@ extension ClipboardHistoryAction {
         case .paste: return ("\r", [])
         case .copyOnly: return ("\r", [.command])
         case .togglePin: return ("p", [.option])
+        case .edit: return ("e", [.command])
         case .swapLayout, .showInFinder: return nil
         case .delete: return ("\u{8}", [.command])
         }
@@ -220,7 +222,25 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     @ViewBuilder let accessory: () -> Accessory
     @ObservedObject private var l10n = L10n.shared
     @State private var file: (id: UUID, facts: ClipboardHistoryFileFacts?)?
-    @State private var counts: (id: UUID, characters: Int, words: Int)?
+    @State private var counts: (key: FactsKey, characters: Int, words: Int)?
+    /// An edited text: the detail shows what was first copied instead.
+    @State private var showsOriginal = false
+
+    /// What the facts were counted for: the entry, its edit, and which text.
+    private struct FactsKey: Hashable {
+        let id: UUID
+        let token: Int
+        let original: Bool
+    }
+
+    private var factsKey: FactsKey {
+        FactsKey(id: item.id, token: item.entry.indexToken, original: shownOriginal != nil)
+    }
+
+    /// The original when it is the one shown.
+    private var shownOriginal: ClipboardTextOriginal? {
+        showsOriginal ? item.entry.original : nil
+    }
 
     private static var previewCharacters: Int { 20_000 }
 
@@ -239,7 +259,7 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                 .padding(.trailing, 6)
                 .padding(.vertical, 6)
         }
-        .task(id: item.id) { await loadFacts() }
+        .task(id: factsKey) { await loadFacts() }
     }
 
     private var fileFacts: ClipboardHistoryFileFacts? {
@@ -248,7 +268,7 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     }
 
     private var itemCounts: (characters: Int, words: Int)? {
-        guard let counts, counts.id == item.id else { return nil }
+        guard let counts, counts.key == factsKey else { return nil }
         return (counts.characters, counts.words)
     }
 
@@ -280,8 +300,28 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                 ClipboardHistoryPictureView(item: item, size: .preview, media: media)
                     .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
             }
-        case .text(let text):
-            if item.kind == .color, let color = ClipboardHistoryColor.parse(text) {
+        case .text(let edited):
+            let text = shownOriginal?.text ?? edited
+            VStack(alignment: .leading, spacing: 8) {
+                if item.entry.original != nil {
+                    Picker(s.clipboardHistoryShowEdited, selection: $showsOriginal) {
+                        Text(s.clipboardHistoryShowEdited).tag(false)
+                        Text(s.clipboardHistoryShowOriginal).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+                textPreview(text)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func textPreview(_ text: String) -> some View {
+        Group {
+            if ClipboardHistoryClassifier.kind(ofText: text) == .color, let color = ClipboardHistoryColor.parse(text) {
                 VStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(color.swiftUIColor)
@@ -302,6 +342,7 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// What was read from the picture: still reading, nothing found, could
@@ -383,9 +424,12 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     private var facts: [String] {
         switch item.entry.content {
         case .text:
-            guard let characters = itemCounts?.characters else { return [] }
+            let mark = item.entry.original == nil ? []
+                : [shownOriginal == nil ? s.clipboardHistoryEditedMark : s.clipboardHistoryShowOriginal]
+            guard let characters = itemCounts?.characters else { return mark }
             return [characters == 1 ? s.clipboardHistoryOneCharacter
                     : String(format: s.clipboardHistoryCharactersFormat, characters.formatted(.number.locale(locale)))]
+                + mark
         case .image(let ref):
             return ["\(ref.pixelWidth)×\(ref.pixelHeight)", Self.bytes(ref.byteCount, locale: locale)]
         case .file:
@@ -414,17 +458,20 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
             add(s.clipboardHistoryInfoPath, (file.path as NSString).abbreviatingWithTildeInPath)
         }
         add(s.clipboardHistoryInfoCopied, Self.copiedFormatter(locale).string(from: entry.copiedAt))
+        add(s.clipboardHistoryInfoEdited, entry.original.map { Self.copiedFormatter(locale).string(from: $0.editedAt) })
         return lines.joined(separator: "\n")
     }
 
     private func loadFacts() async {
         let id = item.id
+        let key = factsKey
         switch item.entry.content {
         case .file(let ref):
             let facts = await media.facts(ref)
             guard !Task.isCancelled else { return }
             file = (id, facts)
-        case .text(let text):
+        case .text(let edited):
+            let text = shownOriginal?.text ?? edited
             let counted = await Task.detached(priority: .userInitiated) { () -> (Int, Int) in
                 var words = 0
                 text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, _ in
@@ -433,7 +480,7 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                 return (text.count, words)
             }.value
             guard !Task.isCancelled else { return }
-            counts = (id, counted.0, counted.1)
+            counts = (key, counted.0, counted.1)
         case .image:
             return
         }

@@ -163,6 +163,7 @@ final class ClipboardHistoryWindow {
             case .togglePin: self.perform(.togglePin)
             case .remove: self.model.removeSelected()
             case .undo: self.model.undoRemoval()
+            case .edit: self.edit()
             // Escape first lets go of several picked entries.
             case .close:
                 if self.model.picks.isEmpty { self.service.hideWindow() } else { self.model.clearPicks() }
@@ -241,6 +242,13 @@ final class ClipboardHistoryWindow {
         if !picks.isEmpty { return service.perform(action, onSeveral: picks) }
         guard let selected = model.selected, action.applies(to: selected.entry.content) else { return }
         service.perform(action, on: selected)
+    }
+
+    /// Command-E: one text, in its own editor window.
+    private func edit() {
+        guard model.picks.isEmpty, let selected = model.selected,
+              ClipboardHistoryAction.edit.applies(to: selected.entry.content) else { return NSSound.beep() }
+        service.perform(.edit, on: selected)
     }
 
     private func removeMonitors() {
@@ -910,13 +918,14 @@ private struct ClipboardHistoryNoticeBar: View {
         case .pinsFull, .pinsLeftOut: return "pin.slash"
         case .mixedKinds: return "exclamationmark.triangle"
         case .imageTextCopied: return "doc.on.doc"
+        case .beingEdited: return "pencil"
         }
     }
 
     private var isWarning: Bool {
         switch notice {
         case .removed, .restored, .imageTextCopied: return false
-        case .pinsFull, .pinsLeftOut, .mixedKinds: return true
+        case .pinsFull, .pinsLeftOut, .mixedKinds, .beingEdited: return true
         }
     }
 
@@ -936,6 +945,8 @@ private struct ClipboardHistoryNoticeBar: View {
             return strings.clipboardHistoryMixedKinds
         case .imageTextCopied:
             return strings.clipboardHistoryImageTextCopied
+        case .beingEdited:
+            return strings.clipboardHistoryBeingEdited
         }
     }
 }
@@ -981,6 +992,12 @@ private struct ClipboardHistoryRow: View {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
+            }
+            if item.entry.original != nil {
+                Image(systemName: "pencil")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .help(strings.clipboardHistoryEditedMark)
             }
             if isPicked {
                 Image(systemName: "checkmark.circle.fill")

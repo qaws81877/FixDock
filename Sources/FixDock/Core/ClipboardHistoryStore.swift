@@ -117,14 +117,74 @@ enum ClipboardImageText: Equatable {
     }
 }
 
+/// What a text entry held before it was first changed in the editor, kept
+/// so the detail can show it beside the edit. Stored as an optional
+/// `original` object with its own version inside the version 2 envelope, like
+/// `imageText`: an older FixDock ignores the key and reads the entry as the
+/// edited text, and this one reads an object it does not understand as no
+/// original, so neither ever refuses the file over it.
+struct ClipboardTextOriginal: Equatable {
+    let text: String
+    /// When the text last changed in the editor.
+    let editedAt: Date
+
+    static let version = 1
+
+    fileprivate var storedBytes: Int { text.utf8.count }
+
+    fileprivate struct Stored: Codable {
+        let v: Int
+        var text: String?
+        var editedAt: Date?
+    }
+
+    /// Nil for anything but this version's shape.
+    fileprivate init?(_ stored: Stored) {
+        guard stored.v == Self.version, let text = stored.text, let editedAt = stored.editedAt,
+              // A loose bound in bytes, so loading never walks the characters.
+              !text.isEmpty, text.utf8.count <= ClipboardHistoryStore.maxCharacters * 4 else { return nil }
+        self.text = text
+        self.editedAt = editedAt
+    }
+
+    fileprivate init(text: String, editedAt: Date) {
+        self.text = text
+        self.editedAt = editedAt
+    }
+
+    fileprivate var stored: Stored { Stored(v: Self.version, text: text, editedAt: editedAt) }
+}
+
+/// Why an edit was not kept. `saved` and `unchanged` keep the editor's text.
+enum ClipboardHistoryEditOutcome: Equatable {
+    case saved
+    /// The text is what the entry already holds.
+    case unchanged
+    /// The entry left the history meanwhile.
+    case missing
+    case notText
+    /// Nothing but space and line breaks.
+    case empty
+    /// Longer than the history keeps (`ClipboardHistoryStore.maxCharacters`).
+    case tooLong
+    /// A pinned entry would no longer fit the file.
+    case pinsFull
+    /// The history file cannot be used.
+    case unavailable
+}
+
 struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     let id: UUID
-    let content: ClipboardHistoryContent
+    /// Only an edit (`setEditedText`) replaces it, and only for text.
+    fileprivate(set) var content: ClipboardHistoryContent
     var copiedAt: Date
     var pinnedAt: Date?
     var source: String?
     /// Pictures only; nil until read (or while the option is off).
     var imageText: ClipboardImageText?
+    /// Text only: what was copied, once the text was changed in the editor;
+    /// nil while the entry holds what was copied.
+    fileprivate(set) var original: ClipboardTextOriginal?
 
     var isPinned: Bool { pinnedAt != nil }
 
@@ -154,19 +214,20 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     }
 
     fileprivate init(id: UUID, content: ClipboardHistoryContent, copiedAt: Date, pinnedAt: Date?, source: String?,
-                     imageText: ClipboardImageText? = nil) {
+                     imageText: ClipboardImageText? = nil, original: ClipboardTextOriginal? = nil) {
         self.id = id
         self.content = content
         self.copiedAt = copiedAt
         self.pinnedAt = pinnedAt
         self.source = source
         self.imageText = imageText
+        self.original = original
     }
 
     private enum Kind: String, Codable { case text, image, file }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, text, image, file, copiedAt, pinnedAt, source, imageText
+        case id, kind, text, image, file, copiedAt, pinnedAt, source, imageText, original
     }
 
     init(from decoder: Decoder) throws {
@@ -194,6 +255,14 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         } else {
             imageText = nil
         }
+        // Leniently too: an original this build cannot read is no original.
+        if case .text(let current) = content,
+           let stored = try? container.decodeIfPresent(ClipboardTextOriginal.Stored.self, forKey: .original),
+           let kept = ClipboardTextOriginal(stored), kept.text != current {
+            original = kept
+        } else {
+            original = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -215,6 +284,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         try container.encodeIfPresent(source, forKey: .source)
         if case .image = content, let imageText {
             try container.encode(imageText.stored, forKey: .imageText)
+        }
+        if case .text = content, let original {
+            try container.encode(original.stored, forKey: .original)
         }
     }
 }
@@ -312,7 +384,8 @@ struct ClipboardHistoryRecords: Equatable {
             id = existing.id
             keptSource = source ?? existing.source
             entries.insert(ClipboardHistoryEntry(id: id, content: existing.content, copiedAt: now,
-                                                 pinnedAt: nil, source: keptSource, imageText: existing.imageText),
+                                                 pinnedAt: nil, source: keptSource, imageText: existing.imageText,
+                                                 original: existing.original),
                            at: unpinnedIndex(for: now))
             return
         }
@@ -414,6 +487,23 @@ struct ClipboardHistoryRecords: Equatable {
         return true
     }
 
+    /// The editor's text becomes the entry's, in place: its date, pin and
+    /// source stay. The first edit keeps what was copied as the original;
+    /// later ones keep that same original, and an edit back to it drops it.
+    mutating func setEditedText(_ text: String, for id: UUID, now: Date) -> ClipboardHistoryEditOutcome {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return .missing }
+        guard case .text(let current) = entries[index].content else { return .notText }
+        if let problem = ClipboardHistoryStore.editProblem(text) { return problem }
+        guard text != current else { return .unchanged }
+        var next = entries
+        let original = next[index].original?.text ?? current
+        next[index].content = .text(text)
+        next[index].original = text == original ? nil : ClipboardTextOriginal(text: original, editedAt: now)
+        if next[index].isPinned, !ClipboardHistoryStore.pinnedEntriesFit(next) { return .pinsFull }
+        entries = next
+        return .saved
+    }
+
     /// The option was turned off: nothing read from a picture stays.
     mutating func clearImageText() {
         for index in entries.indices where entries[index].imageText != nil {
@@ -425,7 +515,7 @@ struct ClipboardHistoryRecords: Equatable {
         var remainingText = ClipboardHistoryStore.maxTextBytes
         var keep = Set<UUID>()
         for entry in entries where entry.isPinned {
-            let cost = Self.textCost(entry.content)
+            let cost = Self.textCost(entry)
             guard cost <= remainingText else { continue }
             remainingText -= cost
             keep.insert(entry.id)
@@ -456,7 +546,7 @@ struct ClipboardHistoryRecords: Equatable {
                     remainingImages = left - ref.byteCount
                 }
             } else {
-                let cost = Self.textCost(entry.content)
+                let cost = Self.textCost(entry)
                 guard cost <= remainingText else { continue }
                 remainingText -= cost
             }
@@ -467,9 +557,9 @@ struct ClipboardHistoryRecords: Equatable {
         if next != entries { entries = next }
     }
 
-    private static func textCost(_ content: ClipboardHistoryContent) -> Int {
-        switch content {
-        case .text(let text): return text.utf8.count
+    private static func textCost(_ entry: ClipboardHistoryEntry) -> Int {
+        switch entry.content {
+        case .text(let text): return text.utf8.count + (entry.original?.storedBytes ?? 0)
         case .file(let file): return file.path.utf8.count
         case .image: return 0
         }
@@ -819,6 +909,14 @@ final class ClipboardHistoryStore {
         return trimmed
     }
 
+    /// Why the editor's text cannot be kept, or nil. Unlike a copy it is kept
+    /// as written, space at the ends included.
+    static func editProblem(_ text: String) -> ClipboardHistoryEditOutcome? {
+        if text.allSatisfy({ $0.isWhitespace || $0.isNewline }) { return .empty }
+        if text.utf8.count > maxCharacters * 4 || text.count > maxCharacters { return .tooLong }
+        return nil
+    }
+
     /// Whether the pinned entries alone still fit the file.
     static func pinnedEntriesFit(_ entries: [ClipboardHistoryEntry]) -> Bool {
         let pinned = entries.filter(\.isPinned)
@@ -828,7 +926,7 @@ final class ClipboardHistoryStore {
         // encoded on the main thread just to be measured.
         let rawBound = pinned.reduce(0) { total, entry in
             switch entry.content {
-            case .text(let text): return total + 512 + text.utf8.count
+            case .text(let text): return total + 512 + text.utf8.count + (entry.original?.storedBytes ?? 0)
             case .file(let file): return total + 512 + file.path.utf8.count
             case .image: return total + 512 + (entry.imageText?.storedBytes ?? 0)
             }
