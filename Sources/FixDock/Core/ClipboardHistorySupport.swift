@@ -235,9 +235,9 @@ struct ClipboardHistorySearchCandidate: Equatable {
 }
 
 struct ClipboardHistoryIndex {
-    private var kinds: [UUID: ClipboardHistoryKind] = [:]
-    /// `token` tells a picture's folded text from the one it had before
-    /// its reading changed (read, or dropped when the option went off).
+    /// `token` (`ClipboardHistoryEntry.indexToken`) tells an entry's kind and
+    /// folded text from the ones it had before its reading or its edit changed.
+    private var kinds: [UUID: (kind: ClipboardHistoryKind, token: Int)] = [:]
     private var folded: [UUID: (normalized: String, words: Set<String>, token: Int)] = [:]
     private var stamp: Int?
 
@@ -257,9 +257,10 @@ struct ClipboardHistoryIndex {
     }
 
     mutating func kind(of entry: ClipboardHistoryEntry) -> ClipboardHistoryKind {
-        if let kind = kinds[entry.id] { return kind }
+        let token = entry.indexToken
+        if let cached = kinds[entry.id], cached.token == token { return cached.kind }
         let kind = ClipboardHistoryClassifier.kind(of: entry.content)
-        kinds[entry.id] = kind
+        kinds[entry.id] = (kind, token)
         return kind
     }
 
@@ -270,7 +271,7 @@ struct ClipboardHistoryIndex {
     }
 
     private mutating func foldedText(of entry: ClipboardHistoryEntry) -> (normalized: String, words: Set<String>)? {
-        let token = entry.imageText?.text?.utf16.count ?? -1
+        let token = entry.indexToken
         if let value = folded[entry.id], value.token == token { return (value.normalized, value.words) }
         guard let text = entry.searchText else {
             folded[entry.id] = nil
@@ -302,10 +303,18 @@ extension ClipboardHistoryContent {
 }
 
 extension ClipboardHistoryEntry {
-    /// A picture is found by the text read from it, once there is some.
+    /// A picture is found by the text read from it, once there is some; an
+    /// edited text by its edit, not its original.
     var searchText: String? {
         if case .image = content { return imageText?.text }
         return content.searchText
+    }
+
+    /// Moves on when what the entry is classified and searched by changes:
+    /// a picture's reading, or a text's edit (each edit has its own time).
+    var indexToken: Int {
+        if case .image = content { return imageText?.text?.utf16.count ?? -1 }
+        return original.map { Int(($0.editedAt.timeIntervalSinceReferenceDate * 1_000).rounded()) } ?? -1
     }
 }
 
@@ -461,7 +470,7 @@ struct ClipboardHistoryItem: Identifiable, Equatable {
 }
 
 enum ClipboardHistoryAction: Hashable, CaseIterable {
-    case paste, copyOnly, swapLayout, togglePin, showInFinder, delete
+    case paste, copyOnly, edit, swapLayout, togglePin, showInFinder, delete
 
     /// Longest text `swapLayout` is offered for; menus ask on every render.
     static let swapLayoutLimit = 2_000
@@ -471,6 +480,10 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
 
     func applies(to content: ClipboardHistoryContent) -> Bool {
         if self == .showInFinder, case .text = content { return false }
+        if self == .edit {
+            if case .text = content { return true }
+            return false
+        }
         if self == .swapLayout {
             // Only text the other layout would type differently.
             guard case .text(let text) = content, text.utf16.count <= Self.swapLayoutLimit else { return false }
@@ -496,6 +509,7 @@ enum ClipboardHistoryOwnCopy {
 ///   Option-P                        pin or unpin
 ///   Command-Delete / Forward Delete remove
 ///   Command-Z                       undo a remove (else the search field's)
+///   Command-E                       edit a text in its own window
 /// Anything else goes to the search field, Option-Delete (delete a word)
 /// included.
 enum ClipboardHistoryKeyAction: Equatable {
@@ -505,6 +519,7 @@ enum ClipboardHistoryKeyAction: Equatable {
     case togglePin
     case remove
     case undo
+    case edit
     case close
     case showActions
     case showTypeMenu
@@ -517,6 +532,7 @@ enum ClipboardHistoryKeyAction: Equatable {
     private static let pKey: UInt16 = 35
     private static let kKey: UInt16 = 40
     private static let zKey: UInt16 = 6
+    private static let eKey: UInt16 = 14
     private static let delete: UInt16 = 51
     private static let forwardDelete: UInt16 = 117
 
@@ -543,6 +559,8 @@ enum ClipboardHistoryKeyAction: Equatable {
             return .remove
         case zKey where modifiers == [.command]:
             return .undo
+        case eKey where modifiers == [.command]:
+            return .edit
         default:
             break
         }
@@ -730,12 +748,14 @@ enum ClipboardHistoryRemovalNotice: Equatable {
     case mixedKinds
     /// The text read from a picture went on the clipboard.
     case imageTextCopied
+    /// A delete was refused: an entry it takes is open in the editor.
+    case beingEdited
 
     var duration: TimeInterval {
         switch self {
         case .removed: return 6
         case .restored, .imageTextCopied: return 2.5
-        case .pinsFull, .pinsLeftOut, .mixedKinds: return 7
+        case .pinsFull, .pinsLeftOut, .mixedKinds, .beingEdited: return 7
         }
     }
 
@@ -834,5 +854,85 @@ enum ClipboardHistoryBundleList {
         return bundleIDs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+// MARK: - Text editor
+
+/// The editor's rules that need no window, shared by every place that opens it.
+enum TextEditingRules {
+    /// The text without space and line breaks at its start and end; nil when
+    /// there are none to take (or nothing would be left).
+    static func trimmed(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed == text || trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The web address the whole text is, ends aside: one http or https link
+    /// with a host and no space inside. Anything else opens nothing.
+    static func webURL(in text: String) -> URL? {
+        let candidate = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty, candidate.utf8.count <= 8_192,
+              !candidate.contains(where: { $0.isWhitespace || $0.isNewline }),
+              let url = URL(string: candidate),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+}
+
+/// What the editor window does, from its buttons and keys alike.
+enum TextEditingCommand: Equatable, CaseIterable {
+    /// Save, then close.
+    case save
+    /// Save, close, then paste into the app that was in front (or copy).
+    case saveAndPaste
+    /// Close without saving; the text as it is goes on the clipboard.
+    case copy
+    /// Save, close, copy, then open the link in the browser.
+    case openLink
+    case trim
+    case revertToOriginal
+    case find
+    case findNext
+    case findPrevious
+    case undo
+    case redo
+    /// Asks first when there is something unsaved.
+    case close
+}
+
+/// The editor's key map. Key codes are the Carbon `kVK_` values, as in
+/// `ClipboardHistoryKeyAction`. Cut, copy, paste, select all, undo and redo
+/// stay with whichever field has the keys (the text or the find bar).
+///   Command-S                       save
+///   Command-Return / Enter          save, then paste
+///   Shift-Command-C                 copy without saving
+///   Command-O                       open the link
+///   Command-F                       find
+///   Command-G / Shift-Command-G     next / previous match
+///   Command-W                       close
+enum TextEditingKeys {
+    private static let sKey: UInt16 = 1
+    private static let cKey: UInt16 = 8
+    private static let oKey: UInt16 = 31
+    private static let fKey: UInt16 = 3
+    private static let gKey: UInt16 = 5
+    private static let wKey: UInt16 = 13
+    private static let returnKey: UInt16 = 36
+    private static let keypadEnter: UInt16 = 76
+
+    static func command(keyCode: UInt16, modifiers: ClipboardHistoryModifiers) -> TextEditingCommand? {
+        switch (keyCode, modifiers) {
+        case (sKey, [.command]): return .save
+        case (returnKey, [.command]), (keypadEnter, [.command]): return .saveAndPaste
+        case (cKey, [.shift, .command]): return .copy
+        case (oKey, [.command]): return .openLink
+        case (fKey, [.command]): return .find
+        case (gKey, [.command]): return .findNext
+        case (gKey, [.shift, .command]): return .findPrevious
+        case (wKey, [.command]): return .close
+        default: return nil
+        }
     }
 }

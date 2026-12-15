@@ -34,9 +34,15 @@ final class ClipboardHistoryService: ObservableObject {
     var storeProblemItemURL: URL? { store.problemItemURL }
 
     /// What a Clear confirmation counts: only these go when it is confirmed.
+    /// An entry open in the editor is not among them.
     var unpinnedSnapshot: [UUID: Date] {
-        Dictionary(uniqueKeysWithValues: entries.filter { !$0.isPinned }.map { ($0.id, $0.copiedAt) })
+        let editing = editingIDs
+        return Dictionary(uniqueKeysWithValues: entries.filter { !$0.isPinned && !editing.contains($0.id) }
+            .map { ($0.id, $0.copiedAt) })
     }
+
+    /// Entries open in the editor; none of them can be deleted meanwhile.
+    var editingIDs: Set<UUID> { Set(editors.keys) }
 
     /// The service that exists, if any, so a FixDock write or quitting never
     /// creates it.
@@ -67,6 +73,8 @@ final class ClipboardHistoryService: ObservableObject {
     private let mediaQueue = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.media",
                                            qos: .utility)
     private var imageTextQueue = ClipboardImageTextQueue()
+    /// One editor window per entry being edited, until it closes.
+    private var editors: [UUID: TextEditingWindow] = [:]
     /// Text in images is read here, off the main thread, one picture at a
     /// time (`ClipboardImageTextQueue.limit`).
     private let imageTextReader = DispatchQueue(label: "io.github.qaws81877.fixdock.clipboard-history.image-text",
@@ -161,6 +169,7 @@ final class ClipboardHistoryService: ObservableObject {
         switch action {
         case .paste: choose(item.entry, .paste)
         case .copyOnly: choose(item.entry, .copyOnly)
+        case .edit: edit(item.entry)
         case .swapLayout:
             guard case .text(let text) = item.entry.content else { return }
             choose(item.entry, .paste, writing: .text(HangulTwoSet.swappedLayout(text)))
@@ -178,7 +187,7 @@ final class ClipboardHistoryService: ObservableObject {
         case .copyOnly: chooseSeveral(entries, .copyOnly)
         case .togglePin: togglePins(entries)
         case .delete: remove(Set(entries.map(\.id)))
-        case .swapLayout, .showInFinder: return
+        case .edit, .swapLayout, .showInFinder: return
         }
     }
 
@@ -221,8 +230,14 @@ final class ClipboardHistoryService: ObservableObject {
         remove([entry.id])
     }
 
-    /// One undoable step, however many entries it takes.
+    /// One undoable step, however many entries it takes. Refused whole while
+    /// any of them is open in the editor.
     func remove(_ ids: Set<UUID>) {
+        guard ids.isDisjoint(with: editingIDs) else {
+            NSSound.beep()
+            notify(.beingEdited)
+            return
+        }
         objectWillChange.send()
         let count = store.remove(ids)
         if count > 0 { notify(.removed(count: count)) }
@@ -327,8 +342,10 @@ final class ClipboardHistoryService: ObservableObject {
         mutate { $0.applyRetention(policy, now: now) }
     }
 
+    /// An entry open in the editor stays, whatever was confirmed.
     func clearUnpinned(confirmed: [UUID: Date]) {
-        mutate { $0.clearUnpinned(confirmed: confirmed) }
+        let editing = editingIDs
+        mutate { $0.clearUnpinned(confirmed: confirmed.filter { !editing.contains($0.key) }) }
     }
 
     private func mutate(_ change: (inout ClipboardHistoryRecords) -> Void) {
@@ -577,10 +594,16 @@ final class ClipboardHistoryService: ObservableObject {
     /// just copied, the first one picked on top.
     private func choose(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice,
                         writing contents: [ClipboardHistoryContent]) {
-        pasteRun &+= 1
         let target = pasteTarget
         pasteTarget = nil
         hideWindow()
+        choose(entries, how, writing: contents, into: target)
+    }
+
+    /// `target` is the app a paste goes to; nil copies only.
+    private func choose(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice,
+                        writing contents: [ClipboardHistoryContent], into target: NSRunningApplication?) {
+        pasteRun &+= 1
         write(contents) { [weak self] outcome in
             guard let self else { return }
             let changeCount: Int
@@ -704,6 +727,82 @@ final class ClipboardHistoryService: ObservableObject {
             return
         }
         pasteTarget = app
+    }
+
+    // MARK: Editing
+
+    /// Command-E or Edit in the actions: the text opens in its own window and
+    /// the history window closes. The app that was in front stays in front
+    /// and is where Save and Paste goes. An entry already open comes forward.
+    private func edit(_ entry: ClipboardHistoryEntry) {
+        guard let current = entries.first(where: { $0.id == entry.id }), case .text(let text) = current.content
+        else { return NSSound.beep() }
+        let id = current.id
+        let target = pasteTarget
+        hideWindow()
+        if let open = editors[id] { return open.show() }
+        let s = L10n.shared.s
+        let editor = TextEditingWindow(TextEditingConfiguration(
+            title: s.textEditorTitle,
+            text: text,
+            original: current.original?.text,
+            pasteTargetName: target.map { $0.localizedName ?? $0.bundleIdentifier ?? "" },
+            save: { [weak self] text in
+                guard let self else { return .failed(L10n.shared.s.textEditorSaveFailed) }
+                return self.saveEdit(text, for: id)
+            },
+            deliver: { [weak self] text, delivery in self?.deliverEdit(text, delivery, for: id, into: target) },
+            closed: { [weak self] in
+                self?.objectWillChange.send()
+                self?.editors[id] = nil
+            }))
+        objectWillChange.send()
+        editors[id] = editor
+        editor.show()
+    }
+
+    /// The editor's Save: the entry takes the text in place, its original kept.
+    func saveEdit(_ text: String, for id: UUID) -> TextEditingSaveResult {
+        var outcome = ClipboardHistoryEditOutcome.unavailable
+        mutate { outcome = $0.setEditedText(text, for: id, now: Date()) }
+        let s = L10n.shared.s
+        switch outcome {
+        case .saved, .unchanged: return .saved
+        case .missing, .notText: return .failed(s.textEditorItemGone)
+        case .empty: return .failed(s.textEditorEmpty)
+        case .tooLong:
+            return .failed(String(format: s.textEditorTooLongFormat, ClipboardHistoryStore.maxCharacters.formatted()))
+        case .pinsFull: return .failed(s.textEditorPinsFull)
+        case .unavailable: return .failed(s.textEditorSaveFailed)
+        }
+    }
+
+    /// After the editor closed. A paste or a link also counts the entry as
+    /// just copied; Copy and Close leaves the history as it was.
+    private func deliverEdit(_ text: String, _ delivery: TextEditingDelivery, for id: UUID,
+                             into target: NSRunningApplication?) {
+        let entry = entries.first { $0.id == id }
+        switch delivery {
+        case .paste:
+            guard let entry else { return copyEdit(text) }
+            choose([entry], .paste, writing: [.text(text)], into: target)
+        case .copy:
+            copyEdit(text)
+        case .openLink(let url):
+            if let entry {
+                choose([entry], .copyOnly, writing: [.text(text)], into: nil)
+            } else {
+                copyEdit(text)
+            }
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func copyEdit(_ text: String) {
+        write([.text(text)]) { outcome in
+            guard case .written = outcome else { return NSSound.beep() }
+            Self.toast(L10n.shared.s.clipboardHistoryToastCopied)
+        }
     }
 
     // MARK: Write and paste back

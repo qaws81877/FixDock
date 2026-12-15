@@ -1072,6 +1072,37 @@ struct Strings {
     let clipboardHistoryImageTextFailed: String
     let clipboardHistoryImageTextCopy: String
     let clipboardHistoryImageTextCopied: String
+    let clipboardHistoryEdit: String
+    let clipboardHistoryBeingEdited: String
+    let clipboardHistoryEditedMark: String
+    let clipboardHistoryShowEdited: String
+    let clipboardHistoryShowOriginal: String
+    let clipboardHistoryInfoEdited: String
+    let textEditorTitle: String
+    let textEditorFind: String
+    let textEditorTrim: String
+    let textEditorTrimHelp: String
+    let textEditorNothingToTrim: String
+    let textEditorRevert: String
+    let textEditorRevertHelp: String
+    let textEditorSave: String
+    let textEditorSaveHelp: String
+    let textEditorSavePasteFormat: String
+    let textEditorSaveCopy: String
+    let textEditorCopy: String
+    let textEditorCopyHelp: String
+    let textEditorOpenLink: String
+    let textEditorOpenLinkHelp: String
+    let textEditorNotSaved: String
+    let textEditorEmpty: String
+    let textEditorTooLongFormat: String
+    let textEditorPinsFull: String
+    let textEditorItemGone: String
+    let textEditorSaveFailed: String
+    let textEditorDiscardTitle: String
+    let textEditorDiscardMessage: String
+    let textEditorDiscard: String
+    let textEditorKeepEditing: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2224,6 +2255,37 @@ struct Strings {
         clipboardHistoryImageTextFailed: "This image could not be read.",
         clipboardHistoryImageTextCopy: "Copy Text",
         clipboardHistoryImageTextCopied: "Copied the text in the image",
+        clipboardHistoryEdit: "Edit…",
+        clipboardHistoryBeingEdited: "This item is open in the editor and can't be deleted. Close its editor first.",
+        clipboardHistoryEditedMark: "Edited",
+        clipboardHistoryShowEdited: "Edited",
+        clipboardHistoryShowOriginal: "Original",
+        clipboardHistoryInfoEdited: "Edited",
+        textEditorTitle: "Edit Text",
+        textEditorFind: "Find",
+        textEditorTrim: "Trim Spaces",
+        textEditorTrimHelp: "Removes spaces and blank lines at the start and end",
+        textEditorNothingToTrim: "No spaces or blank lines at the start or end.",
+        textEditorRevert: "Restore Original",
+        textEditorRevertHelp: "Puts back the text as it was first copied. Undo takes it back.",
+        textEditorSave: "Save",
+        textEditorSaveHelp: "Saves the change to this history item and closes. The original stays in the detail.",
+        textEditorSavePasteFormat: "Save, then Paste to %@",
+        textEditorSaveCopy: "Save, then Copy",
+        textEditorCopy: "Copy Without Saving",
+        textEditorCopyHelp: "Copies the text as it is now and closes. The history item stays as it was.",
+        textEditorOpenLink: "Open Link",
+        textEditorOpenLinkHelp: "Saves, copies the link and opens it in your browser",
+        textEditorNotSaved: "Not saved",
+        textEditorEmpty: "There is no text to save.",
+        textEditorTooLongFormat: "Too long to keep: the history keeps up to %@ characters.",
+        textEditorPinsFull: "Can't save: the pinned items are full. Unpin some, or shorten the text.",
+        textEditorItemGone: "This item is no longer in the history, so the change can't be saved there. You can still copy the text.",
+        textEditorSaveFailed: "Couldn't save the change.",
+        textEditorDiscardTitle: "Close without saving?",
+        textEditorDiscardMessage: "Your changes to this text will be lost.",
+        textEditorDiscard: "Close Without Saving",
+        textEditorKeepEditing: "Keep Editing",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",
