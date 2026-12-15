@@ -607,6 +607,121 @@ enum ClipboardHistoryKeyAction: Equatable {
     }
 }
 
+// MARK: - Actions (Command-K)
+
+/// One line of the actions: what it runs and its title in the current language.
+struct ClipboardHistoryCommand: Equatable {
+    enum Run: Equatable {
+        case entry(ClipboardHistoryAction, ClipboardHistoryItem)
+        case several(ClipboardHistoryAction, [ClipboardHistoryItem])
+        case clearPicks
+        case temporarySwitch
+    }
+
+    let title: String
+    let run: Run
+    /// A line goes above it while nothing is searched.
+    let startsGroup: Bool
+
+    var action: ClipboardHistoryAction? {
+        switch run {
+        case .entry(let action, _), .several(let action, _): return action
+        case .clearPicks, .temporarySwitch: return nil
+        }
+    }
+}
+
+/// The actions while they are open: what is typed in their search field, the
+/// syllable an input method is still composing included, and the highlighted
+/// line among those shown.
+struct ClipboardHistoryCommandMenu: Equatable {
+    let commands: [ClipboardHistoryCommand]
+    var query = "" {
+        didSet { if query != oldValue { highlightIndex = 0 } }
+    }
+    private(set) var highlightIndex = 0
+
+    init(commands: [ClipboardHistoryCommand]) {
+        self.commands = commands
+    }
+
+    var shown: [ClipboardHistoryCommand] {
+        commands.filter { ClipboardHistoryCommandSearch.matches($0.title, query) }
+    }
+
+    var highlighted: ClipboardHistoryCommand? {
+        let shown = shown
+        return shown.indices.contains(highlightIndex) ? shown[highlightIndex] : nil
+    }
+
+    /// Up and Down stop at either end.
+    mutating func move(_ step: Int) {
+        let count = shown.count
+        guard count > 0 else { return }
+        highlightIndex = min(max(highlightIndex + step, 0), count - 1)
+    }
+
+    mutating func highlight(at index: Int) {
+        highlightIndex = index
+    }
+
+    /// Escape clears the search first. True when the actions should close.
+    mutating func escape() -> Bool {
+        guard query.isEmpty else {
+            query = ""
+            return false
+        }
+        return true
+    }
+}
+
+/// Every word typed must be found in a command's title, ignoring case, width
+/// and accents. Hangul is compared by the keys of the two-set layout, so a
+/// syllable on its way finds the titles it is heading for: ㄱ, 고 and 곧 all
+/// find 고정, and 삭 finds 사기 before ㅣ moves its ㄱ on.
+enum ClipboardHistoryCommandSearch {
+    static func matches(_ title: String, _ query: String) -> Bool {
+        let tokens = ClipboardHistorySearch.searchTokens(for: keys(query))
+        guard !tokens.isEmpty else { return true }
+        let folded = keys(title)
+        return tokens.allSatisfy { folded.contains($0) }
+    }
+
+    private static let initials = Array("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ")
+    private static let vowels = Array("ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ")
+    private static let finals = Array("ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ")
+    /// Letters typed with two keys.
+    private static let compounds: [Character: String] = [
+        "ㅘ": "ㅗㅏ", "ㅙ": "ㅗㅐ", "ㅚ": "ㅗㅣ", "ㅝ": "ㅜㅓ", "ㅞ": "ㅜㅔ", "ㅟ": "ㅜㅣ", "ㅢ": "ㅡㅣ",
+        "ㄳ": "ㄱㅅ", "ㄵ": "ㄴㅈ", "ㄶ": "ㄴㅎ", "ㄺ": "ㄹㄱ", "ㄻ": "ㄹㅁ", "ㄼ": "ㄹㅂ", "ㄽ": "ㄹㅅ",
+        "ㄾ": "ㄹㅌ", "ㄿ": "ㄹㅍ", "ㅀ": "ㄹㅎ", "ㅄ": "ㅂㅅ",
+    ]
+
+    /// Folded as the history search folds, then Hangul (syllables, conjoining
+    /// or compatibility letters) as the keys that type it.
+    private static func keys(_ text: String) -> String {
+        var out = ""
+        for scalar in ClipboardHistorySearch.normalized(text).unicodeScalars {
+            let value = Int(scalar.value)
+            switch value {
+            case 0xAC00...0xD7A3:
+                let index = value - 0xAC00
+                out += keys(of: initials[index / 588]) + keys(of: vowels[index % 588 / 28])
+                if index % 28 > 0 { out += keys(of: finals[index % 28 - 1]) }
+            case 0x1100...0x1112: out += keys(of: initials[value - 0x1100])
+            case 0x1161...0x1175: out += keys(of: vowels[value - 0x1161])
+            case 0x11A8...0x11C2: out += keys(of: finals[value - 0x11A8])
+            default: out += keys(of: Character(scalar))
+            }
+        }
+        return out
+    }
+
+    private static func keys(of letter: Character) -> String {
+        compounds[letter] ?? String(letter)
+    }
+}
+
 // MARK: - Several items
 
 /// The highlighted entry and the entries picked with it. With fewer than two
