@@ -285,8 +285,39 @@ struct ClipboardHistoryRecords: Equatable {
         return true
     }
 
-    mutating func remove(_ id: UUID) {
-        entries.removeAll { $0.id == id }
+    /// Takes these entries out and hands them back as they were, in list
+    /// order, so an undo can put them back. Nil when none of them is here.
+    mutating func remove(_ ids: Set<UUID>) -> ClipboardHistoryRemoval? {
+        let removed = entries.filter { ids.contains($0.id) }
+        guard !removed.isEmpty else { return nil }
+        entries.removeAll { ids.contains($0.id) }
+        return ClipboardHistoryRemoval(entries: removed)
+    }
+
+    /// Puts a removal back where its dates sort it: pins among the pins by
+    /// `pinnedAt`, the rest by `copiedAt`. An entry still here is left alone,
+    /// and so is one copied again since (the newer copy stands), unless the
+    /// removed one was pinned and the new copy is not: then the pin comes
+    /// back in its place. All or nothing: false, and no change, when the
+    /// pinned entries would no longer fit the file, as with `setPinned`.
+    mutating func restore(_ removal: ClipboardHistoryRemoval) -> Bool {
+        var next = entries
+        for entry in removal.entries where !next.contains(where: { $0.id == entry.id }) {
+            if let index = next.firstIndex(where: { $0.content.isSameCopy(as: entry.content) }) {
+                guard entry.isPinned, !next[index].isPinned else { continue }
+                next.remove(at: index)
+            }
+            let index: Int
+            if let pinnedAt = entry.pinnedAt {
+                index = next.firstIndex { ($0.pinnedAt).map { $0 <= pinnedAt } ?? true } ?? next.endIndex
+            } else {
+                index = next.firstIndex { !$0.isPinned && $0.copiedAt <= entry.copiedAt } ?? next.endIndex
+            }
+            next.insert(entry, at: index)
+        }
+        if removal.entries.contains(where: \.isPinned), !ClipboardHistoryStore.pinnedEntriesFit(next) { return false }
+        entries = next
+        return true
     }
 
     /// Only the unpinned entries a confirmation counted, as they were then
@@ -355,6 +386,26 @@ struct ClipboardHistoryRecords: Equatable {
     }
 }
 
+/// What one delete took, kept in memory only while an undo can still bring
+/// it back.
+struct ClipboardHistoryRemoval: Equatable {
+    let entries: [ClipboardHistoryEntry]
+
+    fileprivate init(entries: [ClipboardHistoryEntry]) {
+        self.entries = entries
+    }
+
+    var blobNames: Set<ClipboardBlobName> { Set(entries.compactMap(\.content.blobName)) }
+}
+
+enum ClipboardHistoryUndoOutcome: Equatable {
+    /// The entries put back (some may have been here already).
+    case restored([UUID])
+    /// Nothing was changed and the undo stays available.
+    case pinsFull
+    case nothing
+}
+
 /// Proof that a history file write landed durably, carrying the image names
 /// of the snapshot that was saved. The only way to ask
 /// `ClipboardHistoryBlobs` to delete anything; made once, in `persist()`.
@@ -396,6 +447,13 @@ final class ClipboardHistoryStore {
     private let persistQueue: DispatchQueue
     private var saveScheduled = false
     private let blobs: ClipboardHistoryBlobs?
+    /// Deletes an undo can still take back, oldest first. Memory only, so a
+    /// relaunch has none. Their images count as referenced by every save
+    /// until they are restored or let go (`endUndo`), so the sweep leaves
+    /// them alone meanwhile and takes them with the first save after.
+    private var removals: [ClipboardHistoryRemoval] = []
+
+    var canUndoRemoval: Bool { !removals.isEmpty }
 
     var entries: [ClipboardHistoryEntry] {
         if case .ready(let records) = state { return records.entries }
@@ -480,6 +538,38 @@ final class ClipboardHistoryStore {
         return true
     }
 
+    /// Removes these entries as one undoable step; returns how many went.
+    @discardableResult
+    func remove(_ ids: Set<UUID>) -> Int {
+        precondition(Thread.isMainThread)
+        var removal: ClipboardHistoryRemoval?
+        mutate { removal = $0.remove(ids) }
+        guard let removal else { return 0 }
+        removals.append(removal)
+        return removal.entries.count
+    }
+
+    /// Takes back the last remove, unless the pins would not fit.
+    func undoRemoval() -> ClipboardHistoryUndoOutcome {
+        precondition(Thread.isMainThread)
+        guard let last = removals.last else { return .nothing }
+        var fits = true
+        guard mutate({ fits = $0.restore(last) }) else { return .nothing }
+        guard fits else { return .pinsFull }
+        removals.removeLast()
+        return .restored(last.entries.map(\.id))
+    }
+
+    /// What is still removed is gone for good: a save follows, so the sweep
+    /// takes its images.
+    func endUndo() {
+        precondition(Thread.isMainThread)
+        guard !removals.isEmpty else { return }
+        removals.removeAll()
+        guard case .ready = state else { return }
+        scheduleSave()
+    }
+
     /// Runs a pending save now and waits for it to land, so the last change
     /// of a session (often a Clear) is on disk before the process ends.
     func flush() {
@@ -503,16 +593,18 @@ final class ClipboardHistoryStore {
     /// Durable, because a sweep follows: a power loss must not bring back an
     /// older file that names a swept image. The sweep keeps the names of the
     /// snapshot that was saved, not of what the encoder kept, so a trimmed
-    /// entry still in memory keeps its image until memory drops it too.
+    /// entry still in memory keeps its image until memory drops it too. The
+    /// same holds for a removed entry an undo can still bring back.
     private func persist() {
         guard case .ready(let records) = state, let url = fileURL else { return }
+        let referenced = removals.reduce(records.referencedBlobNames) { $0.union($1.blobNames) }
         let revision = revision
         let blobs = blobs
         persistQueue.async { [weak self] in
             guard let encoded = Self.encode(records) else { return }
             PrivateFileStore.createDirectory(at: url.deletingLastPathComponent())
             guard PrivateFileStore.writeDurably(encoded.data, to: url) else { return }
-            blobs?.sweep(after: ClipboardHistoryLandedWrite(referenced: records.referencedBlobNames))
+            blobs?.sweep(after: ClipboardHistoryLandedWrite(referenced: referenced))
             guard encoded.kept != records.entries else { return }
             DispatchQueue.main.async {
                 guard let self, self.revision == revision else { return }

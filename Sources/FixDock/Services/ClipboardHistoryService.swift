@@ -22,6 +22,9 @@ final class ClipboardHistoryService: ObservableObject {
 
     @Published private(set) var pasteTargetName: String?
 
+    /// The window's line after a delete or an undo; it clears itself.
+    @Published private(set) var removalNotice: ClipboardHistoryRemovalNotice?
+
     var entries: [ClipboardHistoryEntry] { store.entries }
     var imageLocator: ClipboardImageLocator? { store.imageLocator }
     var storeProblem: ClipboardHistoryStoreProblem? { store.problem }
@@ -91,7 +94,10 @@ final class ClipboardHistoryService: ObservableObject {
         live.lastChangeCount = max(live.lastChangeCount, changeCount)
     }
 
+    /// Quitting ends the undo, so the save that lands now also sweeps the
+    /// images of what was deleted.
     static func flushIfLoaded() {
+        live?.store.endUndo()
         live?.store.flush()
     }
 
@@ -132,6 +138,16 @@ final class ClipboardHistoryService: ObservableObject {
         return items
     }
 
+    /// The entries with these ids still in the history, in this order.
+    func items(_ ids: [UUID]) -> [ClipboardHistoryItem] {
+        let wanted = Set(ids)
+        var byID: [UUID: ClipboardHistoryEntry] = [:]
+        for entry in entries where wanted.contains(entry.id) { byID[entry.id] = entry }
+        return ids.compactMap { id in
+            byID[id].map { ClipboardHistoryItem(entry: $0, kind: index.kind(of: $0)) }
+        }
+    }
+
     func perform(_ action: ClipboardHistoryAction, on item: ClipboardHistoryItem) {
         switch action {
         case .paste: choose(item.entry, .paste)
@@ -145,6 +161,18 @@ final class ClipboardHistoryService: ObservableObject {
         }
     }
 
+    /// Several entries at once, in the order they were picked.
+    func perform(_ action: ClipboardHistoryAction, onSeveral items: [ClipboardHistoryItem]) {
+        let entries = items.map(\.entry)
+        switch action {
+        case .paste: chooseSeveral(entries, .paste)
+        case .copyOnly: chooseSeveral(entries, .copyOnly)
+        case .togglePin: togglePins(entries)
+        case .delete: remove(Set(entries.map(\.id)))
+        case .swapLayout, .showInFinder: return
+        }
+    }
+
     private func togglePin(_ entry: ClipboardHistoryEntry) {
         let pinned = entries.first { $0.id == entry.id }?.isPinned ?? entry.isPinned
         let now = Date()
@@ -153,8 +181,74 @@ final class ClipboardHistoryService: ObservableObject {
         if !fits { NSSound.beep() }
     }
 
+    /// All pinned when any of them was not, else all unpinned. Each keeps its
+    /// order among the others. Pins that no longer fit are left out and the
+    /// window says how many.
+    private func togglePins(_ picked: [ClipboardHistoryEntry]) {
+        let ids = Set(picked.map(\.id))
+        let current = entries.filter { ids.contains($0.id) }
+        let pin = current.contains { !$0.isPinned }
+        let now = Date()
+        var refused = 0
+        mutate { records in
+            // Last first: a new pin goes on top.
+            for (offset, entry) in current.enumerated().reversed() where entry.isPinned != pin {
+                if !records.setPinned(pin, id: entry.id, now: Self.stepped(now, offset)) { refused += 1 }
+            }
+        }
+        if refused > 0 {
+            NSSound.beep()
+            notify(.pinsLeftOut(count: refused))
+        }
+    }
+
+    /// A millisecond apart per entry, so entries changed together keep a
+    /// strict order by date, which an undo sorts them back by.
+    private static func stepped(_ now: Date, _ offset: Int) -> Date {
+        now.addingTimeInterval(-Double(offset) / 1_000)
+    }
+
     private func remove(_ entry: ClipboardHistoryEntry) {
-        mutate { $0.remove(entry.id) }
+        remove([entry.id])
+    }
+
+    /// One undoable step, however many entries it takes.
+    func remove(_ ids: Set<UUID>) {
+        objectWillChange.send()
+        let count = store.remove(ids)
+        if count > 0 { notify(.removed(count: count)) }
+    }
+
+    var canUndoRemoval: Bool { store.canUndoRemoval }
+
+    /// Command-Z or the notice's Undo button, while the window is open.
+    /// Returns the entries put back.
+    @discardableResult
+    func undoRemoval() -> [UUID] {
+        objectWillChange.send()
+        switch store.undoRemoval() {
+        case .restored(let ids):
+            notify(.restored(count: ids.count))
+            return ids
+        case .pinsFull:
+            NSSound.beep()
+            notify(.pinsFull)
+        case .nothing:
+            NSSound.beep()
+        }
+        return []
+    }
+
+    private var noticeGeneration = 0
+
+    private func notify(_ notice: ClipboardHistoryRemovalNotice) {
+        removalNotice = notice
+        noticeGeneration &+= 1
+        let generation = noticeGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + notice.duration) { [weak self] in
+            guard let self, self.noticeGeneration == generation else { return }
+            self.removalNotice = nil
+        }
     }
 
     func applyRetention() {
@@ -170,6 +264,15 @@ final class ClipboardHistoryService: ObservableObject {
     private func mutate(_ change: (inout ClipboardHistoryRecords) -> Void) {
         objectWillChange.send()
         store.mutate(change)
+    }
+
+    private var join: ClipboardHistoryJoin {
+        let defaults = UserDefaults.standard
+        return ClipboardHistoryJoin(
+            storedSeparator: defaults.string(forKey: DefaultsKey.clipboardHistoryJoinSeparator),
+            custom: defaults.string(forKey: DefaultsKey.clipboardHistoryJoinCustom),
+            customOnOwnLine: defaults.bool(forKey: DefaultsKey.clipboardHistoryJoinCustomOwnLine),
+            trimsLines: defaults.bool(forKey: DefaultsKey.clipboardHistoryJoinTrimsLines))
     }
 
     private var recordsMedia: Bool {
@@ -385,6 +488,10 @@ final class ClipboardHistoryService: ObservableObject {
         // copy made right after in the app behind is credited to that app.
         captureIfChanged(historyPanelClosing: true)
         window.orderOut()
+        // Undo lives as long as the window: what is still deleted now is gone.
+        store.endUndo()
+        noticeGeneration &+= 1
+        removalNotice = nil
     }
 
     /// Return or Command-Return. The window leaves at once; the paste waits
@@ -392,10 +499,18 @@ final class ClipboardHistoryService: ObservableObject {
     /// `writing` replaces what goes on the pasteboard; the entry stays as copied.
     private func choose(_ entry: ClipboardHistoryEntry, _ how: ClipboardHistoryChoice,
                         writing content: ClipboardHistoryContent? = nil) {
+        choose([entry], how, writing: [content ?? entry.content])
+    }
+
+    /// `contents` go on the pasteboard in one write; every entry counts as
+    /// just copied, the first one picked on top.
+    private func choose(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice,
+                        writing contents: [ClipboardHistoryContent]) {
+        pasteRun &+= 1
         let target = pasteTarget
         pasteTarget = nil
         hideWindow()
-        write(content ?? entry.content) { [weak self] outcome in
+        write(contents) { [weak self] outcome in
             guard let self else { return }
             let changeCount: Int
             switch outcome {
@@ -410,15 +525,91 @@ final class ClipboardHistoryService: ObservableObject {
                 return
             }
             let now = Date()
-            self.mutate { $0.touch(entry.id, now: now) }
+            self.mutate { records in
+                for (offset, entry) in entries.enumerated() {
+                    records.touch(entry.id, now: Self.stepped(now, offset))
+                }
+            }
             // No target: the window opened over FixDock or an app without a
             // Dock icon, where a choice is only a copy.
-            guard how == .paste, let target else { return }
+            guard how == .paste, let target else {
+                if entries.count > 1 {
+                    Self.toast(String(format: L10n.shared.s.clipboardHistoryToastCopiedSeveralFormat,
+                                      entries.count.formatted()))
+                }
+                return
+            }
             guard AXIsProcessTrusted() else {
                 Self.toast(L10n.shared.s.clipboardHistoryToastNeedsAccessibility)
                 return
             }
             self.paste(into: target, expecting: changeCount)
+        }
+    }
+
+    /// Text joins into one paste. Pictures and files go one at a time when
+    /// they can be pasted, else all in one write. Text with pictures or files
+    /// is refused and the window, still open, says why.
+    private func chooseSeveral(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice) {
+        switch ClipboardHistoryMultiPaste.plan(entries.map(\.content), join: join) {
+        case .mixed:
+            NSSound.beep()
+            notify(.mixedKinds)
+        case .text(let text):
+            guard !text.isEmpty else {
+                NSSound.beep()
+                return
+            }
+            choose(entries, how, writing: [.text(text)])
+        case .each(let contents):
+            if how == .paste, let target = pasteTarget, AXIsProcessTrusted() {
+                pasteInTurn(entries, into: target)
+            } else {
+                choose(entries, how, writing: contents)
+            }
+        }
+    }
+
+    /// A new choice ends a paste in turn that is still running.
+    private var pasteRun = 0
+    /// Long enough for the app in front to read one paste before the next
+    /// write replaces it.
+    private static let pasteInTurnGap: TimeInterval = 0.45
+
+    private func pasteInTurn(_ entries: [ClipboardHistoryEntry], into target: NSRunningApplication) {
+        pasteRun &+= 1
+        let run = pasteRun
+        pasteTarget = nil
+        hideWindow()
+        pasteNext(entries, at: 0, into: target, run: run)
+    }
+
+    /// One write and one Command-V, then the next. A failure stops the rest
+    /// and says how far it got.
+    private func pasteNext(_ entries: [ClipboardHistoryEntry], at index: Int, into target: NSRunningApplication,
+                           run: Int) {
+        guard index < entries.count, run == pasteRun else { return }
+        let entry = entries[index]
+        let stopped = String(format: L10n.shared.s.clipboardHistoryToastPasteStoppedFormat,
+                             index.formatted(), entries.count.formatted())
+        write([entry.content]) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .written(let changeCount):
+                let now = Date()
+                self.mutate { $0.touch(entry.id, now: now) }
+                self.paste(into: target, expecting: changeCount) { [weak self] posted in
+                    guard posted else { return Self.toast(stopped) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.pasteInTurnGap) {
+                        self?.pasteNext(entries, at: index + 1, into: target, run: run)
+                    }
+                }
+            case .gone:
+                NSSound.beep()
+                Self.toast(L10n.shared.s.clipboardHistoryToastUnavailable)
+            case nil:
+                NSSound.beep()
+            }
         }
     }
 
@@ -455,21 +646,30 @@ final class ClipboardHistoryService: ObservableObject {
         case text(String)
         case data(Data, NSPasteboard.PasteboardType, tiff: Data?)
         case file(URL)
+        /// One pasteboard item each.
+        case several([WritePayload])
     }
 
-    private func write(_ content: ClipboardHistoryContent, completion: @escaping (WriteOutcome?) -> Void) {
+    /// Gone when any of `contents` is.
+    private func write(_ contents: [ClipboardHistoryContent], completion: @escaping (WriteOutcome?) -> Void) {
         guard !writeInFlight else {
             completion(nil)
             return
         }
         writeInFlight = true
-        if case .text(let text) = content {
+        if contents.count == 1, case .text(let text) = contents[0] {
             writeToPasteboard(.text(text), completion: completion)
             return
         }
         let locator = store.imageLocator
         mediaQueue.async { [weak self] in
-            let payload = Self.payload(for: content, locator: locator)
+            let payloads = contents.map { Self.payload(for: $0, locator: locator) }
+            let payload: WritePayload?
+            if payloads.contains(where: { $0 == nil }) {
+                payload = nil
+            } else {
+                payload = payloads.count == 1 ? payloads[0] : .several(payloads.compactMap { $0 })
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard let payload else {
@@ -513,6 +713,9 @@ final class ClipboardHistoryService: ObservableObject {
             case .file(let url):
                 written = pasteboard.writeObjects([url as NSURL])
                 pasteboard.declareAppSource()
+            case .several(let payloads):
+                written = pasteboard.writeObjects(payloads.compactMap(Self.pasteboardObject))
+                pasteboard.declareAppSource()
             }
             return (pasteboard.changeCount, written)
         }, then: { result in
@@ -521,6 +724,24 @@ final class ClipboardHistoryService: ObservableObject {
             self?.writeInFlight = false
             if let result { URLCleanerService.shared.ignoreChanges(upTo: result.changeCount) }
         })
+    }
+
+    private static func pasteboardObject(_ payload: WritePayload) -> NSPasteboardWriting? {
+        switch payload {
+        case .text(let text):
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            return item
+        case .data(let bytes, let type, let tiff):
+            let item = NSPasteboardItem()
+            item.setData(bytes, forType: type)
+            if let tiff { item.setData(tiff, forType: .tiff) }
+            return item
+        case .file(let url):
+            return url as NSURL
+        case .several:
+            return nil
+        }
     }
 
     private func showInFinder(_ entry: ClipboardHistoryEntry) {
@@ -554,14 +775,19 @@ final class ClipboardHistoryService: ObservableObject {
     /// in front. It is asked to come forward only when it is not; macOS 14's
     /// cooperative activation may refuse that, and the gate then leaves the
     /// entry copied.
-    private func paste(into target: NSRunningApplication, expecting changeCount: Int) {
+    ///
+    /// `done`, when given, hears whether Command-V was posted and says
+    /// nothing itself.
+    private func paste(into target: NSRunningApplication, expecting changeCount: Int,
+                       done: ((Bool) -> Void)? = nil) {
         if NSWorkspace.shared.frontmostApplication?.processIdentifier != target.processIdentifier {
             target.activate()
         }
-        waitToPaste(into: target, expecting: changeCount, attempt: 0)
+        waitToPaste(into: target, expecting: changeCount, attempt: 0, done: done)
     }
 
-    private func waitToPaste(into target: NSRunningApplication, expecting changeCount: Int, attempt: Int) {
+    private func waitToPaste(into target: NSRunningApplication, expecting changeCount: Int, attempt: Int,
+                             done: ((Bool) -> Void)?) {
         let decision = ClipboardHistoryPasteGate.decide(
             frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
             targetPID: target.processIdentifier,
@@ -571,13 +797,15 @@ final class ClipboardHistoryService: ObservableObject {
         switch decision {
         case .post:
             TransientPaste.postPaste(expectingChangeCount: changeCount) { posted in
+                if let done { return done(posted) }
                 if !posted { Self.toast(L10n.shared.s.clipboardHistoryToastCopied) }
             }
         case .wait:
             DispatchQueue.main.asyncAfter(deadline: .now() + ClipboardHistoryPasteGate.pollInterval) { [weak self] in
-                self?.waitToPaste(into: target, expecting: changeCount, attempt: attempt + 1)
+                self?.waitToPaste(into: target, expecting: changeCount, attempt: attempt + 1, done: done)
             }
         case .giveUp:
+            if let done { return done(false) }
             Self.toast(L10n.shared.s.clipboardHistoryToastCopied)
         }
     }
