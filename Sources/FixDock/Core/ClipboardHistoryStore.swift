@@ -215,6 +215,10 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     fileprivate(set) var content: ClipboardHistoryContent
     var copiedAt: Date
     var pinnedAt: Date?
+    /// Pins only: the name the list, the search and the detail show for it.
+    /// Unpinning drops it. Stored as an optional `pinName` key, which an older
+    /// FixDock ignores.
+    fileprivate(set) var pinName: String?
     var source: String?
     /// Pictures only; nil until read (or while the option is off).
     var imageText: ClipboardImageText?
@@ -240,6 +244,16 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
 
     static let previewCharacters = 2_000
     static let maxSourceBytes = 255
+    static let maxPinNameCharacters = 100
+
+    /// A pin's name as kept: one line without the surrounding space, at most
+    /// `maxPinNameCharacters`; nil when nothing is left.
+    static func storablePinName(_ raw: String) -> String? {
+        let line = raw.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty else { return nil }
+        return String(line.prefix(maxPinNameCharacters)).trimmingCharacters(in: .whitespaces)
+    }
 
     var preview: String {
         switch content {
@@ -265,6 +279,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         self.content = content
         self.copiedAt = copiedAt
         self.pinnedAt = pinnedAt
+        pinName = nil
         self.source = source
         self.imageText = imageText
         self.original = original
@@ -274,7 +289,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     private enum Kind: String, Codable { case text, image, file }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, text, image, file, copiedAt, pinnedAt, source, imageText, original, imageOriginal
+        case id, kind, text, image, file, copiedAt, pinnedAt, pinName, source, imageText, original, imageOriginal
     }
 
     init(from decoder: Decoder) throws {
@@ -282,6 +297,13 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         id = try container.decode(UUID.self, forKey: .id)
         copiedAt = try container.decode(Date.self, forKey: .copiedAt)
         pinnedAt = try container.decodeIfPresent(Date.self, forKey: .pinnedAt)
+        // Leniently: a name this build cannot read, or one on an entry that is
+        // not pinned, is no name.
+        if pinnedAt != nil, let stored = try? container.decodeIfPresent(String.self, forKey: .pinName) {
+            pinName = Self.storablePinName(stored)
+        } else {
+            pinName = nil
+        }
         source = try container.decodeIfPresent(String.self, forKey: .source)
         if let source, source.isEmpty || source.utf8.count > Self.maxSourceBytes {
             throw DecodingError.dataCorruptedError(forKey: .source, in: container, debugDescription: "bad source")
@@ -335,6 +357,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         }
         try container.encode(copiedAt, forKey: .copiedAt)
         try container.encodeIfPresent(pinnedAt, forKey: .pinnedAt)
+        if pinnedAt != nil { try container.encodeIfPresent(pinName, forKey: .pinName) }
         try container.encodeIfPresent(source, forKey: .source)
         if case .image = content, let imageText {
             try container.encode(imageText.stored, forKey: .imageText)
@@ -417,6 +440,8 @@ enum ClipboardHistoryStoreProblem: Equatable {
 }
 
 /// Order: pinned first, newest pin first; then the rest, newest copy first.
+/// Moving a pin (`movePin`) dates the pins anew, so the pins always stand in
+/// `pinnedAt` order, which an undo and an older FixDock both rely on.
 struct ClipboardHistoryRecords: Equatable {
     fileprivate(set) var entries: [ClipboardHistoryEntry]
 
@@ -479,11 +504,55 @@ struct ClipboardHistoryRecords: Equatable {
             entries = next
         } else {
             entry.pinnedAt = nil
+            entry.pinName = nil
             entry.copiedAt = now
             entries = next
             entries.insert(entry, at: unpinnedIndex(for: now))
         }
         return true
+    }
+
+    /// A pin's name (`ClipboardHistoryEntry.storablePinName`); an empty one
+    /// takes the name away. False, and no change, for an entry that is not a
+    /// pin, or when the pins would no longer fit the file.
+    @discardableResult
+    mutating func setPinName(_ name: String, id: UUID) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }), entries[index].isPinned else { return false }
+        var next = entries
+        next[index].pinName = ClipboardHistoryEntry.storablePinName(name)
+        guard ClipboardHistoryStore.pinnedEntriesFit(next) else { return false }
+        entries = next
+        return true
+    }
+
+    /// Puts a pin where another pin is: above it when moving up, below it
+    /// when moving down. The pins keep their dates but are dated anew in
+    /// their new order (a millisecond apart where two would tie), so the
+    /// order is stored as dates too. False for anything but two different pins.
+    @discardableResult
+    mutating func movePin(_ id: UUID, to target: UUID) -> Bool {
+        guard id != target,
+              let from = entries.firstIndex(where: { $0.id == id }), entries[from].isPinned,
+              let to = entries.firstIndex(where: { $0.id == target }), entries[to].isPinned else { return false }
+        entries.insert(entries.remove(at: from), at: to)
+        let pins = entries.indices.filter { entries[$0].isPinned }
+        let dates = pins.compactMap { entries[$0].pinnedAt }.sorted(by: >)
+        var previous: Date?
+        for (index, date) in zip(pins, dates) {
+            let dated = previous.map { min(date, $0.addingTimeInterval(-0.001)) } ?? date
+            entries[index].pinnedAt = dated
+            previous = dated
+        }
+        return true
+    }
+
+    /// The pin `step` places up (negative) or down from this one, among all
+    /// pins; nil at either end or for an entry that is not a pin.
+    func neighbourPin(of id: UUID, step: Int) -> UUID? {
+        let pins = entries.filter(\.isPinned)
+        guard let position = pins.firstIndex(where: { $0.id == id }), pins.indices.contains(position + step)
+        else { return nil }
+        return pins[position + step].id
     }
 
     /// Takes these entries out and hands them back as they were, in list
@@ -1019,7 +1088,8 @@ final class ClipboardHistoryStore {
         // JSON escaping turns one UTF-8 byte into at most six and an entry's
         // other fields stay under 512 bytes, so a small pinned set is never
         // encoded on the main thread just to be measured.
-        let rawBound = pinned.reduce(0) { total, entry in
+        let rawBound = pinned.reduce(0) { sum, entry in
+            let total = sum + (entry.pinName?.utf8.count ?? 0)
             switch entry.content {
             case .text(let text): return total + 512 + text.utf8.count + (entry.original?.storedBytes ?? 0)
             case .file(let file): return total + 512 + file.path.utf8.count

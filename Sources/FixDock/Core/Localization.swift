@@ -1128,6 +1128,13 @@ struct Strings {
     let clipboardHistoryImageEditItemGone: String
     let clipboardHistoryImageEditPinsFull: String
     let clipboardHistoryImageEditFailed: String
+    let clipboardHistoryNamePin: String
+    let clipboardHistoryRenamePin: String
+    let clipboardHistoryMovePinUp: String
+    let clipboardHistoryMovePinDown: String
+    let clipboardHistoryPinNamePlaceholder: String
+    let clipboardHistoryPinNameHint: String
+    let clipboardHistoryInfoPinName: String
     let installMoveTitle: String
     let installMoveMessage: String
     let installMoveMessageReplacing: String
@@ -2336,6 +2343,13 @@ struct Strings {
         clipboardHistoryImageEditItemGone: "This image is no longer in the history, so the edit wasn't saved there.",
         clipboardHistoryImageEditPinsFull: "Couldn't save the edit: the pinned items are full. Unpin some first.",
         clipboardHistoryImageEditFailed: "Couldn't save the edited image to the history.",
+        clipboardHistoryNamePin: "Name Pin…",
+        clipboardHistoryRenamePin: "Rename Pin…",
+        clipboardHistoryMovePinUp: "Move Pin Up",
+        clipboardHistoryMovePinDown: "Move Pin Down",
+        clipboardHistoryPinNamePlaceholder: "Name shown for this pin",
+        clipboardHistoryPinNameHint: "↵ save · esc cancel · leave empty to remove",
+        clipboardHistoryInfoPinName: "Name",
         installMoveTitle: "Move FixDock to Applications?",
         installMoveMessage: "FixDock is running from the disk image. In the Applications folder it updates itself and can open at login.",
         installMoveMessageReplacing: "FixDock is running from the disk image. The copy already in the Applications folder is moved to the Trash and replaced with this one, which then updates itself and can open at login.",

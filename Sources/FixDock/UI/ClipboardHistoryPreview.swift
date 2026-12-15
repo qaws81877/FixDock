@@ -185,6 +185,9 @@ extension ClipboardHistoryAction {
         case .editColor: return s.clipboardHistoryEditColor
         case .swapLayout: return s.clipboardHistorySwapLayout
         case .togglePin: return entry.isPinned ? s.clipboardHistoryUnpin : s.clipboardHistoryPin
+        case .namePin: return entry.pinName == nil ? s.clipboardHistoryNamePin : s.clipboardHistoryRenamePin
+        case .movePinUp: return s.clipboardHistoryMovePinUp
+        case .movePinDown: return s.clipboardHistoryMovePinDown
         case .showInFinder: return s.clipboardHistoryRevealFile
         case .delete: return s.clipboardHistoryDelete
         }
@@ -200,7 +203,8 @@ extension ClipboardHistoryAction {
             return String(format: items.contains { !$0.entry.isPinned } ? s.clipboardHistoryPinSeveralFormat
                           : s.clipboardHistoryUnpinSeveralFormat, count)
         case .delete: return String(format: s.clipboardHistoryDeleteSeveralFormat, count)
-        case .edit, .editColor, .swapLayout, .showInFinder: return items.first.map { title(for: $0.entry, s) } ?? ""
+        case .edit, .editColor, .swapLayout, .namePin, .movePinUp, .movePinDown, .showInFinder:
+            return items.first.map { title(for: $0.entry, s) } ?? ""
         }
     }
 
@@ -210,6 +214,9 @@ extension ClipboardHistoryAction {
         case .copyOnly: return ("\r", [.command])
         case .togglePin: return ("p", [.option])
         case .edit: return ("e", [.command])
+        case .namePin: return ("r", [.command])
+        case .movePinUp: return (String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.option, .command])
+        case .movePinDown: return (String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.option, .command])
         case .editColor, .swapLayout, .showInFinder: return nil
         case .delete: return ("\u{8}", [.command])
         }
@@ -265,6 +272,20 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let name = item.entry.pinName {
+                HStack(spacing: 6) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .textSelection(.enabled)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+            }
             preview
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 14)
@@ -481,6 +502,7 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
         if let source = entry.source {
             add(s.clipboardHistoryInfoSource, ClipboardHistorySourceApp.info(for: source).name)
         }
+        add(s.clipboardHistoryInfoPinName, entry.pinName)
         add(s.clipboardHistoryInfoKind, item.kind.title(s))
         switch entry.content {
         case .text:
