@@ -149,7 +149,9 @@ extension ScreenshotSupport {
         // mapping for keys 1 through 9: upstream's order. `ordered(from:)`
         // applies the person's own order.
         case select, arrow, pixelate, crop, text, sticker, rect, highlight,
-             freehand, line, ellipse, counter, redact, spotlight, expandCanvas, image
+             freehand, line, ellipse, counter, redact, spotlight, expandCanvas,
+             // Added after upstream's tools, so keys 1 to 9 keep their tools.
+             balloon, image
 
         /// Pasted image layers never appear in the rail.
         static var editorTools: [Tool] { allCases.filter { $0 != .image } }
@@ -160,13 +162,22 @@ extension ScreenshotSupport {
         var dragsRect: Bool {
             switch self {
             case .rect, .ellipse, .highlight, .pixelate, .redact, .spotlight: return true
-            case .select, .arrow, .line, .freehand, .text, .sticker, .counter, .crop, .expandCanvas, .image:
+            case .select, .arrow, .line, .freehand, .text, .sticker, .counter, .crop, .expandCanvas,
+                 .balloon, .image:
                 return false
             }
         }
 
         /// Existing rectangular marks with visible resize grips.
-        var resizesWithHandles: Bool { dragsRect || self == .sticker || self == .image }
+        var resizesWithHandles: Bool { dragsRect || self == .sticker || self == .balloon || self == .image }
+
+        /// Marks whose words are typed in place on the canvas.
+        var holdsText: Bool { self == .text || self == .balloon }
+
+        /// Marks whose outline can be drawn dashed.
+        var canDash: Bool {
+            [.arrow, .line, .rect, .ellipse, .freehand, .balloon].contains(self)
+        }
 
         /// The tool a new editor opens with. Select, crop and expand canvas
         /// act on the capture as a whole and an image is never picked by
@@ -380,6 +391,10 @@ extension ScreenshotSupport {
         /// the canvas grows: its badge and its mosaic blocks stay the size
         /// they were drawn at. Nil follows the current canvas.
         var renderReferenceSize: CGSize? = nil
+        /// A stroked mark drawn in dashes (`Tool.canDash`).
+        var dashed = false
+        /// Text drawn with a contrasting outline around its letters.
+        var outlined = false
 
         init(id: UUID = UUID(),
              tool: Tool,
@@ -422,18 +437,24 @@ extension ScreenshotSupport {
         var blurLevel: Int? = nil
         var blurStyle: BlurStyleID? = nil
         var blurTextOnly: Bool? = nil
+        var dashed: Bool? = nil
+        var outlined: Bool? = nil
     }
 
     static func selectionStyle(for annotation: Annotation) -> SelectionStyle {
         switch annotation.tool {
         case .arrow:
             return SelectionStyle(color: annotation.color, stroke: annotation.stroke,
-                                  arrowStyle: annotation.arrowStyle)
+                                  arrowStyle: annotation.arrowStyle, dashed: annotation.dashed)
         case .line, .rect, .ellipse, .freehand:
-            return SelectionStyle(color: annotation.color, stroke: annotation.stroke, arrowStyle: nil)
+            return SelectionStyle(color: annotation.color, stroke: annotation.stroke, arrowStyle: nil,
+                                  dashed: annotation.dashed)
         case .text:
             return SelectionStyle(color: annotation.color, stroke: nil, arrowStyle: nil,
-                                  textSize: annotation.textSize)
+                                  textSize: annotation.textSize, outlined: annotation.outlined)
+        case .balloon:
+            return SelectionStyle(color: annotation.color, stroke: nil, arrowStyle: nil,
+                                  textSize: annotation.textSize, dashed: annotation.dashed)
         case .highlight, .counter, .redact:
             return SelectionStyle(color: annotation.color, stroke: nil, arrowStyle: nil)
         case .pixelate:
@@ -909,6 +930,11 @@ extension ScreenshotSupport {
                 if annotation.rect.insetBy(dx: -tolerance / 2, dy: -tolerance / 2).contains(point) {
                     return annotation.id
                 }
+            case .balloon:
+                if balloonContains(point, body: annotation.rect, tip: annotation.points.first,
+                                   tolerance: tolerance / 2) {
+                    return annotation.id
+                }
             case .image:
                 // Only a creation tap passes over a layer, to place text on it.
                 if includeShapeInteriors,
@@ -1144,5 +1170,316 @@ extension ScreenshotSupport {
         }
         lines.append(currentWords.joined(separator: " "))
         return lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - Balloon, crop ratio, duplicate, dashes, export size
+
+/// Geometry for the editor tools added after upstream's: the speech balloon
+/// and its tail, crop ratios, where a duplicate lands, the dash pattern and
+/// the export size. Pure, so the harness checks it on its own.
+extension ScreenshotSupport {
+
+    // MARK: Speech balloon
+
+    /// A balloon's tail: a wedge from inside the body out to `tip`, or nil
+    /// when the tip sits inside the body and there is nothing to point at.
+    /// The base lies inside the body, so body and wedge join without a seam.
+    struct BalloonTail: Equatable {
+        let baseStart: CGPoint
+        let baseEnd: CGPoint
+        let tip: CGPoint
+    }
+
+    static func balloonTail(body: CGRect, tip: CGPoint) -> BalloonTail? {
+        let body = body.standardized
+        guard body.width > 0, body.height > 0, !body.contains(tip) else { return nil }
+        let center = CGPoint(x: body.midX, y: body.midY)
+        let dx = tip.x - center.x
+        let dy = tip.y - center.y
+        let length = hypot(dx, dy)
+        guard length > 0 else { return nil }
+        // Where the line from the center to the tip leaves the body.
+        let reach = min(dx == 0 ? .infinity : (body.width / 2) / abs(dx),
+                        dy == 0 ? .infinity : (body.height / 2) / abs(dy))
+        let inward: CGFloat = 0.7
+        let base = CGPoint(x: center.x + dx * reach * inward, y: center.y + dy * reach * inward)
+        let halfWidth = min(body.width, body.height) * 0.2
+        let normal = CGPoint(x: -dy / length * halfWidth, y: dx / length * halfWidth)
+        return BalloonTail(baseStart: CGPoint(x: base.x + normal.x, y: base.y + normal.y),
+                           baseEnd: CGPoint(x: base.x - normal.x, y: base.y - normal.y),
+                           tip: tip)
+    }
+
+    /// Where a new balloon points: below its body, a third of the way in,
+    /// or above it when there is no room below, and always on the capture.
+    static func defaultBalloonTip(body: CGRect, within bounds: CGRect) -> CGPoint {
+        let reach = max(12, body.height * 0.45)
+        let x = min(max(body.minX + body.width * 0.3, bounds.minX), bounds.maxX)
+        let y = body.maxY + reach <= bounds.maxY ? body.maxY + reach : body.minY - reach
+        return CGPoint(x: x, y: min(max(y, bounds.minY), bounds.maxY))
+    }
+
+    /// A balloon answers inside its body, inside its tail, and within
+    /// `tolerance` of either.
+    static func balloonContains(_ point: CGPoint, body: CGRect, tip: CGPoint?,
+                                tolerance: CGFloat) -> Bool {
+        if body.standardized.insetBy(dx: -tolerance, dy: -tolerance).contains(point) { return true }
+        guard let tip, let tail = balloonTail(body: body, tip: tip) else { return false }
+        if triangle(tail.baseStart, tail.baseEnd, tail.tip, contains: point) { return true }
+        return distance(from: point, toSegment: tail.baseStart, tail.tip) <= tolerance
+            || distance(from: point, toSegment: tail.baseEnd, tail.tip) <= tolerance
+    }
+
+    static func triangle(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, contains p: CGPoint) -> Bool {
+        func side(_ p1: CGPoint, _ p2: CGPoint) -> CGFloat {
+            (p.x - p2.x) * (p1.y - p2.y) - (p1.x - p2.x) * (p.y - p2.y)
+        }
+        let d1 = side(a, b), d2 = side(b, c), d3 = side(c, a)
+        let negative = d1 < 0 || d2 < 0 || d3 < 0
+        let positive = d1 > 0 || d2 > 0 || d3 > 0
+        return !(negative && positive)
+    }
+
+    /// A balloon placed by a click: a comfortable body with its top left
+    /// corner at the click, kept on the capture.
+    static func balloonBody(tappedAt point: CGPoint, scale: CGFloat, within bounds: CGRect) -> CGRect {
+        let size = CGSize(width: min(170 * scale, bounds.width), height: min(64 * scale, bounds.height))
+        return movedRect(CGRect(origin: point, size: size), by: .zero, within: bounds)
+    }
+
+    // MARK: Crop ratio
+
+    /// The shape a crop keeps while it is drawn or resized.
+    enum CropRatio: Equatable, Hashable {
+        case free
+        /// The current capture's own proportions.
+        case original
+        case fixed(width: Int, height: Int)
+
+        static let presets: [CropRatio] = [
+            .fixed(width: 1, height: 1), .fixed(width: 4, height: 3), .fixed(width: 3, height: 2),
+            .fixed(width: 16, height: 9), .fixed(width: 3, height: 4), .fixed(width: 2, height: 3),
+            .fixed(width: 9, height: 16),
+        ]
+
+        /// Largest side a typed ratio may have.
+        static let customLimit = 1000
+
+        /// Width over height, or nil when the crop is free.
+        func value(for imageSize: CGSize) -> CGFloat? {
+            switch self {
+            case .free: return nil
+            case .original:
+                guard imageSize.width > 0, imageSize.height > 0 else { return nil }
+                return imageSize.width / imageSize.height
+            case let .fixed(width, height):
+                guard width > 0, height > 0 else { return nil }
+                return CGFloat(width) / CGFloat(height)
+            }
+        }
+
+        var storage: String {
+            switch self {
+            case .free: return "free"
+            case .original: return "original"
+            case let .fixed(width, height): return "\(width):\(height)"
+            }
+        }
+
+        init(storage: String?) {
+            switch storage {
+            case "original": self = .original
+            case let raw?:
+                self = Self.parsed(raw) ?? .free
+            case nil: self = .free
+            }
+        }
+
+        /// "16:9", "16 : 9" or "16x9"; both sides whole and 1 to `customLimit`.
+        static func parsed(_ raw: String) -> CropRatio? {
+            let parts = raw.split(whereSeparator: { $0 == ":" || $0 == "x" || $0 == "×" })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2 else { return nil }
+            return fixed(widthText: parts[0], heightText: parts[1])
+        }
+
+        static func fixed(widthText: String, heightText: String) -> CropRatio? {
+            guard let width = Int(widthText.trimmingCharacters(in: .whitespaces)),
+                  let height = Int(heightText.trimmingCharacters(in: .whitespaces)),
+                  (1...customLimit).contains(width), (1...customLimit).contains(height)
+            else { return nil }
+            return .fixed(width: width, height: height)
+        }
+    }
+
+    /// The largest rectangle of `ratio` (width over height) centered in
+    /// `bounds`, on whole pixels.
+    static func centeredCropRect(ratio: CGFloat, within bounds: CGRect) -> CGRect {
+        let bounds = bounds.standardized
+        guard ratio.isFinite, ratio > 0, bounds.width > 0, bounds.height > 0 else { return bounds }
+        var width = bounds.width
+        var height = width / ratio
+        if height > bounds.height {
+            height = bounds.height
+            width = height * ratio
+        }
+        let rect = CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+        return pixelSnappedCropRect(rect, within: bounds)
+    }
+
+    /// A crop of `ratio` drawn from `anchor` toward `point`: the larger of
+    /// the two drag distances decides the size, and the bounds stop it
+    /// without changing its shape.
+    static func ratioCropRect(from anchor: CGPoint, to point: CGPoint, ratio: CGFloat,
+                              within bounds: CGRect) -> CGRect {
+        let bounds = bounds.standardized
+        guard ratio.isFinite, ratio > 0 else { return clamp(rect(from: anchor, to: point), to: bounds) }
+        let start = CGPoint(x: min(max(anchor.x, bounds.minX), bounds.maxX),
+                            y: min(max(anchor.y, bounds.minY), bounds.maxY))
+        let dx = point.x - start.x
+        let dy = point.y - start.y
+        let right = dx >= 0
+        let down = dy >= 0
+        let roomX = right ? bounds.maxX - start.x : start.x - bounds.minX
+        let roomY = down ? bounds.maxY - start.y : start.y - bounds.minY
+        let width = max(0, min(max(abs(dx), abs(dy) * ratio), roomX, roomY * ratio))
+        let height = width / ratio
+        return CGRect(x: right ? start.x : start.x - width, y: down ? start.y : start.y - height,
+                      width: width, height: height)
+    }
+
+    /// A crop resized by `handle` while it keeps `ratio`. A corner grip
+    /// keeps the opposite corner where it is; an edge grip keeps the
+    /// opposite edge, and the crop grows on both sides of its middle.
+    static func ratioResizedCropRect(_ rect: CGRect, dragging handle: Handle, to point: CGPoint,
+                                     ratio: CGFloat, within bounds: CGRect) -> CGRect {
+        let rect = rect.standardized
+        let bounds = bounds.standardized
+        guard ratio.isFinite, ratio > 0 else { return resizedRect(rect, dragging: handle, to: point) }
+        switch handle {
+        case .topLeft:
+            return ratioCropRect(from: CGPoint(x: rect.maxX, y: rect.maxY), to: point, ratio: ratio, within: bounds)
+        case .topRight:
+            return ratioCropRect(from: CGPoint(x: rect.minX, y: rect.maxY), to: point, ratio: ratio, within: bounds)
+        case .bottomRight:
+            return ratioCropRect(from: CGPoint(x: rect.minX, y: rect.minY), to: point, ratio: ratio, within: bounds)
+        case .bottomLeft:
+            return ratioCropRect(from: CGPoint(x: rect.maxX, y: rect.minY), to: point, ratio: ratio, within: bounds)
+        case .left, .right:
+            let right = handle == .right
+            let edge = right ? rect.minX : rect.maxX
+            let room = right ? bounds.maxX - edge : edge - bounds.minX
+            let halfRoom = min(rect.midY - bounds.minY, bounds.maxY - rect.midY)
+            let width = max(1, min(right ? point.x - edge : edge - point.x, room, halfRoom * 2 * ratio))
+            let height = width / ratio
+            return CGRect(x: right ? edge : edge - width, y: rect.midY - height / 2, width: width, height: height)
+        case .top, .bottom:
+            let down = handle == .bottom
+            let edge = down ? rect.minY : rect.maxY
+            let room = down ? bounds.maxY - edge : edge - bounds.minY
+            let halfRoom = min(rect.midX - bounds.minX, bounds.maxX - rect.midX)
+            let height = max(1, min(down ? point.y - edge : edge - point.y, room, halfRoom * 2 / ratio))
+            let width = height * ratio
+            return CGRect(x: rect.midX - width / 2, y: down ? edge : edge - height, width: width, height: height)
+        }
+    }
+
+    // MARK: Duplicate
+
+    /// A duplicate lands a little down and to the right of its original,
+    /// so both stay visible and the copy is picked.
+    static func duplicated(_ annotation: Annotation, offset: CGFloat) -> Annotation {
+        var copy = Annotation(id: UUID(), tool: annotation.tool, rect: annotation.rect,
+                              points: annotation.points, text: annotation.text, color: annotation.color,
+                              stroke: annotation.stroke, textSize: annotation.textSize,
+                              blurLevel: annotation.blurLevel, blurStyle: annotation.blurStyle,
+                              blurTextOnly: annotation.blurTextOnly, arrowStyle: annotation.arrowStyle,
+                              scribbleSeed: annotation.scribbleSeed, number: annotation.number)
+        copy.imageAsset = annotation.imageAsset
+        copy.renderReferenceSize = annotation.renderReferenceSize
+        copy.dashed = annotation.dashed
+        copy.outlined = annotation.outlined
+        copy.rect = annotation.rect.offsetBy(dx: offset, dy: offset)
+        copy.points = annotation.points.map { CGPoint(x: $0.x + offset, y: $0.y + offset) }
+        return copy
+    }
+
+    /// The copy goes right after its original in the drawing order, and
+    /// counters are numbered again.
+    static func duplicating(_ annotations: [Annotation], id: UUID,
+                            offset: CGFloat) -> (annotations: [Annotation], copy: UUID)? {
+        guard let index = annotations.firstIndex(where: { $0.id == id }) else { return nil }
+        let copy = duplicated(annotations[index], offset: offset)
+        var result = annotations
+        result.insert(copy, at: index + 1)
+        return (renumberingCounters(result), copy.id)
+    }
+
+    // MARK: Dashes
+
+    /// Dash and gap along a dashed stroke of `width`. Round caps add half a
+    /// width to each end of a dash, so the gap is long enough to stay open.
+    static func dashLengths(for width: CGFloat) -> [CGFloat] {
+        let unit = max(width, 1)
+        return [unit * 2.2, unit * 2.6]
+    }
+
+    // MARK: Export
+
+    /// The file types Export writes. Each is offered only when this Mac's
+    /// ImageIO can write it (`ScreenshotRenderer.exportFormats`).
+    enum ExportFormat: String, CaseIterable {
+        case png, jpeg, heic, tiff
+
+        var typeIdentifier: String {
+            switch self {
+            case .png: return "public.png"
+            case .jpeg: return "public.jpeg"
+            case .heic: return "public.heic"
+            case .tiff: return "public.tiff"
+            }
+        }
+
+        var fileExtension: String {
+            switch self {
+            case .png: return "png"
+            case .jpeg: return "jpg"
+            case .heic: return "heic"
+            case .tiff: return "tiff"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .png: return "PNG"
+            case .jpeg: return "JPEG"
+            case .heic: return "HEIC"
+            case .tiff: return "TIFF"
+            }
+        }
+
+        /// JPEG has no alpha, so clear pixels are laid on white first.
+        var keepsTransparency: Bool { self != .jpeg }
+
+        /// Lossy formats are written at this quality.
+        var quality: Double? { self == .jpeg || self == .heic ? 0.9 : nil }
+
+        static func sanitized(_ raw: String?, available: [ExportFormat]) -> ExportFormat {
+            let format = ExportFormat(rawValue: raw ?? "") ?? .png
+            return available.contains(format) ? format : (available.first ?? .png)
+        }
+    }
+
+    // MARK: Export size
+
+    /// The sizes Export offers, in percent of the edited picture.
+    static let exportScalePercents = [100, 75, 50, 33, 25]
+
+    /// Whole pixels, never below one.
+    static func exportPixelSize(_ size: CGSize, percent: Int) -> CGSize {
+        let factor = CGFloat(min(max(percent, 1), 100)) / 100
+        return CGSize(width: max(1, (size.width * factor).rounded()),
+                      height: max(1, (size.height * factor).rounded()))
     }
 }

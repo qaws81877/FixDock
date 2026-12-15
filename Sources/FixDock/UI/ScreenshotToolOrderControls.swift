@@ -266,6 +266,7 @@ extension ScreenshotSupport.Tool {
         case .crop: return "crop"
         case .spotlight: return "viewfinder"
         case .expandCanvas: return "arrow.up.left.and.arrow.down.right"
+        case .balloon: return "bubble.left"
         case .image: return "photo"
         }
     }
@@ -287,6 +288,7 @@ extension ScreenshotSupport.Tool {
         case .crop: return s.screenshotEditorToolCrop
         case .spotlight: return s.screenshotEditorToolSpotlight
         case .expandCanvas: return s.screenshotEditorToolExpandCanvas
+        case .balloon: return s.screenshotEditorToolBalloon
         case .image: return s.screenshotEditorPastedImage
         }
     }

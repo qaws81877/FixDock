@@ -6,6 +6,16 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
+/// The editor tools added after upstream's remember their choices here.
+extension DefaultsKey {
+    static let screenshotEditorDashed = "screenshotEditorDashed"
+    static let screenshotEditorTextOutline = "screenshotEditorTextOutline"
+    static let screenshotEditorCropRatio = "screenshotEditorCropRatio"
+    static let screenshotEditorCropCustomRatio = "screenshotEditorCropCustomRatio"
+    static let screenshotEditorExportFormat = "screenshotEditorExportFormat"
+    static let screenshotEditorExportPercent = "screenshotEditorExportPercent"
+}
+
 /// Everything the annotation editor can do to one capture: the mutable
 /// document (image, annotations, undo history) and the gestures that change
 /// it. The SwiftUI editor view observes this model; geometry is in image
@@ -42,7 +52,7 @@ final class ScreenshotEditorModel: ObservableObject {
             }
             if tool == .crop, oldValue != .crop {
                 selectedID = nil
-                cropDraft = CGRect(origin: .zero, size: imageSize)
+                cropDraft = cropStartDraft()
             } else if oldValue == .crop {
                 cropDraft = nil
                 cropLoupePoint = nil
@@ -117,6 +127,24 @@ final class ScreenshotEditorModel: ObservableObject {
             refreshDirtyState()
         }
     }
+    /// New lines, arrows, shapes, pen strokes and balloons are dashed.
+    @Published var dashed: Bool {
+        didSet {
+            UserDefaults.standard.set(dashed, forKey: DefaultsKey.screenshotEditorDashed)
+            applyStyleToSelection()
+        }
+    }
+    /// New text gets a contrasting outline around its letters.
+    @Published var textOutlined: Bool {
+        didSet {
+            UserDefaults.standard.set(textOutlined, forKey: DefaultsKey.screenshotEditorTextOutline)
+            applyStyleToSelection()
+        }
+    }
+    /// The shape the crop keeps, remembered between captures.
+    @Published private(set) var cropRatio: ScreenshotSupport.CropRatio
+    /// The ratio last typed in, offered again as the custom choice.
+    @Published private(set) var customCropRatio: ScreenshotSupport.CropRatio
     /// The crop rectangle while the crop tool is active, in image pixels.
     @Published var cropDraft: CGRect?
     /// Exact image pixel under a crop resize grip. Nil while moving the
@@ -180,6 +208,8 @@ final class ScreenshotEditorModel: ObservableObject {
     private var cropMoveOrigin: CGRect?
     private var cropSelectionOrigin: CGRect?
     private var dragRegistered = false
+    /// A drag that moves a selected balloon's tail tip.
+    private var balloonTailDrag = false
     private var editingSelectedAnnotation = false
     private var newTextID: UUID?
     /// System uptime of the last press, drag or release in the editor window.
@@ -218,6 +248,12 @@ final class ScreenshotEditorModel: ObservableObject {
             defaults.string(forKey: DefaultsKey.screenshotEditorArrowStyle))
         sticker = ScreenshotSupport.StickerID.sanitized(defaults.string(forKey: DefaultsKey.screenshotEditorSticker))
         annotationShadowsEnabled = defaults.bool(forKey: DefaultsKey.screenshotEditorAnnotationShadows)
+        dashed = defaults.bool(forKey: DefaultsKey.screenshotEditorDashed)
+        textOutlined = defaults.bool(forKey: DefaultsKey.screenshotEditorTextOutline)
+        cropRatio = ScreenshotSupport.CropRatio(storage: defaults.string(forKey: DefaultsKey.screenshotEditorCropRatio))
+        let custom = ScreenshotSupport.CropRatio(
+            storage: defaults.string(forKey: DefaultsKey.screenshotEditorCropCustomRatio))
+        customCropRatio = custom == .free || custom == .original ? .fixed(width: 5, height: 4) : custom
         recordCleanState()
         forwardDecorChanges()
     }
@@ -328,7 +364,8 @@ final class ScreenshotEditorModel: ObservableObject {
         selectedID = nil
         editingTextID = nil
         newTextID = nil
-        cropDraft = nil
+        // The crop tool keeps a draft to work on, sized for the restored capture.
+        cropDraft = tool == .crop ? cropStartDraft() : nil
         refreshUndoFlags()
         refreshDirtyState()
     }
@@ -374,16 +411,26 @@ final class ScreenshotEditorModel: ObservableObject {
               annotations[index].tool != .image
         else { return }
         let arrowStyleChanged = annotations[index].tool == .arrow && annotations[index].arrowStyle != arrowStyle
-        let textSizeChanged = annotations[index].tool == .text && annotations[index].textSize != textSize
-        // Marks without a thickness control keep theirs, so picking one never
-        // records an edit nobody made.
-        let usesStroke = ScreenshotSupport.selectionStyle(for: annotations[index]).stroke != nil
+        // Marks without a thickness, dash, size or outline control keep
+        // theirs, so picking one never records an edit nobody made.
+        let style = ScreenshotSupport.selectionStyle(for: annotations[index])
+        let textSizeChanged = style.textSize != nil && annotations[index].textSize != textSize
+        let usesStroke = style.stroke != nil
         let strokeChanged = usesStroke && annotations[index].stroke != stroke
+        let dashedChanged = style.dashed != nil && annotations[index].dashed != dashed
+        let outlineChanged = style.outlined != nil && annotations[index].outlined != textOutlined
         guard annotations[index].color != color || strokeChanged || arrowStyleChanged || textSizeChanged
+                || dashedChanged || outlineChanged
         else { return }
         registerUndo()
         annotations[index].color = color
         if usesStroke { annotations[index].stroke = stroke }
+        if style.dashed != nil { annotations[index].dashed = dashed }
+        if style.outlined != nil { annotations[index].outlined = textOutlined }
+        if annotations[index].tool == .balloon {
+            annotations[index].textSize = textSize
+            annotations[index].rect = fittedBalloonBody(annotations[index])
+        }
         if annotations[index].tool == .arrow {
             if arrowStyleChanged, arrowStyle == .scribbly {
                 annotations[index].scribbleSeed = ScreenshotSupport.randomScribbleSeed()
@@ -394,7 +441,7 @@ final class ScreenshotEditorModel: ObservableObject {
             annotations[index].textSize = textSize
             annotations[index].rect = ScreenshotRenderer.textBounds(
                 annotations[index].text, at: annotations[index].rect.origin,
-                textSize: textSize, scale: scale)
+                textSize: textSize, scale: scale, outlined: annotations[index].outlined)
         }
     }
 
@@ -442,6 +489,8 @@ final class ScreenshotEditorModel: ObservableObject {
         if let blurStyle = style.blurStyle { self.blurStyle = blurStyle }
         if let blurTextOnly = style.blurTextOnly { self.blurTextOnly = blurTextOnly }
         if let arrowStyle = style.arrowStyle { self.arrowStyle = arrowStyle }
+        if let dashed = style.dashed { self.dashed = dashed }
+        if let outlined = style.outlined { self.textOutlined = outlined }
         if annotation.tool == .sticker {
             sticker = ScreenshotSupport.StickerID.sanitized(annotation.text)
         }
@@ -482,23 +531,26 @@ final class ScreenshotEditorModel: ObservableObject {
         case .arrow, .line:
             registerUndo()
             dragRegistered = true
-            let annotation = ScreenshotSupport.Annotation(
+            var annotation = ScreenshotSupport.Annotation(
                 tool: tool, points: [point, point], color: color, stroke: stroke, arrowStyle: arrowStyle)
+            annotation.dashed = dashed
             annotations.append(annotation)
             draftID = annotation.id
         case .freehand:
             registerUndo()
             dragRegistered = true
-            let annotation = ScreenshotSupport.Annotation(tool: tool, points: [point], color: color, stroke: stroke)
+            var annotation = ScreenshotSupport.Annotation(tool: tool, points: [point], color: color, stroke: stroke)
+            annotation.dashed = dashed
             annotations.append(annotation)
             draftID = annotation.id
-        case .rect, .ellipse, .highlight, .pixelate, .redact, .spotlight:
+        case .rect, .ellipse, .highlight, .pixelate, .redact, .spotlight, .balloon:
             if tool == .pixelate { ensureBlurSample(blurStyle, level: blurLevel) }
             registerUndo()
             dragRegistered = true
-            let annotation = ScreenshotSupport.Annotation(
+            var annotation = ScreenshotSupport.Annotation(
                 tool: tool, rect: CGRect(origin: point, size: .zero), color: color, stroke: stroke,
-                blurLevel: blurLevel, blurStyle: blurStyle, blurTextOnly: blurTextOnly)
+                textSize: textSize, blurLevel: blurLevel, blurStyle: blurStyle, blurTextOnly: blurTextOnly)
+            if tool.canDash { annotation.dashed = dashed }
             annotations.append(annotation)
             draftID = annotation.id
         case .expandCanvas:
@@ -514,6 +566,11 @@ final class ScreenshotEditorModel: ObservableObject {
             if let handle = grip(of: selected, at: point, tolerance: tolerance) {
                 activeHandle = handle
                 moveOrigin = selected.rect
+                return
+            }
+            if selected.tool == .balloon, let tip = selected.points.first,
+               hypot(point.x - tip.x, point.y - tip.y) < tolerance {
+                balloonTailDrag = true
                 return
             }
             if selected.points.count >= 2, selected.tool != .freehand {
@@ -556,14 +613,20 @@ final class ScreenshotEditorModel: ObservableObject {
             continueSelectDrag(to: point)
         case .crop:
             let bounds = CGRect(origin: .zero, size: imageSize)
+            let ratio = cropRatio.value(for: imageSize)
             if let handle = activeHandle, let origin = cropResizeOrigin {
-                let rect = ScreenshotSupport.resizedRect(origin, dragging: handle, to: point)
+                let rect = ratio.map {
+                    ScreenshotSupport.ratioResizedCropRect(origin, dragging: handle, to: point,
+                                                           ratio: $0, within: bounds)
+                } ?? ScreenshotSupport.resizedRect(origin, dragging: handle, to: point)
                 let snapped = ScreenshotSupport.pixelSnappedCropRect(rect, within: bounds)
                 cropDraft = snapped
                 cropLoupePoint = handle.position(in: snapped)
             } else if cropSelectionOrigin != nil {
-                cropDraft = ScreenshotSupport.pixelSnappedCropRect(
-                    ScreenshotSupport.rect(from: dragStart, to: point), within: bounds)
+                let rect = ratio.map {
+                    ScreenshotSupport.ratioCropRect(from: dragStart, to: point, ratio: $0, within: bounds)
+                } ?? ScreenshotSupport.rect(from: dragStart, to: point)
+                cropDraft = ScreenshotSupport.pixelSnappedCropRect(rect, within: bounds)
             } else if let origin = cropMoveOrigin {
                 let delta = CGPoint(x: point.x - dragStart.x, y: point.y - dragStart.y)
                 cropDraft = ScreenshotSupport.pixelSnappedCropRect(
@@ -573,7 +636,7 @@ final class ScreenshotEditorModel: ObservableObject {
             updateDraft { $0.points = [dragStart, point] }
         case .freehand:
             updateDraft { $0.points.append(point) }
-        case .rect, .ellipse, .highlight, .pixelate, .redact, .spotlight:
+        case .rect, .ellipse, .highlight, .pixelate, .redact, .spotlight, .balloon:
             updateDraft { $0.rect = ScreenshotSupport.rect(from: dragStart, to: point) }
         case .expandCanvas:
             continueCanvasExpansion(to: point)
@@ -595,6 +658,10 @@ final class ScreenshotEditorModel: ObservableObject {
             registerUndo()
             dragRegistered = true
         }
+        if balloonTailDrag {
+            annotations[index].points = [point]
+            return
+        }
         if let handle = activeHandle {
             if annotations[index].points.count >= 2, annotations[index].tool != .freehand {
                 var points = movePoints
@@ -611,6 +678,10 @@ final class ScreenshotEditorModel: ObservableObject {
         let delta = CGPoint(x: point.x - dragStart.x, y: point.y - dragStart.y)
         if annotations[index].tool == .image {
             annotations[index].rect = ScreenshotCanvasSupport.movedImageRect(moveOrigin, by: delta)
+        } else if annotations[index].tool == .balloon {
+            // Body and tail move together.
+            annotations[index].rect = moveOrigin.offsetBy(dx: delta.x, dy: delta.y)
+            annotations[index].points = movePoints.map { CGPoint(x: $0.x + delta.x, y: $0.y + delta.y) }
         } else if annotations[index].points.isEmpty {
             annotations[index].rect = moveOrigin.offsetBy(dx: delta.x, dy: delta.y)
         } else {
@@ -629,6 +700,7 @@ final class ScreenshotEditorModel: ObservableObject {
             cropSelectionOrigin = nil
             cropLoupePoint = nil
             dragRegistered = false
+            balloonTailDrag = false
             editingSelectedAnnotation = false
         }
         if editingSelectedAnnotation {
@@ -642,7 +714,9 @@ final class ScreenshotEditorModel: ObservableObject {
             registerUndo()
             var annotation = ScreenshotSupport.Annotation(tool: .text, color: color, stroke: stroke,
                                                           textSize: textSize)
-            annotation.rect = ScreenshotRenderer.textBounds("", at: point, textSize: textSize, scale: scale)
+            annotation.outlined = textOutlined
+            annotation.rect = ScreenshotRenderer.textBounds("", at: point, textSize: textSize, scale: scale,
+                                                            outlined: textOutlined)
             annotations.append(annotation)
             newTextID = annotation.id
             selectedID = annotation.id
@@ -659,6 +733,8 @@ final class ScreenshotEditorModel: ObservableObject {
                 text: sticker.rawValue, color: color, stroke: stroke)
             annotations.append(annotation)
             selectedID = annotation.id
+        case .balloon:
+            finishBalloon(at: point, isTap: isTap)
         case .counter:
             guard isTap else { return }
             if selectExistingAnnotation(at: point) { return }
@@ -720,7 +796,7 @@ final class ScreenshotEditorModel: ObservableObject {
         if let hitID, let hit = annotations.first(where: { $0.id == hitID }) {
             syncControls(to: hit)
             self.selectedID = hitID
-            editingTextID = hit.tool == .text ? hitID : nil
+            editingTextID = hit.tool.holdsText ? hitID : nil
             clearTextSelection()
         } else if let word = wordIndex(at: point) {
             selectedWordIndexes = [word]
@@ -744,7 +820,7 @@ final class ScreenshotEditorModel: ObservableObject {
         self.selectedID = nil
         syncControls(to: hit)
         selectedID = hitID
-        editingTextID = hit.tool == .text ? hitID : nil
+        editingTextID = hit.tool.holdsText ? hitID : nil
         clearTextSelection()
         tool = .select
         return true
@@ -791,6 +867,10 @@ final class ScreenshotEditorModel: ObservableObject {
         editingTextID = nil
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let isNew = newTextID == id
+        if annotations[index].tool == .balloon {
+            commitBalloonText(at: index, trimmed, isNew: isNew)
+            return
+        }
         if isNew, trimmed.isEmpty {
             annotations.remove(at: index)
             if selectedID == id { selectedID = nil }
@@ -814,7 +894,7 @@ final class ScreenshotEditorModel: ObservableObject {
         annotations[index].text = trimmed
         annotations[index].rect = ScreenshotRenderer.textBounds(
             trimmed, at: annotations[index].rect.origin,
-            textSize: annotations[index].textSize, scale: scale)
+            textSize: annotations[index].textSize, scale: scale, outlined: annotations[index].outlined)
         newTextID = nil
     }
 
@@ -1034,6 +1114,145 @@ extension ScreenshotEditorModel {
     }
 }
 
+// MARK: - Balloon, rotate and flip, crop ratio, duplicate
+
+/// Same file as the model, so these reach its undo history and base image.
+extension ScreenshotEditorModel {
+    // MARK: Speech balloon
+
+    /// A click places a balloon of a set size; a drag gives the body its
+    /// size. Either way the tail points below it and typing starts at once.
+    fileprivate func finishBalloon(at point: CGPoint, isTap: Bool) {
+        let bounds = CGRect(origin: .zero, size: imageSize)
+        guard let draftID, var index = annotations.firstIndex(where: { $0.id == draftID }) else { return }
+        if isTap {
+            annotations.remove(at: index)
+            history.dropLast()
+            refreshUndoFlags()
+            refreshDirtyState()
+            if selectExistingAnnotation(at: point) { return }
+            guard bounds.contains(point) else { return }
+            registerUndo()
+            var balloon = ScreenshotSupport.Annotation(
+                tool: .balloon, rect: ScreenshotSupport.balloonBody(tappedAt: point, scale: scale, within: bounds),
+                color: color, stroke: stroke, textSize: textSize)
+            balloon.dashed = dashed
+            annotations.append(balloon)
+            index = annotations.count - 1
+        } else {
+            // A sliver of a drag still leaves room for a word.
+            var body = annotations[index].rect.standardized
+            body.size.width = max(body.width, min(48 * scale, bounds.width))
+            body.size.height = max(body.height, min(28 * scale, bounds.height))
+            annotations[index].rect = body
+        }
+        annotations[index].points = [ScreenshotSupport.defaultBalloonTip(body: annotations[index].rect,
+                                                                          within: bounds)]
+        let id = annotations[index].id
+        selectedID = id
+        editingTextID = id
+        newTextID = id
+    }
+
+    /// A new balloon's words belong to the step that placed it; later
+    /// edits are steps of their own. An empty balloon stays.
+    fileprivate func commitBalloonText(at index: Int, _ text: String, isNew: Bool) {
+        newTextID = nil
+        guard annotations[index].text != text else { return }
+        if !isNew { registerUndo() }
+        annotations[index].text = text
+        annotations[index].rect = fittedBalloonBody(annotations[index])
+    }
+
+    /// The body grows downward until its words fit; it never shrinks.
+    func fittedBalloonBody(_ balloon: ScreenshotSupport.Annotation) -> CGRect {
+        var body = balloon.rect.standardized
+        let needed = ScreenshotRenderer.balloonBodyHeight(for: balloon.text, width: body.width,
+                                                          textSize: balloon.textSize, scale: scale)
+        body.size.height = max(body.height, needed)
+        return body
+    }
+
+    // MARK: Duplicate
+
+    /// Copies the selected mark a little down and to the right and picks
+    /// the copy, as one undo step (⌘D).
+    func duplicateSelected() {
+        guard let selectedID,
+              let result = ScreenshotSupport.duplicating(annotations, id: selectedID, offset: 12 * scale)
+        else { return }
+        registerUndo()
+        annotations = result.annotations
+        editingTextID = nil
+        self.selectedID = result.copy
+    }
+
+    // MARK: Rotate and flip
+
+    /// Turns or mirrors the capture and every mark with it, as one undo
+    /// step. Recognized text is read again from the turned capture.
+    func transform(_ transform: ScreenshotCanvasSupport.Transform) {
+        guard let turned = ScreenshotCanvasSupport.transformedImage(baseImage, transform) else {
+            NSSound.beep()
+            return
+        }
+        let oldSize = imageSize
+        registerUndo()
+        cancelCanvasExpansion()
+        annotations = ScreenshotCanvasSupport.transformed(annotations, transform, in: oldSize)
+        baseImage = turned
+        pixelated = [:]
+        softBlurred = [:]
+        textRuns = nil
+        textWords = []
+        clearTextSelection()
+        selectedID = nil
+        editingTextID = nil
+        newTextID = nil
+        cropDraft = tool == .crop ? cropStartDraft() : nil
+        pruneCarriedRuns()
+        ensureBlurSamplesForAnnotations()
+        recognizeText()
+        recognizeQRCodes()
+    }
+
+    // MARK: Crop ratio
+
+    /// What the crop tool starts from: the whole capture, or the largest
+    /// centered crop of the chosen ratio.
+    func cropStartDraft() -> CGRect {
+        let bounds = CGRect(origin: .zero, size: imageSize)
+        guard let ratio = cropRatio.value(for: imageSize) else { return bounds }
+        return ScreenshotSupport.centeredCropRect(ratio: ratio, within: bounds)
+    }
+
+    /// Picks the shape the crop keeps. A fixed ratio redraws the crop as
+    /// the largest one of that shape centered on the capture.
+    func setCropRatio(_ ratio: ScreenshotSupport.CropRatio) {
+        cropRatio = ratio
+        UserDefaults.standard.set(ratio.storage, forKey: DefaultsKey.screenshotEditorCropRatio)
+        if case .fixed = ratio, !ScreenshotSupport.CropRatio.presets.contains(ratio) {
+            customCropRatio = ratio
+            UserDefaults.standard.set(ratio.storage, forKey: DefaultsKey.screenshotEditorCropCustomRatio)
+        }
+        if tool == .crop, cropRatio.value(for: imageSize) != nil {
+            cropDraft = cropStartDraft()
+        }
+    }
+
+    /// A typed ratio; false, and nothing changes, unless both sides are
+    /// whole numbers from 1 to `CropRatio.customLimit`.
+    @discardableResult
+    func setCustomCropRatio(widthText: String, heightText: String) -> Bool {
+        guard let ratio = ScreenshotSupport.CropRatio.fixed(widthText: widthText, heightText: heightText)
+        else { return false }
+        customCropRatio = ratio
+        UserDefaults.standard.set(ratio.storage, forKey: DefaultsKey.screenshotEditorCropCustomRatio)
+        setCropRatio(ratio)
+        return true
+    }
+}
+
 // MARK: - Window controller
 
 /// How an edit session that a pin opened ends. Delivered exactly once, from
@@ -1189,6 +1408,8 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
                 }
                 return true
             case kVK_ANSI_V: pasteImageFromClipboard(); return true
+            case kVK_ANSI_D: model.duplicateSelected(); return true
+            case kVK_ANSI_E: export(); return true
             case kVK_ANSI_S:
                 if flags.contains(.shift) { saveAs() } else { save() }
                 return true
@@ -1317,6 +1538,50 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
                 try data.write(to: url, options: .atomic)
             } catch {
                 NSSound.beep()
+                return
+            }
+            ScreenshotSupport.markAsScreenCapture(url)
+            ScreenshotService.shared.noteSaved(url)
+            self.handBack(export)
+            self.model.markExported()
+            self.window?.close()
+        }
+    }
+
+    /// Save As with a choice of file type and size: PNG, JPEG, HEIC or TIFF
+    /// where this Mac writes them, at 100% down to 25%. The panel asks before
+    /// replacing a file, as Save As does, and the editor closes after it.
+    func export() {
+        guard let window, window.attachedSheet == nil else { return }
+        let formats = ScreenshotRenderer.exportFormats
+        guard !formats.isEmpty, let export = model.exportImage() else {
+            NSSound.beep()
+            return
+        }
+        let defaults = UserDefaults.standard
+        let saved = defaults.integer(forKey: DefaultsKey.screenshotEditorExportPercent)
+        let panel = NSSavePanel()
+        panel.directoryURL = ScreenshotService.saveFolder
+        panel.isExtensionHidden = false
+        let options = ScreenshotEditorExportOptions(
+            panel: panel, formats: formats,
+            format: ScreenshotSupport.ExportFormat.sanitized(
+                defaults.string(forKey: DefaultsKey.screenshotEditorExportFormat), available: formats),
+            percent: ScreenshotSupport.exportScalePercents.contains(saved) ? saved : 100,
+            pixelSize: CGSize(width: export.image.width, height: export.image.height),
+            baseName: (ScreenshotSupport.fileName(prefix: L10n.shared.s.screenshotFilePrefix, date: Date())
+                as NSString).deletingPathExtension)
+        panel.accessoryView = options
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            defaults.set(options.format.rawValue, forKey: DefaultsKey.screenshotEditorExportFormat)
+            defaults.set(options.percent, forKey: DefaultsKey.screenshotEditorExportPercent)
+            guard let data = ScreenshotRenderer.exportData(from: export.image, scale: export.scale,
+                                                           format: options.format, percent: options.percent),
+                  (try? data.write(to: url, options: .atomic)) != nil
+            else {
+                NSSound.beep()
+                self.showNotice(L10n.shared.s.screenshotEditorExportFailed)
                 return
             }
             ScreenshotSupport.markAsScreenCapture(url)

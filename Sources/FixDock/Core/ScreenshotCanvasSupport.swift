@@ -200,3 +200,94 @@ extension ScreenshotSupport {
         static func == (lhs: ImageAsset, rhs: ImageAsset) -> Bool { lhs === rhs }
     }
 }
+
+// MARK: - Rotate and flip
+
+extension ScreenshotCanvasSupport {
+    /// A quarter turn or a mirror of the whole capture.
+    enum Transform: CaseIterable {
+        case rotateLeft, rotateRight, flipHorizontal, flipVertical
+
+        var swapsSides: Bool { self == .rotateLeft || self == .rotateRight }
+
+        /// The canvas size afterwards.
+        func size(_ size: CGSize) -> CGSize {
+            swapsSides ? CGSize(width: size.height, height: size.width) : size
+        }
+
+        /// Where a point of a `size` canvas (image pixels, top-left origin)
+        /// lands. Pixel edges map onto pixel edges, so a rectangle on whole
+        /// pixels stays on whole pixels.
+        func point(_ point: CGPoint, in size: CGSize) -> CGPoint {
+            switch self {
+            case .rotateRight: return CGPoint(x: size.height - point.y, y: point.x)
+            case .rotateLeft: return CGPoint(x: point.y, y: size.width - point.x)
+            case .flipHorizontal: return CGPoint(x: size.width - point.x, y: point.y)
+            case .flipVertical: return CGPoint(x: point.x, y: size.height - point.y)
+            }
+        }
+
+        func rect(_ rect: CGRect, in size: CGSize) -> CGRect {
+            let rect = rect.standardized
+            return ScreenshotSupport.rect(from: point(CGPoint(x: rect.minX, y: rect.minY), in: size),
+                                          to: point(CGPoint(x: rect.maxX, y: rect.maxY), in: size))
+        }
+
+        /// The same mapping for Core Graphics' bottom-left space, where the
+        /// capture is drawn into the turned bitmap.
+        func drawingTransform(for size: CGSize) -> CGAffineTransform {
+            switch self {
+            case .rotateRight: return CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: size.width)
+            case .rotateLeft: return CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: size.height, ty: 0)
+            case .flipHorizontal: return CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: size.width, ty: 0)
+            case .flipVertical: return CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: size.height)
+            }
+        }
+    }
+
+    /// The capture turned or mirrored pixel for pixel.
+    static func transformedImage(_ image: CGImage, _ transform: Transform) -> CGImage? {
+        let size = CGSize(width: image.width, height: image.height)
+        let target = transform.size(size)
+        let space = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+            ?? CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard validSize(target),
+              let context = CGContext(data: nil, width: Int(target.width), height: Int(target.height),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .none
+        context.concatenate(transform.drawingTransform(for: size))
+        context.draw(image, in: CGRect(origin: .zero, size: size))
+        return context.makeImage()
+    }
+
+    /// Marks follow the capture. Shapes, lines and pen strokes turn with it;
+    /// marks that hold text or a picture (text, balloons, stickers, counters,
+    /// pasted images) keep their size and stay upright, centered where their
+    /// middle lands, so they stay readable. A balloon's tail follows its tip.
+    static func transformed(_ annotations: [ScreenshotSupport.Annotation], _ transform: Transform,
+                            in size: CGSize) -> [ScreenshotSupport.Annotation] {
+        annotations.map { annotation in
+            var moved = annotation
+            moved.points = annotation.points.map { transform.point($0, in: size) }
+            switch annotation.tool {
+            case .text, .balloon, .sticker, .counter, .image:
+                let center = transform.point(CGPoint(x: annotation.rect.midX, y: annotation.rect.midY), in: size)
+                moved.rect = CGRect(x: center.x - annotation.rect.width / 2,
+                                    y: center.y - annotation.rect.height / 2,
+                                    width: annotation.rect.width, height: annotation.rect.height)
+                if annotation.tool == .image {
+                    moved.rect.origin = CGPoint(x: moved.rect.minX.rounded(), y: moved.rect.minY.rounded())
+                }
+            default:
+                moved.rect = transform.rect(annotation.rect, in: size)
+            }
+            if let reference = annotation.renderReferenceSize {
+                moved.renderReferenceSize = transform.size(reference)
+            }
+            return moved
+        }
+    }
+}

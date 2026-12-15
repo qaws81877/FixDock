@@ -4,6 +4,7 @@
 
 - Clipboard history: a new window layout. Under the search field a chip row switches between all of the history and pinned items. Each row shows the app it was copied from and how long ago (5m, 3h, 2d). The detail on the right ends in a line with that app, the time and the character count (a picture's size, a file's kind and size), with the rest in its help tag. The … button opens the actions (⌘K) and the expand button gives the detail the whole width. Every key works as before. (#168)
 - Screenshots: text mode in the capture overlay. Press T, then drag over text (or click a window, or press Return for the display): the text is read on this Mac and only the text goes to the clipboard and clipboard history, with a short preview of what was copied, or a notice when there is none. A line that mixes Korean and English keeps both. Nothing is saved or pinned. T and scrolling capture (S) turn each other off. (#152)
+- Screenshot editor: a speech balloon tool (drag or click to place it, type inside, drag the tail's tip to point). Lines, arrows, boxes, ellipses, pen strokes and balloons can be dashed, and text can have an outline. ⌘D duplicates the picked mark. The crop bar keeps a ratio (free, the capture's own, 1:1, 4:3, 3:2, 16:9, 3:4, 2:3, 9:16 or one you type) and turns or mirrors the capture with its marks. Export (⌘E, in the Save menu) writes PNG, JPEG, HEIC or TIFF at 100% down to 25%. Each is one undo step; keys 1 to 9 keep their tools, and the balloon gets one when you move it into the first nine. (#177)
 
 ## 1.3.0
 
