@@ -1124,6 +1124,16 @@ struct Strings {
     let clipboardHistoryScreenshotFolderNoAccessFormat: String
     let clipboardHistoryScreenshotFolderOutsideHomeFormat: String
     let clipboardHistoryScreenshotFolderOpenSettings: String
+    let clipboardHistoryPasteFormatted: String
+    let clipboardHistoryFormattingKept: String
+    let clipboardHistoryFormattingNone: String
+    let clipboardHistoryFormattingToggle: String
+    let clipboardHistoryFormattingCaption: String
+    let clipboardHistoryFormattingConsentTitle: String
+    let clipboardHistoryFormattingConsentReads: String
+    let clipboardHistoryFormattingConsentStores: String
+    let clipboardHistoryFormattingConsentSends: String
+    let clipboardHistoryFormattingConsentConfirm: String
     let clipboardHistoryEdit: String
     let clipboardHistoryBeingEdited: String
     let clipboardHistoryEditedMark: String
@@ -2388,6 +2398,16 @@ struct Strings {
         clipboardHistoryScreenshotFolderNoAccessFormat: "FixDock cannot read %@, so no screenshots are added. Allow FixDock in System Settings › Privacy & Security › Files and Folders.",
         clipboardHistoryScreenshotFolderOutsideHomeFormat: "Screenshots are saved in %@, outside your home folder, which FixDock does not watch. Choose a folder in your home folder in the Screenshot app's Options (⇧⌘5).",
         clipboardHistoryScreenshotFolderOpenSettings: "Open System Settings",
+        clipboardHistoryPasteFormatted: "Paste with Original Formatting",
+        clipboardHistoryFormattingKept: "Copied with formatting",
+        clipboardHistoryFormattingNone: "Copied without formatting",
+        clipboardHistoryFormattingToggle: "Keep formatting of copied text",
+        clipboardHistoryFormattingCaption: "Text copied with formatting (bold, links, fonts), from Safari, Pages or Mail for example, keeps that formatting beside the text, for Paste with Original Formatting in the actions (⌘K). Return still pastes plain text. The formatting is never searched, and formatting larger than 1 MB is not kept. Turning this off keeps none from new copies; formatting already kept goes when its item goes.",
+        clipboardHistoryFormattingConsentTitle: "Keep the formatting of copied text?",
+        clipboardHistoryFormattingConsentReads: "When you copy text, the formatting the app puts on the clipboard beside it (RTF and HTML), from the same copy clipboard history already reads.",
+        clipboardHistoryFormattingConsentStores: "That formatting, up to 1 MB per item, in the clipboard history file on this Mac beside the text, kept and deleted with its item. It is never searched.",
+        clipboardHistoryFormattingConsentSends: "Nothing. The formatting never leaves this Mac and never goes into feedback, diagnostics or a settings backup.",
+        clipboardHistoryFormattingConsentConfirm: "Turn On",
         clipboardHistoryEdit: "Edit…",
         clipboardHistoryBeingEdited: "This item is open in the editor and can't be deleted. Close its editor first.",
         clipboardHistoryEditedMark: "Edited",

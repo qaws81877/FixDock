@@ -13,13 +13,15 @@ struct ClipboardHistoryOrigin: Equatable {
 enum ClipboardHistoryRead: Equatable {
     case unchanged(changeCount: Int)
     case skipped(changeCount: Int, ClipboardHistoryCapturePolicy.Skip, origin: ClipboardHistoryOrigin? = nil)
-    case text(changeCount: Int, plain: String?, webURL: String?, origin: ClipboardHistoryOrigin)
+    /// `formatting` is read only while "Keep formatting" is on.
+    case text(changeCount: Int, plain: String?, webURL: String?, formatting: ClipboardTextFormatting?,
+              origin: ClipboardHistoryOrigin)
     case files(changeCount: Int, [ClipboardFileRef], origin: ClipboardHistoryOrigin)
     case image(changeCount: Int, Data, origin: ClipboardHistoryOrigin)
 
     var changeCount: Int {
         switch self {
-        case .unchanged(let changeCount), .skipped(let changeCount, _, _), .text(let changeCount, _, _, _),
+        case .unchanged(let changeCount), .skipped(let changeCount, _, _), .text(let changeCount, _, _, _, _),
              .files(let changeCount, _, _), .image(let changeCount, _, _):
             return changeCount
         }
@@ -29,7 +31,7 @@ enum ClipboardHistoryRead: Equatable {
         switch self {
         case .unchanged: return nil
         case .skipped(_, _, let origin): return origin
-        case .text(_, _, _, let origin), .files(_, _, let origin), .image(_, _, let origin): return origin
+        case .text(_, _, _, _, let origin), .files(_, _, let origin), .image(_, _, let origin): return origin
         }
     }
 }
@@ -106,6 +108,15 @@ enum ClipboardHistoryCapturePolicy {
         let webURL = webURL.map { cleanLink($0) ?? $0 }
         return ClipboardHistoryPasteboardText.preferredText(webURLString: webURL, plainText: plain)
             .flatMap(ClipboardHistoryStore.storableText)
+    }
+
+    /// The formatting a text entry keeps: only when the entry holds the plain
+    /// text as copied, not a link picked over it or a cleaned one, so a paste
+    /// with it puts in that same text.
+    static func recordedFormatting(_ formatting: ClipboardTextFormatting?, plain: String?,
+                                   recorded: String) -> ClipboardTextFormatting? {
+        guard let formatting, let plain, ClipboardHistoryStore.storableText(plain) == recorded else { return nil }
+        return formatting
     }
 
     /// FixDock's own write, by the source mark every FixDock writer sets.
@@ -498,7 +509,8 @@ struct ClipboardHistoryItem: Identifiable, Equatable {
 }
 
 enum ClipboardHistoryAction: Hashable, CaseIterable {
-    case paste, copyOnly, edit, editColor, swapLayout, togglePin, namePin, movePinUp, movePinDown, showInFinder, delete
+    case paste, pasteFormatted, copyOnly, edit, editColor, swapLayout, togglePin, namePin, movePinUp, movePinDown,
+         showInFinder, delete
 
     /// Longest text `swapLayout` is offered for; menus ask on every render.
     static let swapLayoutLimit = 2_000
@@ -510,6 +522,11 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
         let content = entry.content
         if self == .namePin || self == .movePinUp || self == .movePinDown { return entry.isPinned }
         if self == .showInFinder, case .text = content { return false }
+        if self == .pasteFormatted {
+            // Offered for every text, and runs only where `isEnabled` says so.
+            if case .text = content { return true }
+            return false
+        }
         if self == .edit {
             switch content {
             case .text, .image: return true
@@ -527,6 +544,12 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
             return HangulTwoSet.swappedLayout(text) != text
         }
         return true
+    }
+
+    /// Shown but not runnable: a paste with formatting for a text copied
+    /// without any (or kept while "Keep formatting" was off).
+    func isEnabled(for entry: ClipboardHistoryEntry) -> Bool {
+        self != .pasteFormatted || entry.formatting != nil
     }
 }
 
@@ -639,6 +662,8 @@ struct ClipboardHistoryCommand: Equatable {
     let run: Run
     /// A line goes above it while nothing is searched.
     let startsGroup: Bool
+    /// Shown dimmed, and does nothing but beep (`ClipboardHistoryAction.isEnabled`).
+    var isEnabled = true
 
     var action: ClipboardHistoryAction? {
         switch run {

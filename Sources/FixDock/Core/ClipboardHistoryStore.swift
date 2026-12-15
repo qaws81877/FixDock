@@ -189,6 +189,51 @@ struct ClipboardImageOriginal: Equatable {
     fileprivate var stored: Stored { Stored(v: Self.version, image: image, editedAt: editedAt) }
 }
 
+/// The formatting a text came with: the RTF and HTML the app it was copied
+/// from put on the clipboard beside the plain text, kept as copied so the
+/// text can be pasted with it again. Kept only while "Keep formatting" is on
+/// (D-003). Stored as an optional `formatting` object with its own version
+/// inside the version 2 envelope: an older FixDock ignores the key, and this
+/// one reads an object it does not understand as no formatting. Never
+/// searched: the search reads an entry's text only.
+struct ClipboardTextFormatting: Equatable {
+    let rtf: Data?
+    let html: Data?
+
+    static let version = 1
+    /// Most bytes kept for one text, RTF and HTML together, so a copied
+    /// document cannot grow the history file without bound.
+    static let maxBytes = 1_024 * 1_024
+
+    /// RTF first (what most Mac apps paste), then HTML when it fits beside
+    /// it. Nil when neither is there or neither fits.
+    init?(rtf: Data?, html: Data?) {
+        let rtf = rtf.flatMap { !$0.isEmpty && $0.count <= Self.maxBytes ? $0 : nil }
+        let room = Self.maxBytes - (rtf?.count ?? 0)
+        let html = html.flatMap { !$0.isEmpty && $0.count <= room ? $0 : nil }
+        guard rtf != nil || html != nil else { return nil }
+        self.rtf = rtf
+        self.html = html
+    }
+
+    /// What it takes in the file, where JSON writes the bytes as base64.
+    fileprivate var storedBytes: Int { [rtf, html].reduce(0) { $0 + (($1?.count ?? 0) + 2) / 3 * 4 } }
+
+    fileprivate struct Stored: Codable {
+        let v: Int
+        var rtf: Data?
+        var html: Data?
+    }
+
+    /// Nil for anything but this version's shape.
+    fileprivate init?(_ stored: Stored) {
+        guard stored.v == Self.version else { return nil }
+        self.init(rtf: stored.rtf, html: stored.html)
+    }
+
+    fileprivate var stored: Stored { Stored(v: Self.version, rtf: rtf, html: html) }
+}
+
 /// Why an edit was not kept. `saved` and `unchanged` keep the editor's text.
 enum ClipboardHistoryEditOutcome: Equatable {
     case saved
@@ -228,6 +273,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     /// Pictures only: what was copied, once the picture was changed in the
     /// screenshot editor; nil while the entry holds what was copied.
     fileprivate(set) var imageOriginal: ClipboardImageOriginal?
+    /// Text only: the RTF and HTML it was copied with; nil for a plain copy,
+    /// or while "Keep formatting" was off. An edit drops it.
+    fileprivate(set) var formatting: ClipboardTextFormatting?
 
     var isPinned: Bool { pinnedAt != nil }
 
@@ -274,7 +322,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
 
     fileprivate init(id: UUID, content: ClipboardHistoryContent, copiedAt: Date, pinnedAt: Date?, source: String?,
                      imageText: ClipboardImageText? = nil, original: ClipboardTextOriginal? = nil,
-                     imageOriginal: ClipboardImageOriginal? = nil) {
+                     imageOriginal: ClipboardImageOriginal? = nil, formatting: ClipboardTextFormatting? = nil) {
         self.id = id
         self.content = content
         self.copiedAt = copiedAt
@@ -284,12 +332,14 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         self.imageText = imageText
         self.original = original
         self.imageOriginal = imageOriginal
+        self.formatting = formatting
     }
 
     private enum Kind: String, Codable { case text, image, file }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, text, image, file, copiedAt, pinnedAt, pinName, source, imageText, original, imageOriginal
+        case id, kind, text, image, file, copiedAt, pinnedAt, pinName, source, imageText, original, imageOriginal,
+             formatting
     }
 
     init(from decoder: Decoder) throws {
@@ -339,6 +389,13 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         } else {
             imageOriginal = nil
         }
+        // Leniently: formatting this build cannot read is no formatting.
+        if kind == .text,
+           let stored = try? container.decodeIfPresent(ClipboardTextFormatting.Stored.self, forKey: .formatting) {
+            formatting = ClipboardTextFormatting(stored)
+        } else {
+            formatting = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -368,11 +425,14 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         if case .image = content, let imageOriginal {
             try container.encode(imageOriginal.stored, forKey: .imageOriginal)
         }
+        if case .text = content, let formatting {
+            try container.encode(formatting.stored, forKey: .formatting)
+        }
     }
 }
 
 enum ClipboardHistoryCapture {
-    case text(String)
+    case text(String, formatting: ClipboardTextFormatting? = nil)
     case image(ClipboardImagePayload)
     case files([ClipboardFileRef])
 }
@@ -470,7 +530,10 @@ struct ClipboardHistoryRecords: Equatable {
         Set(entries.flatMap(\.blobNames))
     }
 
-    fileprivate mutating func insert(_ content: ClipboardHistoryContent, source: String?, now: Date) {
+    /// A copy of text already here keeps the formatting it had when this copy
+    /// brings none.
+    fileprivate mutating func insert(_ content: ClipboardHistoryContent, formatting: ClipboardTextFormatting? = nil,
+                                     source: String?, now: Date) {
         var id = UUID()
         var keptSource = source
         if let index = entries.firstIndex(where: { $0.content.isSameCopy(as: content) }) {
@@ -484,11 +547,13 @@ struct ClipboardHistoryRecords: Equatable {
             keptSource = source ?? existing.source
             entries.insert(ClipboardHistoryEntry(id: id, content: existing.content, copiedAt: now,
                                                  pinnedAt: nil, source: keptSource, imageText: existing.imageText,
-                                                 original: existing.original, imageOriginal: existing.imageOriginal),
+                                                 original: existing.original, imageOriginal: existing.imageOriginal,
+                                                 formatting: formatting ?? existing.formatting),
                            at: unpinnedIndex(for: now))
             return
         }
-        entries.insert(ClipboardHistoryEntry(id: id, content: content, copiedAt: now, pinnedAt: nil, source: keptSource),
+        entries.insert(ClipboardHistoryEntry(id: id, content: content, copiedAt: now, pinnedAt: nil, source: keptSource,
+                                             formatting: formatting),
                        at: unpinnedIndex(for: now))
     }
 
@@ -633,6 +698,7 @@ struct ClipboardHistoryRecords: Equatable {
     /// The editor's text becomes the entry's, in place: its date, pin and
     /// source stay. The first edit keeps what was copied as the original;
     /// later ones keep that same original, and an edit back to it drops it.
+    /// The formatting it was copied with goes: it no longer fits the text.
     mutating func setEditedText(_ text: String, for id: UUID, now: Date) -> ClipboardHistoryEditOutcome {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return .missing }
         guard case .text(let current) = entries[index].content else { return .notText }
@@ -642,6 +708,7 @@ struct ClipboardHistoryRecords: Equatable {
         let original = next[index].original?.text ?? current
         next[index].content = .text(text)
         next[index].original = text == original ? nil : ClipboardTextOriginal(text: original, editedAt: now)
+        next[index].formatting = nil
         if next[index].isPinned, !ClipboardHistoryStore.pinnedEntriesFit(next) { return .pinsFull }
         entries = next
         return .saved
@@ -737,7 +804,8 @@ struct ClipboardHistoryRecords: Equatable {
 
     private static func textCost(_ entry: ClipboardHistoryEntry) -> Int {
         switch entry.content {
-        case .text(let text): return text.utf8.count + (entry.original?.storedBytes ?? 0)
+        case .text(let text):
+            return text.utf8.count + (entry.original?.storedBytes ?? 0) + (entry.formatting?.storedBytes ?? 0)
         case .file(let file): return file.path.utf8.count
         case .image: return 0
         }
@@ -933,9 +1001,9 @@ final class ClipboardHistoryStore {
         var staged: ClipboardImagePayload?
         let ran = mutate { records in
             switch capture {
-            case .text(let raw):
+            case .text(let raw, let formatting):
                 guard let text = Self.storableText(raw) else { return }
-                records.insert(.text(text), source: source, now: now)
+                records.insert(.text(text), formatting: formatting, source: source, now: now)
             case .image(let payload):
                 records.insert(.image(payload.ref), source: source, now: now)
                 staged = payload
@@ -1224,7 +1292,9 @@ final class ClipboardHistoryStore {
         let rawBound = pinned.reduce(0) { sum, entry in
             let total = sum + (entry.pinName?.utf8.count ?? 0)
             switch entry.content {
-            case .text(let text): return total + 512 + text.utf8.count + (entry.original?.storedBytes ?? 0)
+            case .text(let text):
+                return total + 512 + text.utf8.count + (entry.original?.storedBytes ?? 0)
+                    + (entry.formatting?.storedBytes ?? 0)
             case .file(let file): return total + 512 + file.path.utf8.count
             case .image: return total + (entry.imageOriginal == nil ? 512 : 1_024) + (entry.imageText?.storedBytes ?? 0)
             }
