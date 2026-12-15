@@ -214,6 +214,9 @@ extension ClipboardHistoryColor {
 struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     let item: ClipboardHistoryItem
     let media: ClipboardHistoryMedia
+    /// Text in images is on: a picture shows what was read from it.
+    let readsImageText: Bool
+    let copyImageText: () -> Void
     @ViewBuilder let accessory: () -> Accessory
     @ObservedObject private var l10n = L10n.shared
     @State private var file: (id: UUID, facts: ClipboardHistoryFileFacts?)?
@@ -253,10 +256,16 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     private var preview: some View {
         switch item.entry.content {
         case .image:
-            ClipboardHistoryPictureView(item: item, size: .preview, media: media)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12)))
+            VStack(spacing: 10) {
+                ClipboardHistoryPictureView(item: item, size: .preview, media: media)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.12)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if readsImageText || item.entry.imageText != nil {
+                    imageText
+                }
+            }
         case .file:
             if fileFacts?.exists == false {
                 VStack(spacing: 8) {
@@ -293,6 +302,57 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                 }
             }
         }
+    }
+
+    /// What was read from the picture: still reading, nothing found, could
+    /// not read, or the text with its copy button.
+    private var imageText: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Label(s.clipboardHistoryImageTextTitle, systemImage: "text.viewfinder")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if item.entry.imageText?.text != nil {
+                    Button(action: copyImageText) {
+                        Label(s.clipboardHistoryImageTextCopy, systemImage: "doc.on.doc")
+                    }
+                    .controlSize(.small)
+                }
+            }
+            switch item.entry.imageText {
+            case nil:
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(s.clipboardHistoryImageTextReading)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            case .failed:
+                Label(s.clipboardHistoryImageTextFailed, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+            case .recognized(let text):
+                if text.isEmpty {
+                    Text(s.clipboardHistoryImageTextNone)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ScrollView {
+                        Text(text)
+                            .font(.system(size: 12))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    .frame(maxHeight: 96)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private var footer: some View {

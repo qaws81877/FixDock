@@ -10,6 +10,14 @@ Text snippets and the Korean/English auto-fix watch the keys you type in other a
 
 Export Snippets writes your snippets, their text included, to a file you pick. Import Snippets first saves a copy of the snippets you have in `SettingsBackups` in FixDock's container, readable only by your account.
 
+## Text in clipboard history images
+
+"Read text in images" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. While it is on:
+
+- **What is read.** The pictures in your clipboard history, the ones already there and each new one, one at a time in the background, with macOS text recognition on this Mac.
+- **What is kept.** The text found in each picture (at most 10,000 characters), in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions, beside that picture's entry, so the history search finds the picture and the detail can copy the text. It goes when the picture goes, and turning the option off deletes all of it.
+- **What is sent.** Nothing. The text never goes into feedback or the diagnostics log, and a settings backup or preset carries neither the text nor the switch or its consent, so importing one never turns it on.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.

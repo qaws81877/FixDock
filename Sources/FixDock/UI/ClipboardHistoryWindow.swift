@@ -597,7 +597,10 @@ struct ClipboardHistoryWindowView: View {
                         list(results, selectedID: selected.id, picks: picks)
                             .frame(width: ClipboardHistoryPlacement.listWidth)
                     }
-                    ClipboardHistoryPreviewPane(item: selected, media: media) { pasteButton(picks) }
+                    ClipboardHistoryPreviewPane(item: selected, media: media, readsImageText: service.readsImageText,
+                                                copyImageText: { service.copyImageText(of: selected.entry) }) {
+                        pasteButton(picks)
+                    }
                         .id(selected.id)
                         .background(Color.primary.opacity(0.035),
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -906,12 +909,13 @@ private struct ClipboardHistoryNoticeBar: View {
         case .restored: return "arrow.uturn.backward"
         case .pinsFull, .pinsLeftOut: return "pin.slash"
         case .mixedKinds: return "exclamationmark.triangle"
+        case .imageTextCopied: return "doc.on.doc"
         }
     }
 
     private var isWarning: Bool {
         switch notice {
-        case .removed, .restored: return false
+        case .removed, .restored, .imageTextCopied: return false
         case .pinsFull, .pinsLeftOut, .mixedKinds: return true
         }
     }
@@ -930,6 +934,8 @@ private struct ClipboardHistoryNoticeBar: View {
             return String(format: strings.clipboardHistoryPinsLeftOutFormat, count.formatted())
         case .mixedKinds:
             return strings.clipboardHistoryMixedKinds
+        case .imageTextCopied:
+            return strings.clipboardHistoryImageTextCopied
         }
     }
 }
@@ -1068,8 +1074,12 @@ private struct ClipboardHistoryRow: View {
         }
     }
 
+    /// A picture found by its text shows that text while searching.
     private var title: String {
-        if case .image = item.entry.content { return item.kind.title(strings) }
+        if case .image = item.entry.content {
+            guard !tokens.isEmpty, let text = item.entry.imageText?.text else { return item.kind.title(strings) }
+            return text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        }
         return item.entry.preview
     }
 
