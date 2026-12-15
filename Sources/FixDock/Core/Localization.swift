@@ -501,6 +501,21 @@ struct Strings {
     let screenshotNoLastRegion: String
     let screenshotColorNeedsLoupe: String
     let screenshotColorCopied: String
+    let screenshotKeyEditColor: String
+    let colorEditorTitle: String
+    let colorEditorBefore: String
+    let colorEditorAfter: String
+    let colorEditorHue: String
+    let colorEditorSaturation: String
+    let colorEditorLightness: String
+    let colorEditorCopy: String
+    let colorEditorCopied: String
+    let colorEditorInvalidHex: String
+    let colorEditorInvalidRGB: String
+    let colorEditorInvalidHSL: String
+    let colorEditorReset: String
+    let colorEditorEyedropper: String
+    let colorEditorHistoryNote: String
     let screenshotTextReading: String
     let screenshotTextCopied: String
     let screenshotScrollingPrompt: String
@@ -1637,6 +1652,21 @@ struct Strings {
         screenshotNoLastRegion: "No earlier area on this display.",
         screenshotColorNeedsLoupe: "Turn on the loupe (Z) to pick a colour.",
         screenshotColorCopied: "Copied %@",
+        screenshotKeyEditColor: "Edit colour",
+        colorEditorTitle: "Colour Editor",
+        colorEditorBefore: "Picked",
+        colorEditorAfter: "Edited",
+        colorEditorHue: "Hue",
+        colorEditorSaturation: "Saturation",
+        colorEditorLightness: "Lightness",
+        colorEditorCopy: "Copy",
+        colorEditorCopied: "Copied",
+        colorEditorInvalidHex: "Not a HEX colour. Type three or six hex digits, such as #FF8000.",
+        colorEditorInvalidRGB: "Not an RGB colour. Type three whole numbers from 0 to 255, such as 255, 128, 0.",
+        colorEditorInvalidHSL: "Not an HSL colour. Type a hue from 0 to 360 and two percents from 0 to 100, such as 30, 100%, 50%.",
+        colorEditorReset: "Back to Picked",
+        colorEditorEyedropper: "Eyedropper",
+        colorEditorHistoryNote: "Return applies what you typed. Copy puts that row on the clipboard, and clipboard history keeps it while history is on.",
         screenshotTextReading: "Reading text…",
         screenshotTextCopied: "Text copied: %@",
         screenshotScrollingPrompt: "Scroll the area, then press Done. Esc cancels.",
