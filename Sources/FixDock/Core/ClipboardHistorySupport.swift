@@ -409,6 +409,9 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
     /// Longest text `swapLayout` is offered for; menus ask on every render.
     static let swapLayoutLimit = 2_000
 
+    /// What several picked entries offer, in menu order.
+    static let forSeveral: [ClipboardHistoryAction] = [.paste, .copyOnly, .togglePin, .delete]
+
     func applies(to content: ClipboardHistoryContent) -> Bool {
         if self == .showInFinder, case .text = content { return false }
         if self == .swapLayout {
@@ -432,6 +435,7 @@ enum ClipboardHistoryOwnCopy {
 ///   Command-Return / Enter          copy only
 ///   Escape                          close
 ///   Down, Control-N / Up, Control-P move
+///   Shift-Down / Shift-Up           add to the selection (or take back)
 ///   Option-P                        pin or unpin
 ///   Command-Delete / Forward Delete remove
 ///   Command-Z                       undo a remove (else the search field's)
@@ -440,6 +444,7 @@ enum ClipboardHistoryOwnCopy {
 enum ClipboardHistoryKeyAction: Equatable {
     case choose(ClipboardHistoryChoice)
     case move(Int)
+    case extend(Int)
     case togglePin
     case remove
     case undo
@@ -468,9 +473,9 @@ enum ClipboardHistoryKeyAction: Equatable {
             if modifiers == [.command] { return .choose(.copyOnly) }
             return nil
         case downArrow:
-            return .move(1)
+            return modifiers == [.shift] ? .extend(1) : .move(1)
         case upArrow:
-            return .move(-1)
+            return modifiers == [.shift] ? .extend(-1) : .move(-1)
         case pKey where modifiers == [.option]:
             return .togglePin
         case pKey where modifiers == [.command]:
@@ -492,6 +497,168 @@ enum ClipboardHistoryKeyAction: Equatable {
     }
 }
 
+// MARK: - Several items
+
+/// The highlighted entry and the entries picked with it. With fewer than two
+/// picks it is the single selection the window always had. Picks are kept in
+/// the order they were picked, which is the order they paste in, and stay
+/// picked while a search, the type menu or a chip hides them.
+struct ClipboardHistorySelection: Equatable {
+    /// The highlighted entry; nil follows the first result.
+    private(set) var focus: UUID?
+    private(set) var picked: [UUID] = []
+
+    var isMultiple: Bool { picked.count > 1 }
+
+    /// A plain move or click: that entry alone.
+    mutating func select(_ id: UUID?) {
+        focus = id
+        picked = []
+    }
+
+    /// The search, the type or the chip changed: the highlight goes back to
+    /// the first result, the picks stay.
+    mutating func refocus() {
+        focus = nil
+    }
+
+    /// The picks go; the highlight stays.
+    mutating func clear() {
+        picked = []
+    }
+
+    /// Shift-Down or Shift-Up from `current`, the entry shown highlighted.
+    /// The next entry is added, or, stepping back over the last pick, that
+    /// pick is taken back. At either end of the list nothing is added.
+    mutating func extend(_ step: Int, in visible: [UUID], current: UUID?) {
+        guard let current, let position = visible.firstIndex(of: current) else { return }
+        let target = min(max(position + step, 0), visible.count - 1)
+        if !picked.contains(current) { picked.append(current) }
+        focus = current
+        if target != position {
+            let next = visible[target]
+            if picked.count >= 2, picked.last == current, picked[picked.count - 2] == next {
+                picked.removeLast()
+            } else if !picked.contains(next) {
+                picked.append(next)
+            }
+            focus = next
+        }
+        collapse()
+    }
+
+    /// Command-click: adds `id` to the picks, or takes it out. The first
+    /// Command-click picks the highlighted entry too.
+    mutating func toggle(_ id: UUID, current: UUID?) {
+        if picked.isEmpty {
+            guard let current, current != id else {
+                focus = id
+                return
+            }
+            picked = [current]
+        }
+        if let index = picked.firstIndex(of: id) {
+            picked.remove(at: index)
+            focus = picked.last
+        } else {
+            picked.append(id)
+            focus = id
+        }
+        collapse()
+    }
+
+    /// Entries no longer in the history leave the picks.
+    mutating func prune(existing: Set<UUID>) {
+        picked.removeAll { !existing.contains($0) }
+        if let focus, !existing.contains(focus) { self.focus = nil }
+        collapse()
+    }
+
+    /// How many picks the list does not show.
+    func hiddenCount(visible: Set<UUID>) -> Int {
+        isMultiple ? picked.filter { !visible.contains($0) }.count : 0
+    }
+
+    /// One pick left is a single selection again, highlighted.
+    private mutating func collapse() {
+        guard picked.count < 2 else { return }
+        if let only = picked.first { focus = only }
+        picked = []
+    }
+}
+
+/// What goes between texts pasted or copied together.
+enum ClipboardHistorySeparator: String, CaseIterable {
+    case blankLine, newline, custom
+
+    static let `default`: ClipboardHistorySeparator = .blankLine
+}
+
+struct ClipboardHistoryJoin: Equatable {
+    var separator: ClipboardHistorySeparator = .default
+    var custom = ""
+    /// A custom separator gets a line of its own.
+    var customOnOwnLine = false
+    /// Spaces and tabs at the start and end of every line go, and so do
+    /// blank lines at the start and end of each text.
+    var trimsLines = false
+
+    init(separator: ClipboardHistorySeparator = .default, custom: String = "",
+         customOnOwnLine: Bool = false, trimsLines: Bool = false) {
+        self.separator = separator
+        self.custom = custom
+        self.customOnOwnLine = customOnOwnLine
+        self.trimsLines = trimsLines
+    }
+
+    /// From stored settings; an unknown separator reads as the default.
+    init(storedSeparator: String?, custom: String?, customOnOwnLine: Bool, trimsLines: Bool) {
+        self.init(separator: storedSeparator.flatMap(ClipboardHistorySeparator.init(rawValue:)) ?? .default,
+                  custom: custom ?? "", customOnOwnLine: customOnOwnLine, trimsLines: trimsLines)
+    }
+
+    var separatorText: String {
+        switch separator {
+        case .blankLine: return "\n\n"
+        case .newline: return "\n"
+        case .custom: return customOnOwnLine ? "\n" + custom + "\n" : custom
+        }
+    }
+
+    /// The texts in order; one left empty by trimming is skipped.
+    func joined(_ texts: [String]) -> String {
+        let pieces = trimsLines ? texts.map(Self.trimmingLines) : texts
+        return pieces.filter { !$0.isEmpty }.joined(separator: separatorText)
+    }
+
+    static func trimmingLines(_ text: String) -> String {
+        text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// How several entries go to the clipboard or the app in front.
+enum ClipboardHistoryMultiPaste: Equatable {
+    /// Every one is text: joined, one write.
+    case text(String)
+    /// Pictures and files only: each in turn when pasting, all in one write
+    /// when copying.
+    case each([ClipboardHistoryContent])
+    /// Text with pictures or files: refused with a notice, nothing written.
+    case mixed
+
+    static func plan(_ contents: [ClipboardHistoryContent], join: ClipboardHistoryJoin) -> ClipboardHistoryMultiPaste {
+        let texts = contents.compactMap { content -> String? in
+            if case .text(let text) = content { return text }
+            return nil
+        }
+        if texts.count == contents.count { return .text(join.joined(texts)) }
+        return texts.isEmpty ? .each(contents) : .mixed
+    }
+}
+
 // MARK: - Undo
 
 /// The line the window shows after a delete or an undo.
@@ -500,12 +667,16 @@ enum ClipboardHistoryRemovalNotice: Equatable {
     case restored(count: Int)
     /// The undo was refused: the pins would not fit. It stays available.
     case pinsFull
+    /// Several were picked to pin and this many did not fit.
+    case pinsLeftOut(count: Int)
+    /// Text was picked with pictures or files to paste or copy together.
+    case mixedKinds
 
     var duration: TimeInterval {
         switch self {
         case .removed: return 6
         case .restored: return 2.5
-        case .pinsFull: return 7
+        case .pinsFull, .pinsLeftOut, .mixedKinds: return 7
         }
     }
 
