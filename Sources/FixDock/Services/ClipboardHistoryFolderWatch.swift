@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
 // Copyright (C) 2026 FixDock contributors
 
 import Foundation
@@ -38,18 +39,20 @@ enum ClipboardHistoryScreenshotFolder {
 
     /// A `~` stands for `home`; a relative path is taken inside it.
     static func resolve(location: String?, home: String) -> URL {
-        let homeURL = URL(fileURLWithPath: home, isDirectory: true)
         let path = location?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !path.isEmpty else { return homeURL.appendingPathComponent("Desktop", isDirectory: true) }
-        let expanded: String
-        if path == "~" {
-            expanded = home
+        let absolute: String
+        if path.isEmpty {
+            absolute = home + "/Desktop"
+        } else if path == "~" {
+            absolute = home
         } else if path.hasPrefix("~/") {
-            expanded = home + path.dropFirst()
+            absolute = home + path.dropFirst()
+        } else if path.hasPrefix("/") {
+            absolute = path
         } else {
-            expanded = path
+            absolute = home + "/" + path
         }
-        return URL(fileURLWithPath: expanded, isDirectory: true, relativeTo: homeURL).standardizedFileURL
+        return URL(fileURLWithPath: absolute, isDirectory: true).standardizedFileURL
     }
 
     /// The home folder itself or a folder in it, after symlinks, so a link
