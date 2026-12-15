@@ -5,10 +5,14 @@
 import AppKit
 import SwiftUI
 
-/// What a pin or Copy All action confirms with a toast, and the warning a
-/// scrolling capture leaves when it stopped at its limit.
-enum ScreenshotToast {
+/// What a pin or Copy All action confirms with a toast, the warning a
+/// scrolling capture leaves when it stopped at its limit, and the overlay's
+/// text mode: reading, then a preview of the copied text or no text found.
+enum ScreenshotToast: Equatable {
     case copied, saved, scrollingLimited
+    case readingText, noText
+    /// The preview, already shortened by `ScreenshotSupport.textPreview`.
+    case textCopied(String)
 
     var text: String {
         let s = L10n.shared.s
@@ -19,13 +23,29 @@ enum ScreenshotToast {
             return String(format: s.screenshotScrollingLimited,
                           ScreenshotSupport.scrollMaximumHeight.formatted(),
                           Int(ScreenshotSupport.scrollMaximumDuration / 60))
+        case .readingText: return s.screenshotTextReading
+        case .noText: return s.screenshotPreviewNoText
+        case .textCopied(let preview): return String(format: s.screenshotTextCopied, preview)
         }
     }
 
-    fileprivate var isWarning: Bool { self == .scrollingLimited }
+    fileprivate var isWarning: Bool { self == .scrollingLimited || self == .noText }
 
-    /// Long enough to read a sentence, not only a word.
-    fileprivate var duration: TimeInterval { isWarning ? 5 : 1.5 }
+    fileprivate var symbolName: String {
+        if self == .readingText { return "text.viewfinder" }
+        return isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+    }
+
+    /// Long enough to read a sentence, not only a word. Reading stays until
+    /// its result replaces it.
+    fileprivate var duration: TimeInterval {
+        switch self {
+        case .scrollingLimited: return 5
+        case .readingText: return 15
+        case .textCopied, .noText: return 3
+        case .copied, .saved: return 1.5
+        }
+    }
 }
 
 /// A short line at the bottom centre of a display after a pin's Copy, Save,
@@ -44,20 +64,23 @@ final class ScreenshotToastController {
     private init() {}
 
     func show(_ toast: ScreenshotToast, on screen: NSScreen?, avoiding: [CGRect] = []) {
-        show(text: toast.text, warning: toast.isWarning, duration: toast.duration, on: screen, avoiding: avoiding)
+        show(text: toast.text, symbolName: toast.symbolName, warning: toast.isWarning, duration: toast.duration,
+             on: screen, avoiding: avoiding)
     }
 
     /// Any tool's one-line confirmation, such as the clipboard history's.
     func show(text: String, on screen: NSScreen?) {
-        show(text: text, warning: false, duration: 1.5, on: screen, avoiding: [])
+        show(text: text, symbolName: "checkmark.circle.fill", warning: false, duration: 1.5, on: screen,
+             avoiding: [])
     }
 
-    private func show(text: String, warning: Bool, duration: TimeInterval, on screen: NSScreen?,
-                      avoiding: [CGRect]) {
+    private func show(text: String, symbolName: String, warning: Bool, duration: TimeInterval,
+                      on screen: NSScreen?, avoiding: [CGRect]) {
         hideWork?.cancel()
         panel?.orderOut(nil)
 
-        let host = NSHostingController(rootView: ScreenshotToastView(text: text, warning: warning))
+        let host = NSHostingController(rootView: ScreenshotToastView(text: text, symbolName: symbolName,
+                                                                     warning: warning))
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize
         let panel = OverlayPanel(contentRect: CGRect(origin: .zero, size: size),
@@ -101,11 +124,12 @@ final class ScreenshotToastController {
 
 private struct ScreenshotToastView: View {
     let text: String
+    let symbolName: String
     let warning: Bool
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            Image(systemName: symbolName)
                 .foregroundStyle(warning ? .orange : .green)
             Text(text)
         }

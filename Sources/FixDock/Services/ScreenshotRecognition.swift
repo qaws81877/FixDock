@@ -45,6 +45,18 @@ enum ScreenshotRecognition {
         return ScreenshotSupport.joinedReadingOrder(lines)
     }
 
+    /// The overlay's text mode: Korean first without language detection,
+    /// which keeps both scripts of a mixed Korean and English line (with
+    /// detection such a line was often read as English and lost its Korean
+    /// words). Text with no Hangul is read again as `readText` reads it,
+    /// which does a little better on English alone. The pin keeps `readText`.
+    static func readMixedText(_ image: CGImage, languages: [String]) -> String {
+        let lines = recognizedLines(scaledForRecognition(image), level: .accurate, detectLanguage: false,
+                                    languages: ["ko-KR", "en-US"])
+        let text = ScreenshotSupport.joinedReadingOrder(lines)
+        return ScreenshotSupport.containsHangul(text) ? text : readText(image, languages: languages)
+    }
+
     /// Every word with its box in image pixels (top-left origin), for text
     /// selection on the editor canvas, and the runs a text only blur covers.
     /// Read band by band so a tall scrolling capture is never shrunk below

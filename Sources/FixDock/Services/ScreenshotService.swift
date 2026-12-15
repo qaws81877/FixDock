@@ -27,6 +27,8 @@ final class ScreenshotService: ObservableObject {
     private var scrolling: ScreenshotScrollingSession?
     /// Open editors, dropped as each window closes.
     private var editors: [ScreenshotEditorController] = []
+    /// Counts text mode readings; only the newest one copies.
+    private var textReading = 0
 
     private init() {}
 
@@ -140,6 +142,8 @@ final class ScreenshotService: ObservableObject {
             break
         case .image(let image, let anchor):
             deliver(image, anchor: anchor)
+        case .text(let image, let anchor):
+            copyRecognizedText(image, anchor: anchor)
         case .scrolling(let displayID, let localRect):
             startScrolling(displayID: displayID, localRect: localRect)
         case .recording(let region):
@@ -183,6 +187,33 @@ final class ScreenshotService: ObservableObject {
             let screen = NSScreen.screens.first { NSMouseInRect(centre, $0.frame, false) } ?? NSScreen.main
             ScreenshotToastController.shared.show(.scrollingLimited, on: screen,
                                                   avoiding: ScreenshotPinController.shared.shownFrames)
+        }
+    }
+
+    /// Text mode: the capture is read on this Mac by the pin's recognition,
+    /// set for mixed Korean and English, and only the text goes to the
+    /// clipboard (and clipboard history), with a short preview so a misread
+    /// shows before it is pasted. Nothing is saved or pinned. A newer reading
+    /// replaces one still running.
+    private func copyRecognizedText(_ image: CGImage, anchor: CGRect) {
+        textReading += 1
+        let reading = textReading
+        let centre = CGPoint(x: anchor.midX, y: anchor.midY)
+        let screen = NSScreen.screens.first { NSMouseInRect(centre, $0.frame, false) } ?? NSScreen.main
+        ScreenshotToastController.shared.show(.readingText, on: screen)
+        let languages = ScreenshotRecognition.preferredLanguages(for: L10n.shared.language)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let text = ScreenshotRecognition.readMixedText(image, languages: languages)
+            DispatchQueue.main.async {
+                guard let self, reading == self.textReading, AppFeature.screenshot.isAvailable else { return }
+                guard !text.isEmpty else {
+                    ScreenshotToastController.shared.show(.noText, on: screen)
+                    return
+                }
+                Self.copyText(text, recordInHistory: true)
+                self.lastOutcome = .copied
+                ScreenshotToastController.shared.show(.textCopied(ScreenshotSupport.textPreview(text)), on: screen)
+            }
         }
     }
 
