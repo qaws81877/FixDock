@@ -241,6 +241,8 @@ struct Strings {
     let keyTapUnknownApp: String
     let keyTapStartFailed: String
     let keyTapCleaningStartFailed: String
+    let keyTapParked: String
+    let keyTapStopped: String
     let keyTapCleaningSecureInputFormat: String
     let feedbackButton: String
     let feedbackTitle: String
@@ -1292,6 +1294,8 @@ struct Strings {
         keyTapUnknownApp: "an unknown app",
         keyTapStartFailed: "macOS refused FixDock's keyboard monitor although \(enNames.accessibility) is on. FixDock retries every few seconds. If this stays, remove FixDock in System Settings › Privacy & Security › \(enNames.accessibility) and add it again.",
         keyTapCleaningStartFailed: "macOS refused FixDock's keyboard monitor although \(enNames.accessibility) is on, so the keyboard was not locked. If this stays, remove FixDock in System Settings › Privacy & Security › \(enNames.accessibility) and add it again.",
+        keyTapParked: "macOS kept switching FixDock's keyboard monitor off for answering too slowly, so FixDock left it off to keep the keyboard responsive. It tries again in a few minutes.",
+        keyTapStopped: "FixDock stopped its keyboard monitor after macOS kept refusing it or switching it off. Quit and reopen FixDock to try again. If this stays, remove FixDock in System Settings › Privacy & Security › \(enNames.accessibility) and add it again.",
         keyTapCleaningSecureInputFormat: "Secure input is on (macOS names %@). Keys may get past the lock.",
         feedbackButton: "Send Feedback…",
         feedbackTitle: "Feedback",

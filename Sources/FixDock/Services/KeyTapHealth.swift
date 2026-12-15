@@ -31,10 +31,15 @@ final class KeyTapHealth: ObservableObject {
         case running
         /// `tapCreate` returned nil although the tap is wanted.
         case failed
+        /// Left off for a few minutes: macOS kept switching it off for
+        /// answering too slowly (`KeyTapGuard`).
+        case parked
+        /// Left off until the tool is turned off or FixDock restarts.
+        case stopped
 
         /// After a service brought its tap in line with what it wants.
-        static func after(wanted: Bool, created: Bool) -> TapState {
-            wanted ? (created ? .running : .failed) : .off
+        static func after(wanted: Bool, created: Bool, held tapGuard: KeyTapGuard) -> TapState {
+            wanted ? (created ? .running : tapGuard.idleState) : .off
         }
     }
 
@@ -74,6 +79,9 @@ final class KeyTapHealth: ObservableObject {
             Self.note("\(client.rawValue): tapCreate failed with Accessibility granted; "
                       + (client == .cleaningMode ? "keyboard not locked" : "retrying"),
                       error: true)
+        case .parked, .stopped:
+            // `tapDisabled` or `tapRefused` wrote why.
+            break
         }
         updatePoll()
     }
@@ -89,10 +97,43 @@ final class KeyTapHealth: ObservableObject {
         DiagnosticsJournal.shared.record(message)
     }
 
-    /// Called from the tap callbacks, on any thread.
-    static func logTapDisabled(_ client: Client, type: CGEventType, rearmed: Bool) {
+    /// Called from the tap callbacks, on any thread, under whatever guards
+    /// `tapGuard`. `wanted`: the service would switch the tap back on.
+    /// Returns whether to. A timeout goes through the guard, which may leave
+    /// the tap off; the service then removes it. One log line, never a key.
+    static func tapDisabled(_ client: Client, type: CGEventType, wanted: Bool,
+                            guard tapGuard: inout KeyTapGuard,
+                            now: TimeInterval = ProcessInfo.processInfo.systemUptime,
+                            note: (String) -> Void = { KeyTapHealth.note($0, error: true) }) -> Bool {
         let reason = type == .tapDisabledByTimeout ? "timeout" : "user input"
-        note("\(client.rawValue): tap disabled by \(reason); re-armed \(rearmed)", error: true)
+        guard wanted, type == .tapDisabledByTimeout else {
+            note("\(client.rawValue): tap disabled by \(reason); re-armed \(wanted)")
+            return wanted
+        }
+        switch tapGuard.timedOut(at: now) {
+        case .rearm:
+            note("\(client.rawValue): tap disabled by timeout; re-armed true")
+            return true
+        case .park:
+            note("\(client.rawValue): tap disabled by timeout too often; left off, next try in \(Int(KeyTapGuard.parkPause)) s")
+            return false
+        case .stop:
+            note("\(client.rawValue): tap disabled by timeout too often after \(KeyTapGuard.parkLimit - 1) tries; left off until the tool is turned off or FixDock restarts")
+            return false
+        }
+    }
+
+    /// `tapCreate` returned nil although the tap is wanted. Main thread, or
+    /// under whatever guards `tapGuard`. The wait before the next try; nil
+    /// once the tries stop, which is logged in one line.
+    static func tapRefused(_ client: Client, guard tapGuard: inout KeyTapGuard,
+                           now: TimeInterval = ProcessInfo.processInfo.systemUptime,
+                           note: (String) -> Void = { KeyTapHealth.note($0, error: true) }) -> TimeInterval? {
+        guard let delay = tapGuard.refused(at: now) else {
+            note("\(client.rawValue): tapCreate refused \(KeyTapGuard.createDelays.count + 1) times; stopped retrying until the tool is turned off or FixDock restarts")
+            return nil
+        }
+        return delay
     }
 
     // MARK: Secure input

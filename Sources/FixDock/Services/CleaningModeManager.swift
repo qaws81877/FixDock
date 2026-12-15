@@ -68,6 +68,9 @@ final class CleaningModeManager: ObservableObject {
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    /// One per lock. A tap the guard leaves off ends the lock, so cleaning
+    /// mode never re-creates on its own and has no create retries to bound.
+    private var tapGuard = KeyTapGuard()
     private var overlays: [NSPanel] = []
     private var screenObserver: NSObjectProtocol?
     // Mouse events still pass through Cleaning Mode. We only remember the
@@ -120,6 +123,7 @@ final class CleaningModeManager: ObservableObject {
         mouseReleaseGate.reset()
         blockedButtons.removeAll()
         clickPolicy = CleaningClickPolicy.saved
+        tapGuard = KeyTapGuard()
         guard installTap() else { return }
         armAutoUnlock()
         unlock.reset()
@@ -237,10 +241,11 @@ final class CleaningModeManager: ObservableObject {
     /// runs on the main thread and can touch published state and AppKit directly.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // The system disables taps that stall or when the session locks; re-arm so
-        // the keyboard stays locked instead of silently coming back.
+        // the keyboard stays locked instead of silently coming back. A tap that
+        // keeps stalling is not re-armed (KeyTapGuard): the lock ends instead.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let rearm = SessionActivity.shared.isActive && AXIsProcessTrusted() && tap != nil
-            KeyTapHealth.logTapDisabled(.cleaningMode, type: type, rearmed: rearm)
+            let wanted = SessionActivity.shared.isActive && AXIsProcessTrusted() && tap != nil
+            let rearm = KeyTapHealth.tapDisabled(.cleaningMode, type: type, wanted: wanted, guard: &tapGuard)
             if rearm, let tap {
                 // A disabled tap creates an observation gap: any tracked mouseDown
                 // may already have received its real mouseUp while we were blind.

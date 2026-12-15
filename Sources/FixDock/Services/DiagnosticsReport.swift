@@ -84,6 +84,8 @@ enum DiagnosticsReport {
         case .off: return "off"
         case .running: return "running"
         case .failed: return "FAILED to start"
+        case .parked: return "left off after repeated timeouts"
+        case .stopped: return "STOPPED retrying"
         }
     }
 

@@ -22,6 +22,8 @@ final class InputSwitchService: ObservableObject {
     private var liveKeyCode: Int64?
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    /// Main thread. The repair timer's sync is the retry.
+    private var tapGuard = KeyTapGuard()
     private var repairTimer: Timer?
     private var repairInterval: TimeInterval = 0
     private var permissionPoll: Timer?
@@ -199,9 +201,12 @@ final class InputSwitchService: ObservableObject {
         let shouldRun = SessionActivitySupport.tapShouldRun(
             featureWanted: liveKeyCode != nil, accessibilityGranted: trusted,
             sessionIsActive: SessionActivity.shared.isActive)
-        if shouldRun, tap == nil { installTap() }
-        if !shouldRun, tap != nil { removeTap() }
-        KeyTapHealth.shared.report(.inputSwitch, .after(wanted: shouldRun, created: tap != nil))
+        if shouldRun, tap == nil, tapGuard.attempt(at: ProcessInfo.processInfo.systemUptime) == .now { installTap() }
+        if !shouldRun {
+            if tap != nil { removeTap() }
+            tapGuard = KeyTapGuard()
+        }
+        KeyTapHealth.shared.report(.inputSwitch, .after(wanted: shouldRun, created: tap != nil, held: tapGuard))
     }
 
     private func installTap() {
@@ -217,7 +222,11 @@ final class InputSwitchService: ObservableObject {
                 return service.handle(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            _ = KeyTapHealth.tapRefused(.inputSwitch, guard: &tapGuard)
+            return
+        }
+        tapGuard.created(at: ProcessInfo.processInfo.systemUptime)
         self.tap = tap
         cachedLanguage = InputSwitchCapsLock.currentLanguage()
         handOffRoute.enable()
@@ -245,9 +254,18 @@ final class InputSwitchService: ObservableObject {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             router.reset()
             cancelTransition()
-            let rearm = liveKeyCode != nil && SessionActivity.shared.isActive
-            if let tap, rearm { CGEvent.tapEnable(tap: tap, enable: true) }
-            KeyTapHealth.logTapDisabled(.inputSwitch, type: type, rearmed: rearm)
+            let wanted = liveKeyCode != nil && SessionActivity.shared.isActive
+            let rearm = KeyTapHealth.tapDisabled(.inputSwitch, type: type, wanted: wanted, guard: &tapGuard)
+            if let tap, rearm {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            } else if wanted {
+                // Left off by the guard: out of this callback, then the sync
+                // reports it and tries again once the guard allows.
+                DispatchQueue.main.async { [weak self] in
+                    self?.removeTap()
+                    self?.syncWithPreferences()
+                }
+            }
             return Unmanaged.passUnretained(event)
         }
         guard type == .keyDown || type == .keyUp else { return Unmanaged.passUnretained(event) }
