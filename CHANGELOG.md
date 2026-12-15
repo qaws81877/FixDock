@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clipboard history: a new window layout. Under the search field a chip row switches between all of the history and pinned items. Each row shows the app it was copied from and how long ago (5m, 3h, 2d). The detail on the right ends in a line with that app, the time and the character count (a picture's size, a file's kind and size), with the rest in its help tag. The … button opens the actions (⌘K) and the expand button gives the detail the whole width. Every key works as before. (#168)
 - Screenshots: text mode in the capture overlay. Press T, then drag over text (or click a window, or press Return for the display): the text is read on this Mac and only the text goes to the clipboard and clipboard history, with a short preview of what was copied, or a notice when there is none. A line that mixes Korean and English keeps both. Nothing is saved or pinned. T and scrolling capture (S) turn each other off. (#152)
 
 ## 1.3.0
