@@ -22,6 +22,19 @@ enum ClipboardHistoryFilter: Hashable {
     }
 }
 
+/// The chip row under the search field: which part of the history the list
+/// shows. Works with the kind filter and the search, never instead of them.
+enum ClipboardHistoryScope: CaseIterable, Hashable {
+    case history, pinned
+
+    func admits(_ entry: ClipboardHistoryEntry) -> Bool {
+        switch self {
+        case .history: return true
+        case .pinned: return entry.isPinned
+        }
+    }
+}
+
 enum ClipboardHistoryClassifier {
     static let longTextBytes = 2_048
 

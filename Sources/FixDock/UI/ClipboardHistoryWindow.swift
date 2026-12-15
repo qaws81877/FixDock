@@ -108,7 +108,7 @@ final class ClipboardHistoryWindow {
         }
         menu.addItem(handler.closingItem(key: "k"))
         menuHandler = handler
-        popUp(menu, from: model.actionsAnchor, above: true)
+        popUp(menu, from: model.actionsAnchor, above: false)
     }
 
     private func installMonitors() {
@@ -251,6 +251,11 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     @Published var filter: ClipboardHistoryFilter = .all {
         didSet { if filter != oldValue { selectionID = nil } }
     }
+    @Published var scope: ClipboardHistoryScope = .history {
+        didSet { if scope != oldValue { selectionID = nil } }
+    }
+    /// The detail takes the list's room too; keys still move the selection.
+    @Published var isExpanded = false
     @Published private(set) var selectionID: UUID?
     @Published private(set) var presentationID = UUID()
     @Published private(set) var isPresented = false
@@ -262,7 +267,11 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         self.service = service
     }
 
-    var results: [ClipboardHistoryItem] { service.results(matching: query, filter: filter) }
+    var results: [ClipboardHistoryItem] {
+        let results = service.results(matching: query, filter: filter)
+        guard scope != .history else { return results }
+        return results.filter { scope.admits($0.entry) }
+    }
 
     /// The highlighted entry, or the first result when it left the results.
     var selected: ClipboardHistoryItem? {
@@ -293,6 +302,8 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     func reset() {
         query = ""
         filter = .all
+        scope = .history
+        isExpanded = false
         selectionID = nil
         presentationID = UUID()
         isPresented = true
@@ -319,13 +330,13 @@ struct ClipboardHistoryWindowView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            chips
             Divider()
             if model.isPresented {
                 content
             } else {
                 Spacer()
             }
-            footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
@@ -337,34 +348,73 @@ struct ClipboardHistoryWindowView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-            TextField(s.clipboardHistorySearchPlaceholder, text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.system(size: 17))
-                .focused($searchFocused)
-            Button(action: showTypeMenu) {
-                HStack(spacing: 5) {
-                    Image(systemName: model.filter.symbol)
-                    Text(model.filter.title(s))
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField(s.clipboardHistorySearchPlaceholder, text: $model.query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 16))
+                    .focused($searchFocused)
+                Button(action: showTypeMenu) {
+                    HStack(spacing: 5) {
+                        Image(systemName: model.filter.symbol)
+                        Text(model.filter.title(s))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
+                    .background(ClipboardHistoryMenuAnchor { model.typeMenuAnchor = $0 })
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
-                .background(ClipboardHistoryMenuAnchor { model.typeMenuAnchor = $0 })
+                .buttonStyle(.plain)
+                .help("⌘P")
             }
-            .buttonStyle(.plain)
-            .help("⌘P")
+            .padding(.leading, 11)
+            .padding(.trailing, 3)
+            .frame(height: 34)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            HStack(spacing: 0) {
+                ClipboardHistoryIconButton(symbol: "ellipsis", help: "\(s.clipboardHistoryActions)  ⌘K",
+                                           action: showActions)
+                    .background(ClipboardHistoryMenuAnchor { model.actionsAnchor = $0 })
+                    .disabled(model.selected == nil)
+                Divider()
+                    .frame(height: 16)
+                ClipboardHistoryIconButton(
+                    symbol: model.isExpanded ? "arrow.down.forward.and.arrow.up.backward"
+                        : "arrow.up.backward.and.arrow.down.forward",
+                    help: model.isExpanded ? s.clipboardHistoryShowList : s.clipboardHistoryExpand
+                ) {
+                    model.isExpanded.toggle()
+                    searchFocused = true
+                }
+            }
+            .frame(height: 34)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    /// One chip per scope; snippet and Finder folder chips join this row.
+    private var chips: some View {
+        HStack(spacing: 6) {
+            ForEach(ClipboardHistoryScope.allCases, id: \.self) { scope in
+                ClipboardHistoryChip(title: scope.title(s), symbol: scope.symbol, isOn: model.scope == scope) {
+                    model.scope = scope
+                    searchFocused = true
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder
@@ -377,11 +427,18 @@ struct ClipboardHistoryWindowView: View {
             let results = model.results
             if let selected = model.selected {
                 HStack(spacing: 0) {
-                    list(results, selectedID: selected.id)
-                        .frame(width: ClipboardHistoryPlacement.listWidth)
-                    Divider()
-                    ClipboardHistoryPreviewPane(item: selected, media: media)
+                    if !model.isExpanded {
+                        list(results, selectedID: selected.id)
+                            .frame(width: ClipboardHistoryPlacement.listWidth)
+                    }
+                    ClipboardHistoryPreviewPane(item: selected, media: media) { pasteButton }
                         .id(selected.id)
+                        .background(Color.primary.opacity(0.035),
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.08)))
+                        .padding(.leading, model.isExpanded ? 10 : 2)
+                        .padding([.top, .trailing, .bottom], 10)
                 }
             } else {
                 VStack(spacing: 10) {
@@ -398,6 +455,7 @@ struct ClipboardHistoryWindowView: View {
     }
 
     private var emptySymbol: String {
+        if model.scope != .history { return model.scope.symbol }
         switch model.filter {
         case .all: return "doc.on.clipboard"
         case .only(let kind): return kind.symbol
@@ -406,6 +464,7 @@ struct ClipboardHistoryWindowView: View {
 
     private var emptyMessage: String {
         if !ClipboardHistorySearch.searchTokens(for: model.query).isEmpty { return s.clipboardHistoryNoMatches }
+        if model.scope == .pinned { return s.clipboardHistoryEmptyPinned }
         switch model.filter {
         case .all: return s.clipboardHistoryEmpty
         case .only(let kind): return kind.empty(s)
@@ -441,6 +500,10 @@ struct ClipboardHistoryWindowView: View {
             .onChange(of: model.presentationID) { _, _ in
                 proxy.scrollTo(Self.topID, anchor: .top)
             }
+            // Back from the expanded detail, the list is new: show the selection.
+            .onAppear {
+                if let id = model.selected?.id { proxy.scrollTo(id) }
+            }
         }
     }
 
@@ -473,48 +536,67 @@ struct ClipboardHistoryWindowView: View {
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            HStack(spacing: 2) {
-                Button {
-                    if let selected = model.selected { service.perform(.paste, on: selected) }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(service.pasteTargetName.map { String(format: s.clipboardHistoryPasteToFormat, $0) }
-                             ?? s.clipboardHistoryCopy)
-                            .font(.system(size: 12, weight: .semibold))
-                            .lineLimit(1)
-                        ClipboardHistoryKeyCap(text: "↵")
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.primary.opacity(0.08), in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                Button(action: showActions) {
-                    HStack(spacing: 4) {
-                        Text(s.clipboardHistoryActions)
-                            .font(.system(size: 12, weight: .medium))
-                            .padding(.trailing, 2)
-                        ClipboardHistoryKeyCap(text: "⌘")
-                        ClipboardHistoryKeyCap(text: "K")
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .contentShape(Capsule())
-                    .background(ClipboardHistoryMenuAnchor { model.actionsAnchor = $0 })
-                }
-                .buttonStyle(.plain)
+    private var pasteButton: some View {
+        Button {
+            if let selected = model.selected { service.perform(.paste, on: selected) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(service.pasteTargetName.map { String(format: s.clipboardHistoryPasteToFormat, $0) }
+                     ?? s.clipboardHistoryCopy)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                ClipboardHistoryKeyCap(text: "↵")
             }
-            .disabled(model.selected == nil)
-            .padding(3)
-            .background(.thinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+private struct ClipboardHistoryIconButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+private struct ClipboardHistoryChip: View {
+    let title: String
+    let symbol: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(isOn ? Color.primary : Color.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(isOn ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.05), in: Capsule())
+            .overlay(Capsule().strokeBorder(isOn ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -567,6 +649,10 @@ private struct ClipboardHistoryRow: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
             }
+            ClipboardHistoryAgeText(copiedAt: item.entry.copiedAt, strings: strings)
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -590,6 +676,12 @@ private struct ClipboardHistoryRow: View {
         }
     }
 
+    private var sourceIcon: NSImage? {
+        item.entry.source.map { ClipboardHistorySourceApp.info(for: $0).icon }
+    }
+
+    /// Text shows the app it was copied from; a picture, a file or a colour
+    /// keeps its own look and wears that app as a badge.
     @ViewBuilder
     private var leading: some View {
         switch item.entry.content {
@@ -597,8 +689,10 @@ private struct ClipboardHistoryRow: View {
             ClipboardHistoryPictureView(item: item, size: .row, media: media, contentMode: .fill)
                 .frame(width: 22, height: 22)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(alignment: .bottomTrailing) { badge }
         case .file:
             ClipboardHistoryPictureView(item: item, size: .row, media: media)
+                .overlay(alignment: .bottomTrailing) { badge }
         case .text(let text):
             if item.kind == .color, let color = ClipboardHistoryColor.parse(text) {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -606,11 +700,29 @@ private struct ClipboardHistoryRow: View {
                     .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.15)))
                     .frame(width: 18, height: 18)
+                    .frame(width: 22, height: 22)
+                    .overlay(alignment: .bottomTrailing) { badge }
+            } else if let sourceIcon {
+                Image(nsImage: sourceIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 20, height: 20)
             } else {
                 Image(systemName: item.kind.symbol)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if let sourceIcon {
+            Image(nsImage: sourceIcon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 13, height: 13)
+                .offset(x: 4, y: 4)
         }
     }
 
