@@ -19,6 +19,10 @@ final class ClipboardHistoryWindow {
     private var localClickMonitor: Any?
     private var outsideClickMonitor: Any?
     private var activationObserver: NSObjectProtocol?
+    private var dragMonitor: Any?
+    /// The row a left press began on, and where, until it ends or drags.
+    private var press: (item: ClipboardHistoryItem, at: CGPoint)?
+    private let dragSource = ClipboardHistoryDragSource()
     private var menuIsOpen = false
     /// Menu items hold their target weakly.
     private var menuHandler: ClipboardHistoryMenuHandler?
@@ -156,6 +160,46 @@ final class ClipboardHistoryWindow {
                   app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
             self?.service.hideWindow()
         }
+        // A press on a row that moves becomes a drag out of the window. The
+        // row never sees the release, so its tap neither selects nor pastes.
+        let leftMouse: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        dragMonitor = NSEvent.addLocalMonitorForEvents(matching: leftMouse) { [weak self] event in
+            guard let self else { return event }
+            switch event.type {
+            case .leftMouseDown:
+                self.press = nil
+                if event.window === self.panel, !self.menuIsOpen,
+                   let item = self.model.row(at: event.locationInWindow) {
+                    self.press = (item, event.locationInWindow)
+                }
+            case .leftMouseDragged:
+                guard let press = self.press, event.window === self.panel,
+                      ClipboardHistoryDrag.startsDrag(from: press.at, to: event.locationInWindow) else { break }
+                self.press = nil
+                if self.beginDrag(press.item, with: event) { return nil }
+            default:
+                self.press = nil
+            }
+            return event
+        }
+    }
+
+    /// False when the picture or file is gone; the press then stays a click.
+    private func beginDrag(_ item: ClipboardHistoryItem, with event: NSEvent) -> Bool {
+        guard let view = panel.contentView else { return false }
+        guard let writer = ClipboardHistoryDrag.writer(for: item.entry, locator: service.imageLocator,
+                                                       strings: L10n.shared.s) else {
+            NSSound.beep()
+            return false
+        }
+        let picture = ClipboardHistoryDrag.picture(for: item, media: media)
+        let point = view.convert(event.locationInWindow, from: nil)
+        let dragged = NSDraggingItem(pasteboardWriter: writer)
+        dragged.setDraggingFrame(CGRect(x: point.x - picture.size.width / 2, y: point.y - picture.size.height / 2,
+                                        width: picture.size.width, height: picture.size.height),
+                                 contents: picture)
+        view.beginDraggingSession(with: [dragged], event: event, source: dragSource)
+        return true
     }
 
     private func perform(_ action: ClipboardHistoryAction) {
@@ -164,12 +208,14 @@ final class ClipboardHistoryWindow {
     }
 
     private func removeMonitors() {
-        for monitor in [keyMonitor, localClickMonitor, outsideClickMonitor].compactMap({ $0 }) {
+        for monitor in [keyMonitor, localClickMonitor, outsideClickMonitor, dragMonitor].compactMap({ $0 }) {
             NSEvent.removeMonitor(monitor)
         }
         keyMonitor = nil
         localClickMonitor = nil
         outsideClickMonitor = nil
+        dragMonitor = nil
+        press = nil
         if let activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
             self.activationObserver = nil
@@ -262,6 +308,8 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     @Published private(set) var selectionID: UUID?
     @Published private(set) var presentationID = UUID()
     @Published private(set) var isPresented = false
+    /// One marker per row on screen, for finding the row a press began on.
+    let rowMarkers = NSHashTable<ClipboardHistoryRowMarker>.weakObjects()
     weak var typeMenuAnchor: NSView?
     weak var actionsAnchor: NSView?
     private unowned let service: ClipboardHistoryService
@@ -291,6 +339,18 @@ final class ClipboardHistoryWindowModel: ObservableObject {
 
     func select(_ id: UUID?) {
         selectionID = id
+    }
+
+    /// The row whose visible part holds `point`, in window coordinates.
+    func row(at point: CGPoint) -> ClipboardHistoryItem? {
+        rowMarkers.allObjects.lazy.compactMap { marker in
+            // `visibleRect` here is the list's visible area, not clipped to
+            // the marker, so the row's own bounds narrow it.
+            guard let item = marker.item, marker.window != nil,
+                  marker.bounds.intersection(marker.visibleRect).contains(marker.convert(point, from: nil))
+            else { return nil }
+            return item
+        }.first
     }
 
     /// The highlight stays where the removed entry was.
@@ -532,6 +592,7 @@ struct ClipboardHistoryWindowView: View {
                                 strings: s, media: media,
                                 select: { model.select(item.id) },
                                 perform: { service.perform($0, on: item) })
+                .background(ClipboardHistoryRowMarkerView(item: item, markers: model.rowMarkers))
                 .id(item.id)
         }
     }
@@ -617,6 +678,33 @@ private struct ClipboardHistoryChip: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// Marks a row's frame. It takes no clicks: they stay the row's.
+private struct ClipboardHistoryRowMarkerView: NSViewRepresentable {
+    let item: ClipboardHistoryItem
+    let markers: NSHashTable<ClipboardHistoryRowMarker>
+
+    func makeNSView(context: Context) -> ClipboardHistoryRowMarker {
+        let marker = ClipboardHistoryRowMarker()
+        marker.item = item
+        markers.add(marker)
+        return marker
+    }
+
+    func updateNSView(_ marker: ClipboardHistoryRowMarker, context: Context) {
+        marker.item = item
+    }
+
+    static func dismantleNSView(_ marker: ClipboardHistoryRowMarker, coordinator: ()) {
+        marker.item = nil
+    }
+}
+
+final class ClipboardHistoryRowMarker: NSView {
+    var item: ClipboardHistoryItem?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 private struct ClipboardHistoryMenuAnchor: NSViewRepresentable {
