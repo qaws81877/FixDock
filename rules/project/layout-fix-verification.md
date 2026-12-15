@@ -49,7 +49,8 @@
 - Stop on a failed preflight. Without `--switch-key`, a wrong input source
   stops the run and names the source to set.
 - PASS: every text the probe page wrote equals the expected string, and
-  repeated cases pass 20/20. 19/20 is a FAIL. Accessibility values are
+  repeated cases pass 20/20. A contenteditable field shows a trailing space
+  as U+00A0; the driver counts it as a space. 19/20 is a FAIL. Accessibility values are
   recorded, never judged.
 - Exit 0 means all finished cases passed, 1 means a finished case failed. An
   abort (exit 3 or 4) is neither pass nor fail. Report it as aborted and
@@ -116,3 +117,49 @@
 - Confirm with `pgrep -lf LayoutFixProbe` and
   `pgrep -lf layoutfix-harness/web/main.js`. Both must print nothing.
 - Start the installed app again if you quit it.
+
+## Running the harness in a macOS VM
+
+- A guest VM keeps synthetic keys off the Mac someone is using. Use a
+  throwaway clone of a prepared base image, one VM at a time, and delete it
+  afterwards. With Tart: `tart clone <base> <test-vm>`, then
+  `tart run --no-graphics --dir=share:<host-dir> <test-vm>`, then
+  `ssh admin@$(tart ip <test-vm>)`. The shared folder is
+  `/Volumes/My Shared Files/share` in the guest.
+- Build the developer bundle on the host (`./build.sh --dev`) and copy it into
+  the guest's `~/Applications`. Copy the harness as an archive with its built
+  `web/bundle.js`: a shared folder breaks the links in
+  `node_modules/.bin`. In the guest run `(cd web && npm ci)`, `sh appkit/build.sh`
+  and `sh driver/build.sh`. The host's compiler targets the host's macOS, and
+  an older guest refuses the probe built there.
+- Anything that needs the login session (the developer build, the probes,
+  the driver) runs through `sudo launchctl asuser <uid> sudo -u <user> <cmd>`.
+  Start every app with `open`, the web probe too:
+  `open -n web/node_modules/electron/dist/Electron.app --args "$PWD/web/main.js" --state-dir "$PWD/state"`.
+  Started as a plain child of the SSH shell, Electron answers no
+  Accessibility call.
+- Grant Accessibility, Input Monitoring and event posting to the developer
+  build and to `driver/build/layoutfix-harness` inside the guest only.
+- Turn the tools on in the developer build before it starts, with
+  `defaults write io.github.qaws81877.fixdock.dev <key> -bool true` for
+  `featureAvailable.layoutFix`, `featureAvailable.inputSwitch`,
+  `layoutFixDeveloperClaim`, `inputSwitchDeveloperClaim`, `layoutFixEnabled`,
+  `layoutFixWhileTyping`, `inputSwitchEnabled` and `onboardingComplete`. The
+  diagnostics log must then show the layout fix going active and both taps
+  running. The fast switch maps "Select the previous input source" to F19,
+  which is the key `--switch-key F19` sends.
+- No keyboard is held in a guest, so the Fn flag an F-key event carries stays
+  set after the fast switch's F19. Set the Globe key to do nothing
+  (`defaults write com.apple.HIToolbox AppleFnUsageType -int 0`), turn the
+  dictation shortcut off, and restart the guest. Otherwise a dictation prompt
+  or a Quick Note takes the focus and the run aborts.
+- Electron builds its Accessibility tree slowly the first time. Focus the
+  Slate field and read the focused element once before a run, or the focus
+  guard aborts it.
+- Close a dialog in the guest through its VNC screen
+  (`tart run --vnc-experimental`). Never kill a system agent: process listing
+  in the guest hung after one was killed.
+- Afterwards `tart stop <test-vm>` and `tart delete <test-vm>`, and check
+  `tart list` shows only the base.
+- A guest is not the owner's Mac: another macOS version, a virtual keyboard,
+  no real chat app. A guest pass narrows layer 3; it does not replace it.
