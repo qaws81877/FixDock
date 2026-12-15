@@ -606,7 +606,8 @@ struct ClipboardHistoryWindowView: View {
                             .frame(width: ClipboardHistoryPlacement.listWidth)
                     }
                     ClipboardHistoryPreviewPane(item: selected, media: media, readsImageText: service.readsImageText,
-                                                copyImageText: { service.copyImageText(of: selected.entry) }) {
+                                                copyImageText: { service.copyImageText(of: selected.entry) },
+                                                editColor: { service.editColor(text: $0) }) {
                         pasteButton(picks)
                     }
                         .id(selected.id)

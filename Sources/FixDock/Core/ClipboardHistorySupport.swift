@@ -470,7 +470,7 @@ struct ClipboardHistoryItem: Identifiable, Equatable {
 }
 
 enum ClipboardHistoryAction: Hashable, CaseIterable {
-    case paste, copyOnly, edit, swapLayout, togglePin, showInFinder, delete
+    case paste, copyOnly, edit, editColor, swapLayout, togglePin, showInFinder, delete
 
     /// Longest text `swapLayout` is offered for; menus ask on every render.
     static let swapLayoutLimit = 2_000
@@ -483,6 +483,11 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
         if self == .edit {
             if case .text = content { return true }
             return false
+        }
+        if self == .editColor {
+            // Only what the history files as a colour (and shows as a swatch).
+            guard case .text(let text) = content else { return false }
+            return ClipboardHistoryClassifier.kind(ofText: text) == .color
         }
         if self == .swapLayout {
             // Only text the other layout would type differently.

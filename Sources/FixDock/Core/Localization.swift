@@ -516,6 +516,12 @@ struct Strings {
     let colorEditorReset: String
     let colorEditorEyedropper: String
     let colorEditorHistoryNote: String
+    let colorEditorBeforeHistory: String
+    let colorEditorResetHistory: String
+    let colorEditorOpacityDroppedFormat: String
+    let clipboardHistoryEditColor: String
+    let screenshotKeyHelpEditColor: String
+    let screenshotKeyHelpText: String
     let screenshotTextReading: String
     let screenshotTextCopied: String
     let screenshotScrollingPrompt: String
@@ -1715,6 +1721,12 @@ struct Strings {
         colorEditorReset: "Back to Picked",
         colorEditorEyedropper: "Eyedropper",
         colorEditorHistoryNote: "Return applies what you typed. Copy puts that row on the clipboard, and clipboard history keeps it while history is on.",
+        colorEditorBeforeHistory: "Original",
+        colorEditorResetHistory: "Back to Original",
+        colorEditorOpacityDroppedFormat: "Opacity %d%% left out: the editor and its copies use solid colours.",
+        clipboardHistoryEditColor: "Edit Colour…",
+        screenshotKeyHelpEditColor: "Open the colour under the loupe in the colour editor",
+        screenshotKeyHelpText: "Copy the text in the next area instead of a picture",
         screenshotTextReading: "Reading text…",
         screenshotTextCopied: "Text copied: %@",
         screenshotScrollingPrompt: "Scroll the area, then press Done. Esc cancels.",

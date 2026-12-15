@@ -18,6 +18,10 @@ final class ColorEditorModel: ObservableObject {
     @Published private(set) var invalid: Set<Field> = []
     /// The row whose Copy was just pressed, for a moment.
     @Published private(set) var copied: Field?
+    /// Where the colour came from, for the first swatch's and the reset's names.
+    @Published private(set) var source: ColorEditorSource = .picked
+    /// The opacity (whole percent) a history colour had; the editor left it out.
+    @Published private(set) var droppedOpacity: Int?
 
     /// Where a Copy goes: the clipboard, marked as FixDock's, and clipboard
     /// history through the same path as C in the capture overlay. A harness
@@ -33,7 +37,14 @@ final class ColorEditorModel: ObservableObject {
 
     /// A newly picked colour: it becomes the one to compare against.
     func load(_ color: ColorEditorSupport.RGB) {
-        state = ColorEditorState(color)
+        load(ColorEditorSupport.Opening(reading: .init(color: color, hsl: nil), droppedOpacity: nil), from: .picked)
+    }
+
+    /// A colour from clipboard history (or a pick): it becomes the one to compare against.
+    func load(_ opening: ColorEditorSupport.Opening, from source: ColorEditorSource) {
+        state = ColorEditorState(opening.reading)
+        self.source = source
+        droppedOpacity = opening.droppedOpacity
         refreshDrafts()
     }
 
@@ -92,9 +103,15 @@ final class ColorEditorModel: ObservableObject {
     }
 }
 
-/// One colour editor window, opened by ⇧C in the capture overlay. Opening it
-/// again with another colour reuses the window. Esc or the close button
-/// closes it; nothing is kept after that.
+/// What the colour editor opened: a pick from the screen or a history item.
+enum ColorEditorSource: Equatable {
+    case picked, history
+}
+
+/// One colour editor window, opened by ⇧C in the capture overlay or by Edit
+/// Colour on a colour in clipboard history. Opening it again with another
+/// colour reuses the window. Esc or the close button closes it; nothing is
+/// kept after that.
 final class ColorEditorController: NSObject, NSWindowDelegate {
     static let shared = ColorEditorController()
 
@@ -107,13 +124,19 @@ final class ColorEditorController: NSObject, NSWindowDelegate {
 
     /// Main thread.
     func show(_ color: ColorEditorSupport.RGB) {
+        show(ColorEditorSupport.Opening(reading: .init(color: color, hsl: nil), droppedOpacity: nil), from: .picked)
+    }
+
+    /// Main thread.
+    func show(_ opening: ColorEditorSupport.Opening, from source: ColorEditorSource) {
         if let model, let window {
-            model.load(color)
+            model.load(opening, from: source)
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let model = ColorEditorModel(color)
+        let model = ColorEditorModel(opening.reading.color)
+        model.load(opening, from: source)
         let view = ColorEditorView(model: model, eyedropper: { [weak self] in self?.pickFromScreen() })
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.styleMask = [.titled, .closable]
@@ -180,6 +203,12 @@ private struct ColorEditorView: View {
         let s = l10n.s
         VStack(alignment: .leading, spacing: 14) {
             swatches(s)
+            if let opacity = model.droppedOpacity {
+                Label(String(format: s.colorEditorOpacityDroppedFormat, opacity), systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             sliders(s)
             Divider()
             VStack(alignment: .leading, spacing: 8) {
@@ -196,7 +225,7 @@ private struct ColorEditorView: View {
                     Label(s.colorEditorEyedropper, systemImage: "eyedropper")
                 }
                 Spacer()
-                Button(s.colorEditorReset) { model.reset() }
+                Button(model.source == .history ? s.colorEditorResetHistory : s.colorEditorReset) { model.reset() }
                     .disabled(!model.state.isChanged)
             }
         }
@@ -206,7 +235,7 @@ private struct ColorEditorView: View {
 
     private func swatches(_ s: Strings) -> some View {
         HStack(spacing: 0) {
-            swatch(model.state.original, title: s.colorEditorBefore)
+            swatch(model.state.original, title: model.source == .history ? s.colorEditorBeforeHistory : s.colorEditorBefore)
             swatch(model.state.color, title: s.colorEditorAfter)
         }
         .frame(height: 76)

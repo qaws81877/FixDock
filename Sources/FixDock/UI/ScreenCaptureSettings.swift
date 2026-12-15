@@ -160,7 +160,8 @@ private struct ScreenshotSettingsTab: View {
     private var keyRows: [(String, String)] {
         [("1", s.screenshotKeyHelpScreenshot), ("2", s.screenshotKeyHelpRecording),
          ("R", s.screenshotKeyHelpRepeat), ("Z", s.screenshotKeyHelpLoupe),
-         ("C", s.screenshotKeyHelpColor), ("S", s.screenshotKeyHelpScroll),
+         ("C", s.screenshotKeyHelpColor), ("⇧C", s.screenshotKeyHelpEditColor),
+         ("S", s.screenshotKeyHelpScroll), ("T", s.screenshotKeyHelpText),
          ("↩", s.screenshotKeyHelpFull), ("Space", s.screenshotKeyHelpMove),
          ("esc", s.screenshotKeyCancel)]
     }

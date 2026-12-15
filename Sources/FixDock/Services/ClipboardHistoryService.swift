@@ -170,6 +170,10 @@ final class ClipboardHistoryService: ObservableObject {
         case .paste: choose(item.entry, .paste)
         case .copyOnly: choose(item.entry, .copyOnly)
         case .edit: edit(item.entry)
+        case .editColor:
+            guard let current = entries.first(where: { $0.id == item.id }), case .text(let text) = current.content
+            else { return NSSound.beep() }
+            editColor(text: text)
         case .swapLayout:
             guard case .text(let text) = item.entry.content else { return }
             choose(item.entry, .paste, writing: .text(HangulTwoSet.swappedLayout(text)))
@@ -187,7 +191,7 @@ final class ClipboardHistoryService: ObservableObject {
         case .copyOnly: chooseSeveral(entries, .copyOnly)
         case .togglePin: togglePins(entries)
         case .delete: remove(Set(entries.map(\.id)))
-        case .edit, .swapLayout, .showInFinder: return
+        case .edit, .editColor, .swapLayout, .showInFinder: return
         }
     }
 
@@ -759,6 +763,15 @@ final class ClipboardHistoryService: ObservableObject {
         objectWillChange.send()
         editors[id] = editor
         editor.show()
+    }
+
+    /// Edit Colour in the detail or the actions: the colour opens in the
+    /// colour editor and the history window closes. The item stays as it is;
+    /// a Copy in the editor comes back as a new colour item.
+    func editColor(text: String) {
+        guard let opening = ColorEditorSupport.open(historyText: text) else { return NSSound.beep() }
+        hideWindow()
+        ColorEditorController.shared.show(opening, from: .history)
     }
 
     /// The editor's Save: the entry takes the text in place, its original kept.
