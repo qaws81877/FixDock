@@ -384,6 +384,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         }
     }
 
+    @objc private func toggleTemporaryHistoryFromMenu(_ sender: Any?) {
+        ClipboardHistoryTemporaryFlow.toggle()
+    }
+
     @objc private func openSettingsFromMenu(_ sender: Any?) {
         openSettings()
     }
@@ -436,8 +440,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
 
     private func showContextMenu() {
         closePopover()
+        let menu = statusContextMenu()
+        if let button = statusItem?.button, let event = NSApp.currentEvent {
+            NSMenu.popUpContextMenu(menu, with: event, for: button)
+        }
+    }
+
+    /// The menu bar item's right-click menu.
+    func statusContextMenu() -> NSMenu {
         let strings = L10n.shared.s
         let menu = NSMenu()
+        let history = ClipboardHistoryService.shared
+        if AppFeature.clipboardHistory.isAvailable,
+           history.isTemporary || UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled) {
+            if history.isTemporary {
+                let state = menu.addItem(withTitle: strings.clipboardHistoryTemporaryOn, action: nil, keyEquivalent: "")
+                state.image = NSImage(systemSymbolName: "clock.badge.exclamationmark", accessibilityDescription: nil)
+                state.isEnabled = false
+            }
+            let toggle = NSMenuItem(title: history.isTemporary ? strings.clipboardHistoryTemporaryEnd
+                                        : strings.clipboardHistoryTemporaryStart,
+                                    action: #selector(toggleTemporaryHistoryFromMenu(_:)),
+                                    keyEquivalent: "")
+            toggle.target = self
+            menu.addItem(toggle)
+            menu.addItem(.separator())
+        }
         let settings = NSMenuItem(title: strings.menuSettings,
                                   action: #selector(openSettingsFromMenu(_:)),
                                   keyEquivalent: "")
@@ -449,9 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "")
         quit.target = NSApp
-        if let button = statusItem?.button, let event = NSApp.currentEvent {
-            NSMenu.popUpContextMenu(menu, with: event, for: button)
-        }
+        return menu
     }
 
     private func installMainMenu() {

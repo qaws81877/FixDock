@@ -93,15 +93,15 @@ final class ClipboardHistoryWindow {
     private func showActionsMenu() {
         let picks = model.picks
         if !picks.isEmpty { return showActionsMenu(forSeveral: picks) }
-        guard let selected = model.selected else {
-            NSSound.beep()
-            return
-        }
         let handler = ClipboardHistoryMenuHandler()
         let menu = NSMenu()
         menu.autoenablesItems = false
         let s = L10n.shared.s
-        for action in ClipboardHistoryAction.allCases where action.applies(to: selected.entry) {
+        // With nothing selected (an empty temporary history) only the switch.
+        let entryActions = model.selected.map { selected in
+            ClipboardHistoryAction.allCases.filter { $0.applies(to: selected.entry) }.map { (selected, $0) }
+        } ?? []
+        for (selected, action) in entryActions {
             if action == .delete || action == .showInFinder { menu.addItem(.separator()) }
             let item = handler.item(action.title(for: selected.entry, s)) { [weak self] in
                 self?.service.perform(action, on: selected)
@@ -112,9 +112,22 @@ final class ClipboardHistoryWindow {
             }
             menu.addItem(item)
         }
+        addTemporarySwitch(to: menu, handler: handler)
         menu.addItem(handler.closingItem(key: "k"))
         menuHandler = handler
         popUp(menu, from: model.actionsAnchor, above: false)
+    }
+
+    private func addTemporarySwitch(to menu: NSMenu, handler: ClipboardHistoryMenuHandler) {
+        let s = L10n.shared.s
+        if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+        let title = service.isTemporary ? s.clipboardHistoryTemporaryEnd : s.clipboardHistoryTemporaryStart
+        let item = handler.item(title) {
+            // After the menu has closed, so the questions are not under it.
+            DispatchQueue.main.async { ClipboardHistoryTemporaryFlow.toggle(reopenWindow: true) }
+        }
+        item.image = NSImage(systemSymbolName: "clock.badge.exclamationmark", accessibilityDescription: nil)
+        menu.addItem(item)
     }
 
     private func showActionsMenu(forSeveral picks: [ClipboardHistoryItem]) {
@@ -135,6 +148,7 @@ final class ClipboardHistoryWindow {
         }
         menu.addItem(.separator())
         menu.addItem(handler.item(s.clipboardHistoryClearSelection) { [weak self] in self?.model.clearPicks() })
+        addTemporarySwitch(to: menu, handler: handler)
         menu.addItem(handler.closingItem(key: "k"))
         menuHandler = handler
         popUp(menu, from: model.actionsAnchor, above: false)
@@ -675,7 +689,6 @@ struct ClipboardHistoryWindowView: View {
                 ClipboardHistoryIconButton(symbol: "ellipsis", help: "\(s.clipboardHistoryActions)  ⌘K",
                                            action: showActions)
                     .background(ClipboardHistoryMenuAnchor { model.actionsAnchor = $0 })
-                    .disabled(model.selected == nil)
                 Divider()
                     .frame(height: 16)
                 ClipboardHistoryIconButton(
@@ -706,6 +719,15 @@ struct ClipboardHistoryWindowView: View {
                 }
             }
             Spacer(minLength: 0)
+            if service.isTemporary {
+                Label(s.clipboardHistoryTemporaryOn, systemImage: "clock.badge.exclamationmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.orange.opacity(0.14), in: Capsule())
+                    .help(s.clipboardHistoryTemporaryBadgeHelp)
+            }
             let picks = model.picks
             if !picks.isEmpty {
                 let shown = Set(model.results.map(\.id))
