@@ -225,6 +225,12 @@ final class Permissions: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
+    /// Privacy & Security › Files and Folders, where a folder FixDock reads
+    /// (the screenshot folder) is allowed.
+    func openFilesAndFoldersSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
+    }
+
     /// The guide and the Features › Permissions tab ask for a short poll.
     /// With nothing on screen the app does not keep waking to re-read TCC.
     /// Each caller sets its own flag, so a repeated onAppear cannot leave the

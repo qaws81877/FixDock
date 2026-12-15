@@ -61,6 +61,8 @@ enum SettingsBackup {
         // reading text in images on without its consent sheet.
         DefaultsKey.clipboardHistoryImageText,
         DefaultsKey.clipboardHistoryImageTextConsentAt,
+        DefaultsKey.clipboardHistoryScreenshotFolder,
+        DefaultsKey.clipboardHistoryScreenshotFolderConsentAt,
     ]
 
     /// AppKit and other system frameworks write window frames, panel sizes

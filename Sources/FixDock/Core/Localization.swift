@@ -1112,6 +1112,18 @@ struct Strings {
     let clipboardHistoryImageTextFailed: String
     let clipboardHistoryImageTextCopy: String
     let clipboardHistoryImageTextCopied: String
+    let clipboardHistoryScreenshotFolderToggle: String
+    let clipboardHistoryScreenshotFolderCaption: String
+    let clipboardHistoryScreenshotFolderConsentTitle: String
+    let clipboardHistoryScreenshotFolderConsentReads: String
+    let clipboardHistoryScreenshotFolderConsentStores: String
+    let clipboardHistoryScreenshotFolderConsentSends: String
+    let clipboardHistoryScreenshotFolderConsentConfirm: String
+    let clipboardHistoryScreenshotFolderOff: String
+    let clipboardHistoryScreenshotFolderOnFormat: String
+    let clipboardHistoryScreenshotFolderNoAccessFormat: String
+    let clipboardHistoryScreenshotFolderOutsideHomeFormat: String
+    let clipboardHistoryScreenshotFolderOpenSettings: String
     let clipboardHistoryEdit: String
     let clipboardHistoryBeingEdited: String
     let clipboardHistoryEditedMark: String
@@ -2364,6 +2376,18 @@ struct Strings {
         clipboardHistoryImageTextFailed: "This image could not be read.",
         clipboardHistoryImageTextCopy: "Copy Text",
         clipboardHistoryImageTextCopied: "Copied the text in the image",
+        clipboardHistoryScreenshotFolderToggle: "Add new screenshots",
+        clipboardHistoryScreenshotFolderCaption: "Screenshots you take with the macOS shortcuts (⇧⌘3, ⇧⌘4, ⇧⌘5) go into the history as pictures. Only files macOS marks as screenshots and saves in its screenshot folder after this is on are added, not what the folder held before. A picture already in the history, such as a FixDock capture, is not added again. The files are only read: FixDock never moves, renames, changes or deletes them.",
+        clipboardHistoryScreenshotFolderConsentTitle: "Add new screenshots to the clipboard history?",
+        clipboardHistoryScreenshotFolderConsentReads: "The folder macOS saves screenshots in (chosen in the Screenshot app's Options, the Desktop unless you changed it): its list of files, and each new file macOS marks as a screenshot. macOS may first ask whether FixDock can read that folder.",
+        clipboardHistoryScreenshotFolderConsentStores: "A copy of each new screenshot, as a picture in the clipboard history on this Mac, kept and deleted like the pictures you copy. The screenshot files stay where they are, unchanged.",
+        clipboardHistoryScreenshotFolderConsentSends: "Nothing. The pictures never leave this Mac and never go into feedback, diagnostics or a settings backup.",
+        clipboardHistoryScreenshotFolderConsentConfirm: "Turn On",
+        clipboardHistoryScreenshotFolderOff: "The screenshot folder is not watched.",
+        clipboardHistoryScreenshotFolderOnFormat: "Adding new screenshots from %@.",
+        clipboardHistoryScreenshotFolderNoAccessFormat: "FixDock cannot read %@, so no screenshots are added. Allow FixDock in System Settings › Privacy & Security › Files and Folders.",
+        clipboardHistoryScreenshotFolderOutsideHomeFormat: "Screenshots are saved in %@, outside your home folder, which FixDock does not watch. Choose a folder in your home folder in the Screenshot app's Options (⇧⌘5).",
+        clipboardHistoryScreenshotFolderOpenSettings: "Open System Settings",
         clipboardHistoryEdit: "Edit…",
         clipboardHistoryBeingEdited: "This item is open in the editor and can't be deleted. Close its editor first.",
         clipboardHistoryEditedMark: "Edited",
