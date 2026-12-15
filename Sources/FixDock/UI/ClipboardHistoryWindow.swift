@@ -90,68 +90,96 @@ final class ClipboardHistoryWindow {
         popUp(menu, from: model.typeMenuAnchor, above: false)
     }
 
-    private func showActionsMenu() {
+    /// Command-K or the ... button: opens the actions for the selection (or
+    /// for several picks), or closes them.
+    private func toggleCommands() {
+        guard model.commands == nil else {
+            model.commands = nil
+            return
+        }
+        let s = L10n.shared.s
+        var commands: [ClipboardHistoryCommand] = []
         let picks = model.picks
-        if !picks.isEmpty { return showActionsMenu(forSeveral: picks) }
-        let handler = ClipboardHistoryMenuHandler()
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let s = L10n.shared.s
-        // With nothing selected (an empty temporary history) only the switch.
-        let entryActions = model.selected.map { selected in
-            ClipboardHistoryAction.allCases.filter { $0.applies(to: selected.entry) }.map { (selected, $0) }
-        } ?? []
-        for (selected, action) in entryActions {
-            if action == .delete || action == .showInFinder { menu.addItem(.separator()) }
-            let item = handler.item(action.title(for: selected.entry, s)) { [weak self] in
-                self?.service.perform(action, on: selected)
+        if !picks.isEmpty {
+            for action in ClipboardHistoryAction.forSeveral {
+                commands.append(ClipboardHistoryCommand(title: action.title(forSeveral: picks, s),
+                                                        run: .several(action, picks), startsGroup: action == .delete))
             }
-            if let key = action.keyEquivalent {
-                item.keyEquivalent = key.key
-                item.keyEquivalentModifierMask = key.modifiers
+            commands.append(ClipboardHistoryCommand(title: s.clipboardHistoryClearSelection, run: .clearPicks,
+                                                    startsGroup: true))
+        } else if let selected = model.selected {
+            // With nothing selected (an empty temporary history) only the switch.
+            for action in ClipboardHistoryAction.allCases where action.applies(to: selected.entry) {
+                commands.append(ClipboardHistoryCommand(title: action.title(for: selected.entry, s),
+                                                        run: .entry(action, selected),
+                                                        startsGroup: action == .delete || action == .showInFinder))
             }
-            menu.addItem(item)
         }
-        addTemporarySwitch(to: menu, handler: handler)
-        menu.addItem(handler.closingItem(key: "k"))
-        menuHandler = handler
-        popUp(menu, from: model.actionsAnchor, above: false)
+        commands.append(ClipboardHistoryCommand(
+            title: service.isTemporary ? s.clipboardHistoryTemporaryEnd : s.clipboardHistoryTemporaryStart,
+            run: .temporarySwitch, startsGroup: true))
+        model.commands = ClipboardHistoryCommandMenu(commands: commands)
     }
 
-    private func addTemporarySwitch(to menu: NSMenu, handler: ClipboardHistoryMenuHandler) {
-        let s = L10n.shared.s
-        if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-        let title = service.isTemporary ? s.clipboardHistoryTemporaryEnd : s.clipboardHistoryTemporaryStart
-        let item = handler.item(title) {
-            // After the menu has closed, so the questions are not under it.
-            DispatchQueue.main.async { ClipboardHistoryTemporaryFlow.toggle(reopenWindow: true) }
+    private func run(_ command: ClipboardHistoryCommand) {
+        model.commands = nil
+        // After the actions have closed, as a menu item ran, so the temporary
+        // history's questions are not under them.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch command.run {
+            case .entry(let action, let item): self.service.perform(action, on: item)
+            case .several(let action, let items): self.service.perform(action, onSeveral: items)
+            case .clearPicks: self.model.clearPicks()
+            case .temporarySwitch: ClipboardHistoryTemporaryFlow.toggle(reopenWindow: true)
+            }
         }
-        item.image = NSImage(systemSymbolName: "clock.badge.exclamationmark", accessibilityDescription: nil)
-        menu.addItem(item)
     }
 
-    private func showActionsMenu(forSeveral picks: [ClipboardHistoryItem]) {
-        let handler = ClipboardHistoryMenuHandler()
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let s = L10n.shared.s
-        for action in ClipboardHistoryAction.forSeveral {
-            if action == .delete { menu.addItem(.separator()) }
-            let item = handler.item(action.title(forSeveral: picks, s)) { [weak self] in
-                self?.service.perform(action, onSeveral: picks)
+    /// A key while the actions are open; false leaves it to their search
+    /// field. As in a menu, a command's own shortcut runs it and the window's
+    /// other keys do nothing.
+    private func commandKey(_ action: ClipboardHistoryKeyAction?, keyCode: UInt16) -> Bool {
+        switch action {
+        case .move(let step)?:
+            model.commands?.move(step)
+        case .choose(.paste)?:
+            guard let command = model.commands?.highlighted else {
+                NSSound.beep()
+                return true
             }
-            if let key = action.keyEquivalent {
-                item.keyEquivalent = key.key
-                item.keyEquivalentModifierMask = key.modifiers
+            run(command)
+        case .close?:
+            if model.commands?.escape() == true { model.commands = nil }
+        case .showActions?:
+            model.commands = nil
+        case .undo?:
+            return false
+        case nil:
+            // Tab would take the focus out of the search field.
+            return keyCode == Self.tabKey
+        case .choose(.copyOnly)?, .extend?, .togglePin?, .namePin?, .movePin?, .remove?, .edit?, .showTypeMenu?:
+            if let wanted = action.flatMap(Self.commandAction),
+               let command = model.commands?.commands.first(where: { $0.action == wanted }) {
+                run(command)
             }
-            menu.addItem(item)
         }
-        menu.addItem(.separator())
-        menu.addItem(handler.item(s.clipboardHistoryClearSelection) { [weak self] in self?.model.clearPicks() })
-        addTemporarySwitch(to: menu, handler: handler)
-        menu.addItem(handler.closingItem(key: "k"))
-        menuHandler = handler
-        popUp(menu, from: model.actionsAnchor, above: false)
+        return true
+    }
+
+    private static let tabKey: UInt16 = 48
+
+    /// The command a window key stands for in the actions' list.
+    private static func commandAction(_ key: ClipboardHistoryKeyAction) -> ClipboardHistoryAction? {
+        switch key {
+        case .choose(.copyOnly): return .copyOnly
+        case .togglePin: return .togglePin
+        case .namePin: return .namePin
+        case .movePin(let step): return step < 0 ? .movePinUp : .movePinDown
+        case .remove: return .delete
+        case .edit: return .edit
+        default: return nil
+        }
     }
 
     private func installMonitors() {
@@ -168,6 +196,7 @@ final class ClipboardHistoryWindow {
                 keyCode: event.keyCode,
                 modifiers: Self.modifiers(event.modifierFlags),
                 key: event.charactersIgnoringModifiers?.lowercased())
+            if self.model.commands != nil { return self.commandKey(action, keyCode: event.keyCode) ? nil : event }
             // While a pin is being named every key is the name field's but
             // Return, which keeps the name, and Escape, which leaves it.
             if self.model.naming != nil {
@@ -194,7 +223,7 @@ final class ClipboardHistoryWindow {
             // Escape first lets go of several picked entries.
             case .close:
                 if self.model.picks.isEmpty { self.service.hideWindow() } else { self.model.clearPicks() }
-            case .showActions: DispatchQueue.main.async { self.showActionsMenu() }
+            case .showActions: self.toggleCommands()
             case .showTypeMenu: DispatchQueue.main.async { self.showTypeMenu() }
             }
             return nil
@@ -226,7 +255,7 @@ final class ClipboardHistoryWindow {
             switch event.type {
             case .leftMouseDown:
                 self.press = nil
-                if event.window === self.panel, !self.menuIsOpen,
+                if event.window === self.panel, !self.menuIsOpen, self.model.commands == nil,
                    let item = self.model.row(at: event.locationInWindow) {
                     // Command-click picks the row or lets it go; the row
                     // never sees the press.
@@ -351,7 +380,8 @@ final class ClipboardHistoryWindow {
         let view = ClipboardHistoryWindowView(
             model: model, service: service, media: media,
             showTypeMenu: { [weak self] in self?.showTypeMenu() },
-            showActions: { [weak self] in self?.showActionsMenu() })
+            showActions: { [weak self] in self?.toggleCommands() },
+            runCommand: { [weak self] in self?.run($0) })
         let host = NSHostingController(rootView: view)
         // AppKit owns the window size; SwiftUI fills it.
         host.sizingOptions = []
@@ -414,8 +444,9 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     @Published private(set) var pinDrag: ClipboardHistoryPinDrag?
     /// One marker per row on screen, for finding the row a press began on.
     let rowMarkers = NSHashTable<ClipboardHistoryRowMarker>.weakObjects()
+    /// The actions (Command-K) while they are open.
+    @Published var commands: ClipboardHistoryCommandMenu?
     weak var typeMenuAnchor: NSView?
-    weak var actionsAnchor: NSView?
     private unowned let service: ClipboardHistoryService
 
     init(service: ClipboardHistoryService) {
@@ -556,6 +587,7 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         isExpanded = false
         naming = nil
         pinDrag = nil
+        commands = nil
         selection = ClipboardHistorySelection()
         presentationID = UUID()
         isPresented = true
@@ -563,6 +595,7 @@ final class ClipboardHistoryWindowModel: ObservableObject {
 
     func dismiss() {
         isPresented = false
+        commands = nil
     }
 }
 
@@ -577,6 +610,7 @@ struct ClipboardHistoryWindowView: View {
     let media: ClipboardHistoryMedia
     let showTypeMenu: () -> Void
     let showActions: () -> Void
+    let runCommand: (ClipboardHistoryCommand) -> Void
     @ObservedObject private var l10n = L10n.shared
     @FocusState private var searchFocused: Bool
     @FocusState private var nameFocused: Bool
@@ -610,6 +644,7 @@ struct ClipboardHistoryWindowView: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .topTrailing) { commandsLayer }
         .animation(.easeOut(duration: 0.15), value: service.removalNotice)
         .background(.regularMaterial)
         .ignoresSafeArea(.container, edges: .top)
@@ -625,6 +660,33 @@ struct ClipboardHistoryWindowView: View {
         // A click elsewhere leaves the name as it was.
         .onChange(of: nameFocused) { _, focused in
             if !focused, model.naming != nil { model.cancelNaming() }
+        }
+        // The actions' own field takes the typing while they are open.
+        .onChange(of: model.commands == nil) { _, closed in
+            if closed {
+                DispatchQueue.main.async { searchFocused = true }
+            } else {
+                searchFocused = false
+            }
+        }
+    }
+
+    /// Command-K, under the ... button. A click beside the actions closes
+    /// them, as beside a menu.
+    @ViewBuilder
+    private var commandsLayer: some View {
+        if model.isPresented, let menu = model.commands {
+            ZStack(alignment: .topTrailing) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.commands = nil }
+                ClipboardHistoryCommandPalette(menu: menu, strings: s,
+                                               search: { model.commands?.query = $0 },
+                                               highlight: { model.commands?.highlight(at: $0) },
+                                               run: runCommand)
+                    .padding(.top, 50)
+                    .padding(.trailing, 12)
+            }
         }
     }
 
@@ -688,7 +750,6 @@ struct ClipboardHistoryWindowView: View {
             HStack(spacing: 0) {
                 ClipboardHistoryIconButton(symbol: "ellipsis", help: "\(s.clipboardHistoryActions)  ⌘K",
                                            action: showActions)
-                    .background(ClipboardHistoryMenuAnchor { model.actionsAnchor = $0 })
                 Divider()
                     .frame(height: 16)
                 ClipboardHistoryIconButton(
@@ -1024,6 +1085,187 @@ final class ClipboardHistoryRowMarker: NSView {
     var item: ClipboardHistoryItem?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The actions (Command-K): a search field on top, then the commands that
+/// match it, each with its shortcut. Keys reach them through the window's key
+/// monitor; the field takes what is typed.
+private struct ClipboardHistoryCommandPalette: View {
+    let menu: ClipboardHistoryCommandMenu
+    let strings: Strings
+    let search: (String) -> Void
+    let highlight: (Int) -> Void
+    let run: (ClipboardHistoryCommand) -> Void
+
+    var body: some View {
+        let shown = menu.shown
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                ClipboardHistoryCommandField(placeholder: strings.clipboardHistoryActionsSearch,
+                                             query: menu.query, change: search)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 34)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                if shown.isEmpty {
+                    Text(strings.clipboardHistoryActionsNoMatches)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 26)
+                }
+                ForEach(Array(shown.enumerated()), id: \.offset) { index, command in
+                    if menu.query.isEmpty, command.startsGroup, index > 0 {
+                        Divider()
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                    }
+                    row(command, isHighlighted: index == menu.highlightIndex)
+                        .onHover { if $0 { highlight(index) } }
+                }
+            }
+            .padding(5)
+        }
+        // Wide enough for the longest title, "Paste with Korean/English Keys Swapped".
+        .frame(width: 330)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
+    }
+
+    private func row(_ command: ClipboardHistoryCommand, isHighlighted: Bool) -> some View {
+        Button {
+            run(command)
+        } label: {
+            HStack(spacing: 7) {
+                if command.run == .temporarySwitch {
+                    Image(systemName: "clock.badge.exclamationmark")
+                        .font(.system(size: 11.5))
+                }
+                Text(command.title)
+                    .lineLimit(1)
+                Spacer(minLength: 12)
+                if let shortcut = command.shortcut {
+                    Text(shortcut)
+                        .foregroundStyle(isHighlighted ? Color.white.opacity(0.85) : Color.secondary)
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(isHighlighted ? Color.white : Color.primary)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(isHighlighted ? Color.accentColor : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The actions' search field. It reports what the field shows, the text an
+/// input method is still composing included, so a Korean syllable filters
+/// the commands while it forms.
+private struct ClipboardHistoryCommandField: NSViewRepresentable {
+    let placeholder: String
+    let query: String
+    let change: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(change: change) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        // A field editor of its own reports the composing text too, which
+        // controlTextDidChange does not; the window's shared one is untouched.
+        let cell = ClipboardHistoryComposingCell()
+        cell.isEditable = true
+        cell.isScrollable = true
+        field.cell = cell
+        let coordinator = context.coordinator
+        cell.editor.composingChanged = { [unowned editor = cell.editor] in coordinator.change(editor.string) }
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.font = .systemFont(ofSize: 13)
+        field.placeholderString = placeholder
+        field.delegate = context.coordinator
+        DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.change = change
+        field.placeholderString = placeholder
+        // Escape cleared the search: the field follows, unless it is composing.
+        let editor = field.currentEditor() as? NSTextView
+        if editor?.hasMarkedText() != true, (editor?.string ?? field.stringValue) != query {
+            field.stringValue = query
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var change: (String) -> Void
+
+        init(change: @escaping (String) -> Void) {
+            self.change = change
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let editor = notification.userInfo?["NSFieldEditor"] as? NSTextView else { return }
+            change(editor.string)
+        }
+    }
+}
+
+private final class ClipboardHistoryComposingCell: NSTextFieldCell {
+    let editor: ClipboardHistoryComposingEditor = {
+        let editor = ClipboardHistoryComposingEditor()
+        editor.isFieldEditor = true
+        return editor
+    }()
+
+    override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
+}
+
+/// Tells when an input method changes the text it is composing.
+private final class ClipboardHistoryComposingEditor: NSTextView {
+    var composingChanged: (() -> Void)?
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        composingChanged?()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        composingChanged?()
+    }
+}
+
+extension ClipboardHistoryCommand {
+    var keyEquivalent: (key: String, modifiers: NSEvent.ModifierFlags)? { action?.keyEquivalent }
+
+    /// The shortcut shown beside the command, written as a menu writes it.
+    var shortcut: String? {
+        guard let equivalent = keyEquivalent else { return nil }
+        var text = ""
+        if equivalent.modifiers.contains(.control) { text += "⌃" }
+        if equivalent.modifiers.contains(.option) { text += "⌥" }
+        if equivalent.modifiers.contains(.shift) { text += "⇧" }
+        if equivalent.modifiers.contains(.command) { text += "⌘" }
+        switch equivalent.key {
+        case "\r": text += "↩"
+        case "\u{8}": text += "⌫"
+        case String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)): text += "↑"
+        case String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)): text += "↓"
+        default: text += equivalent.key.uppercased()
+        }
+        return text
+    }
 }
 
 private struct ClipboardHistoryMenuAnchor: NSViewRepresentable {

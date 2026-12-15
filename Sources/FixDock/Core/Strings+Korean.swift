@@ -935,6 +935,8 @@ extension Strings {
         clipboardHistoryInfoCopied: "복사됨",
         clipboardHistoryPasteToFormat: "%@에 붙여넣기",
         clipboardHistoryActions: "동작",
+        clipboardHistoryActionsSearch: "동작 검색",
+        clipboardHistoryActionsNoMatches: "일치하는 동작이 없습니다",
         clipboardHistoryRecordsMedia: "이미지와 파일도 기록",
         clipboardHistoryRecordsMediaCaption: "복사한 이미지는 기록과 함께 이 Mac에 저장합니다. 복사한 파일은 위치만 저장합니다.",
         clipboardHistoryImageBudgetTitle: "이미지 저장 공간",

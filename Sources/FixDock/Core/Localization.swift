@@ -1029,6 +1029,8 @@ struct Strings {
     let clipboardHistoryInfoCopied: String
     let clipboardHistoryPasteToFormat: String
     let clipboardHistoryActions: String
+    let clipboardHistoryActionsSearch: String
+    let clipboardHistoryActionsNoMatches: String
     let clipboardHistoryRecordsMedia: String
     let clipboardHistoryRecordsMediaCaption: String
     let clipboardHistoryImageBudgetTitle: String
@@ -2262,6 +2264,8 @@ struct Strings {
         clipboardHistoryInfoCopied: "Copied",
         clipboardHistoryPasteToFormat: "Paste to %@",
         clipboardHistoryActions: "Actions",
+        clipboardHistoryActionsSearch: "Search actions",
+        clipboardHistoryActionsNoMatches: "No matching actions",
         clipboardHistoryRecordsMedia: "Record images and files",
         clipboardHistoryRecordsMediaCaption: "Copied images are saved on this Mac beside the history. Copied files are saved by their location only.",
         clipboardHistoryImageBudgetTitle: "Space for images",
