@@ -388,10 +388,25 @@ final class ClipboardHistoryService: ObservableObject {
         }
     }
 
-    func applyRetention() {
+    /// Returns how many entries went.
+    @discardableResult
+    func applyRetention() -> Int {
         let policy = retentionPolicy
         let now = Date()
-        mutate { $0.applyRetention(policy, now: now) }
+        var removed = 0
+        mutate { records in
+            let before = records.entries.count
+            records.applyRetention(policy, now: now)
+            removed = before - records.entries.count
+        }
+        return removed
+    }
+
+    /// What `policy` would delete now, counted by the cleanup's own pass; nil
+    /// while the history cannot be read, so nothing can be counted.
+    func retentionLoss(under policy: ClipboardHistoryRetentionPolicy) -> ClipboardHistoryRetentionLoss? {
+        guard case .ready(let records) = store.state else { return nil }
+        return records.retentionLoss(policy, now: Date())
     }
 
     /// An entry open in the editor stays, whatever was confirmed. Not while
@@ -526,7 +541,7 @@ final class ClipboardHistoryService: ObservableObject {
         }
     }
 
-    private var retentionPolicy: ClipboardHistoryRetentionPolicy {
+    var retentionPolicy: ClipboardHistoryRetentionPolicy {
         let defaults = UserDefaults.standard
         return ClipboardHistoryRetentionPolicy(
             period: ClipboardHistoryRetention(storedDays: defaults.object(
