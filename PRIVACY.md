@@ -16,7 +16,7 @@ Export Snippets writes your snippets, their text included, to a file you pick. I
 
 - **What is read.** The pictures in your clipboard history, the ones already there and each new one, one at a time in the background, with macOS text recognition on this Mac.
 - **What is kept.** The text found in each picture (at most 10,000 characters), in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions, beside that picture's entry, so the history search finds the picture and the detail can copy the text. It goes when the picture goes, and turning the option off deletes all of it.
-- **What is sent.** Nothing. The text never goes into feedback, the diagnostics log or a settings backup; a settings backup carries only the switch.
+- **What is sent.** Nothing. The text never goes into feedback or the diagnostics log, and a settings backup or preset carries neither the text nor the switch or its consent, so importing one never turns it on.
 
 ## The update check
 
