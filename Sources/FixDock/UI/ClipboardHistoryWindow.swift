@@ -802,6 +802,9 @@ struct ClipboardHistoryWindowView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
+                // A row shown in both the day list and the search results was
+                // otherwise carried over as it was, without the match marked.
+                .id(tokens.isEmpty)
             }
             .onChange(of: model.selection.focus) { _, _ in
                 if let id = model.selected?.id { proxy.scrollTo(id) }
