@@ -560,6 +560,25 @@ enum TextSnippetSupport {
         return (head + tail, tail.count)
     }
 
+    /// Left arrow, `kVK_LeftArrow`.
+    private static let leftArrowKeyCode: UInt16 = 0x7B
+
+    /// The left-arrow presses that take the caret back over `caretSteps`
+    /// characters, as the executor's own output after the text. Plain
+    /// arrows: a Shift still held would select instead. Empty for a snippet
+    /// without the marker, so its output is what it always was.
+    static func caretReturn(_ caretSteps: Int) -> [OutputEvent] {
+        Array(repeating: .key(KeyStroke(keyCode: leftArrowKeyCode, rawFlags: 0)), count: max(0, caretSteps))
+    }
+
+    /// What the typed path posts after its erase: the text, the delimiter
+    /// that completed the trigger, then the caret's way back.
+    static func typedOutput(_ text: String, trailing: KeyStroke?, caretSteps: Int) -> [OutputEvent] {
+        var events = OutputEvent.typing(text)
+        if let trailing { events.append(.key(trailing)) }
+        return events + caretReturn(caretSteps)
+    }
+
     /// Whether the snippet puts the caret somewhere in its text. The
     /// delimiter that completed it is then not typed after the text: the
     /// person goes on typing at the marker.
