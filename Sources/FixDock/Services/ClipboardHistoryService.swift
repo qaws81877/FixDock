@@ -180,6 +180,9 @@ final class ClipboardHistoryService: ObservableObject {
             guard case .text(let text) = item.entry.content else { return }
             choose(item.entry, .paste, writing: .text(HangulTwoSet.swappedLayout(text)))
         case .togglePin: togglePin(item.entry)
+        case .namePin: window?.model.beginNaming(item.id)
+        case .movePinUp: movePin(item.id, step: -1)
+        case .movePinDown: movePin(item.id, step: 1)
         case .showInFinder: showInFinder(item.entry)
         case .delete: remove(item.entry)
         }
@@ -193,8 +196,35 @@ final class ClipboardHistoryService: ObservableObject {
         case .copyOnly: chooseSeveral(entries, .copyOnly)
         case .togglePin: togglePins(entries)
         case .delete: remove(Set(entries.map(\.id)))
-        case .edit, .editColor, .swapLayout, .showInFinder: return
+        case .edit, .editColor, .swapLayout, .namePin, .movePinUp, .movePinDown, .showInFinder: return
         }
+    }
+
+    /// An empty name takes the pin's name away. False when it is no longer a
+    /// pin or the pins would not fit the file.
+    @discardableResult
+    func setPinName(_ name: String, for id: UUID) -> Bool {
+        var named = false
+        mutate { named = $0.setPinName(name, id: id) }
+        if !named { NSSound.beep() }
+        return named
+    }
+
+    /// Drag: the pin takes `target`'s place.
+    func movePin(_ id: UUID, to target: UUID) {
+        var moved = false
+        mutate { moved = $0.movePin(id, to: target) }
+        if !moved { NSSound.beep() }
+    }
+
+    /// Option-Command-Up or Down: one place among the pins.
+    private func movePin(_ id: UUID, step: Int) {
+        var moved = false
+        mutate { records in
+            guard let target = records.neighbourPin(of: id, step: step) else { return }
+            moved = records.movePin(id, to: target)
+        }
+        if !moved { NSSound.beep() }
     }
 
     private func togglePin(_ entry: ClipboardHistoryEntry) {

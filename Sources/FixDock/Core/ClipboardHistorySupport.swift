@@ -304,17 +304,31 @@ extension ClipboardHistoryContent {
 
 extension ClipboardHistoryEntry {
     /// A picture is found by the text read from it, once there is some; an
-    /// edited text by its edit, not its original.
+    /// edited text by its edit, not its original. A pin is found by its name too.
     var searchText: String? {
-        if case .image = content { return imageText?.text }
-        return content.searchText
+        let own = content.isImage ? imageText?.text : content.searchText
+        guard let pinName else { return own }
+        return own.map { pinName + "\n" + $0 } ?? pinName
     }
 
     /// Moves on when what the entry is classified and searched by changes:
-    /// a picture's reading, or a text's edit (each edit has its own time).
+    /// a picture's reading, a text's edit (each edit has its own time), or a
+    /// pin's name.
     var indexToken: Int {
-        if case .image = content { return imageText?.text?.utf16.count ?? -1 }
-        return original.map { Int(($0.editedAt.timeIntervalSinceReferenceDate * 1_000).rounded()) } ?? -1
+        let own = content.isImage ? imageText?.text?.utf16.count ?? -1
+            : original.map { Int(($0.editedAt.timeIntervalSinceReferenceDate * 1_000).rounded()) } ?? -1
+        guard let pinName else { return own }
+        var hasher = Hasher()
+        hasher.combine(own)
+        hasher.combine(pinName)
+        return hasher.finalize()
+    }
+}
+
+private extension ClipboardHistoryContent {
+    var isImage: Bool {
+        if case .image = self { return true }
+        return false
     }
 }
 
@@ -470,7 +484,7 @@ struct ClipboardHistoryItem: Identifiable, Equatable {
 }
 
 enum ClipboardHistoryAction: Hashable, CaseIterable {
-    case paste, copyOnly, edit, editColor, swapLayout, togglePin, showInFinder, delete
+    case paste, copyOnly, edit, editColor, swapLayout, togglePin, namePin, movePinUp, movePinDown, showInFinder, delete
 
     /// Longest text `swapLayout` is offered for; menus ask on every render.
     static let swapLayoutLimit = 2_000
@@ -478,7 +492,9 @@ enum ClipboardHistoryAction: Hashable, CaseIterable {
     /// What several picked entries offer, in menu order.
     static let forSeveral: [ClipboardHistoryAction] = [.paste, .copyOnly, .togglePin, .delete]
 
-    func applies(to content: ClipboardHistoryContent) -> Bool {
+    func applies(to entry: ClipboardHistoryEntry) -> Bool {
+        let content = entry.content
+        if self == .namePin || self == .movePinUp || self == .movePinDown { return entry.isPinned }
         if self == .showInFinder, case .text = content { return false }
         if self == .edit {
             switch content {
@@ -514,6 +530,8 @@ enum ClipboardHistoryOwnCopy {
 ///   Down, Control-N / Up, Control-P move
 ///   Shift-Down / Shift-Up           add to the selection (or take back)
 ///   Option-P                        pin or unpin
+///   Command-R                       name a pin
+///   Option-Command-Up / Down        move a pin up or down among the pins
 ///   Command-Delete / Forward Delete remove
 ///   Command-Z                       undo a remove (else the search field's)
 ///   Command-E                       edit a text in its own window, a picture
@@ -525,6 +543,8 @@ enum ClipboardHistoryKeyAction: Equatable {
     case move(Int)
     case extend(Int)
     case togglePin
+    case namePin
+    case movePin(Int)
     case remove
     case undo
     case edit
@@ -541,6 +561,7 @@ enum ClipboardHistoryKeyAction: Equatable {
     private static let kKey: UInt16 = 40
     private static let zKey: UInt16 = 6
     private static let eKey: UInt16 = 14
+    private static let rKey: UInt16 = 15
     private static let delete: UInt16 = 51
     private static let forwardDelete: UInt16 = 117
 
@@ -553,10 +574,16 @@ enum ClipboardHistoryKeyAction: Equatable {
             if modifiers.isEmpty { return .choose(.paste) }
             if modifiers == [.command] { return .choose(.copyOnly) }
             return nil
+        case downArrow where modifiers == [.option, .command]:
+            return .movePin(1)
+        case upArrow where modifiers == [.option, .command]:
+            return .movePin(-1)
         case downArrow:
             return modifiers == [.shift] ? .extend(1) : .move(1)
         case upArrow:
             return modifiers == [.shift] ? .extend(-1) : .move(-1)
+        case rKey where modifiers == [.command]:
+            return .namePin
         case pKey where modifiers == [.option]:
             return .togglePin
         case pKey where modifiers == [.command]:

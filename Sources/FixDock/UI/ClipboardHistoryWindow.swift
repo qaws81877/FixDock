@@ -101,7 +101,7 @@ final class ClipboardHistoryWindow {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let s = L10n.shared.s
-        for action in ClipboardHistoryAction.allCases where action.applies(to: selected.entry.content) {
+        for action in ClipboardHistoryAction.allCases where action.applies(to: selected.entry) {
             if action == .delete || action == .showInFinder { menu.addItem(.separator()) }
             let item = handler.item(action.title(for: selected.entry, s)) { [weak self] in
                 self?.service.perform(action, on: selected)
@@ -150,10 +150,21 @@ final class ClipboardHistoryWindow {
                                                       isEditable: field.isEditable) {
                 return event
             }
-            guard let action = ClipboardHistoryKeyAction.action(
+            let action = ClipboardHistoryKeyAction.action(
                 keyCode: event.keyCode,
                 modifiers: Self.modifiers(event.modifierFlags),
-                key: event.charactersIgnoringModifiers?.lowercased()) else { return event }
+                key: event.charactersIgnoringModifiers?.lowercased())
+            // While a pin is being named every key is the name field's but
+            // Return, which keeps the name, and Escape, which leaves it.
+            if self.model.naming != nil {
+                switch action {
+                case .choose(.paste)?: self.model.commitNaming()
+                case .close?: self.model.cancelNaming()
+                default: return event
+                }
+                return nil
+            }
+            guard let action else { return event }
             // With nothing to take back, Command-Z stays the search field's.
             if action == .undo, !self.service.canUndoRemoval { return event }
             switch action {
@@ -161,6 +172,8 @@ final class ClipboardHistoryWindow {
             case .move(let step): self.model.move(step)
             case .extend(let step): self.model.extend(step)
             case .togglePin: self.perform(.togglePin)
+            case .namePin: self.perform(.namePin)
+            case .movePin(let step): self.perform(step < 0 ? .movePinUp : .movePinDown)
             case .remove: self.model.removeSelected()
             case .undo: self.model.undoRemoval()
             case .edit: self.edit()
@@ -191,6 +204,8 @@ final class ClipboardHistoryWindow {
         }
         // A press on a row that moves becomes a drag out of the window. The
         // row never sees the release, so its tap neither selects nor pastes.
+        // A pin pressed while the list is not searched moves among the pins
+        // instead, until the pointer leaves the window: then it is dragged out.
         let leftMouse: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: leftMouse) { [weak self] event in
             guard let self else { return event }
@@ -208,10 +223,32 @@ final class ClipboardHistoryWindow {
                     self.press = (item, event.locationInWindow)
                 }
             case .leftMouseDragged:
+                if let drag = self.model.pinDrag {
+                    if self.mouseIsInside {
+                        if let row = self.model.row(at: event.locationInWindow), row.entry.isPinned {
+                            self.model.dragPin(over: row.id)
+                        }
+                    } else {
+                        self.model.cancelPinDrag()
+                        if let item = self.service.items([drag.id]).first { _ = self.beginDrag(item, with: event) }
+                    }
+                    return nil
+                }
                 guard let press = self.press, event.window === self.panel,
                       ClipboardHistoryDrag.startsDrag(from: press.at, to: event.locationInWindow) else { break }
                 self.press = nil
+                if press.item.entry.isPinned, self.model.canMovePins {
+                    self.model.beginPinDrag(press.item.id)
+                    return nil
+                }
                 if self.beginDrag(press.item, with: event) { return nil }
+            case .leftMouseUp:
+                self.press = nil
+                if let drag = self.model.cancelPinDrag() {
+                    if drag.target != drag.id { self.service.movePin(drag.id, to: drag.target) }
+                    self.model.select(drag.id)
+                    return nil
+                }
             default:
                 self.press = nil
             }
@@ -240,7 +277,7 @@ final class ClipboardHistoryWindow {
     private func perform(_ action: ClipboardHistoryAction) {
         let picks = model.picks
         if !picks.isEmpty { return service.perform(action, onSeveral: picks) }
-        guard let selected = model.selected, action.applies(to: selected.entry.content) else { return }
+        guard let selected = model.selected, action.applies(to: selected.entry) else { return }
         service.perform(action, on: selected)
     }
 
@@ -248,7 +285,7 @@ final class ClipboardHistoryWindow {
     /// screenshot editor.
     private func edit() {
         guard model.picks.isEmpty, let selected = model.selected,
-              ClipboardHistoryAction.edit.applies(to: selected.entry.content) else { return NSSound.beep() }
+              ClipboardHistoryAction.edit.applies(to: selected.entry) else { return NSSound.beep() }
         service.perform(.edit, on: selected)
     }
 
@@ -261,6 +298,7 @@ final class ClipboardHistoryWindow {
         outsideClickMonitor = nil
         dragMonitor = nil
         press = nil
+        model.cancelPinDrag()
         if let activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
             self.activationObserver = nil
@@ -355,6 +393,11 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     @Published private(set) var selection = ClipboardHistorySelection()
     @Published private(set) var presentationID = UUID()
     @Published private(set) var isPresented = false
+    /// The pin being named (Command-R) and the name typed so far.
+    @Published private(set) var naming: UUID?
+    @Published var pinNameDraft = ""
+    /// A pin dragged within the list, and the pin whose place it would take.
+    @Published private(set) var pinDrag: ClipboardHistoryPinDrag?
     /// One marker per row on screen, for finding the row a press began on.
     let rowMarkers = NSHashTable<ClipboardHistoryRowMarker>.weakObjects()
     weak var typeMenuAnchor: NSView?
@@ -396,7 +439,46 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     }
 
     func select(_ id: UUID?) {
+        naming = nil
         selection.select(id)
+    }
+
+    /// Starts naming a pin, with the name it has.
+    func beginNaming(_ id: UUID) {
+        guard let entry = service.entries.first(where: { $0.id == id }), entry.isPinned else { return NSSound.beep() }
+        selection.select(id)
+        pinNameDraft = entry.pinName ?? ""
+        naming = id
+    }
+
+    func commitNaming() {
+        guard let id = naming else { return }
+        naming = nil
+        service.setPinName(pinNameDraft, for: id)
+    }
+
+    func cancelNaming() {
+        naming = nil
+    }
+
+    /// Pins move by drag only in the list as it stands, not in search results.
+    var canMovePins: Bool { ClipboardHistorySearch.searchTokens(for: query).isEmpty }
+
+    func beginPinDrag(_ id: UUID) {
+        naming = nil
+        pinDrag = ClipboardHistoryPinDrag(id: id, target: id)
+    }
+
+    func dragPin(over target: UUID) {
+        guard let drag = pinDrag, drag.target != target else { return }
+        pinDrag = ClipboardHistoryPinDrag(id: drag.id, target: target)
+    }
+
+    /// Ends the drag and hands back where it was going.
+    @discardableResult
+    func cancelPinDrag() -> ClipboardHistoryPinDrag? {
+        defer { if pinDrag != nil { pinDrag = nil } }
+        return pinDrag
     }
 
     /// Shift-Down or Shift-Up.
@@ -458,6 +540,8 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         filter = .all
         scope = .history
         isExpanded = false
+        naming = nil
+        pinDrag = nil
         selection = ClipboardHistorySelection()
         presentationID = UUID()
         isPresented = true
@@ -468,6 +552,11 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     }
 }
 
+struct ClipboardHistoryPinDrag: Equatable {
+    let id: UUID
+    let target: UUID
+}
+
 struct ClipboardHistoryWindowView: View {
     @ObservedObject var model: ClipboardHistoryWindowModel
     @ObservedObject var service: ClipboardHistoryService
@@ -476,6 +565,7 @@ struct ClipboardHistoryWindowView: View {
     let showActions: () -> Void
     @ObservedObject private var l10n = L10n.shared
     @FocusState private var searchFocused: Bool
+    @FocusState private var nameFocused: Bool
 
     private static let topID = "clipboard-history-top"
 
@@ -494,7 +584,11 @@ struct ClipboardHistoryWindowView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottom) {
-            if model.isPresented, let notice = service.removalNotice {
+            if model.isPresented, model.naming != nil {
+                namingBar
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 56)
+            } else if model.isPresented, let notice = service.removalNotice {
                 // Above the detail's footer, so the paste button stays in view.
                 ClipboardHistoryNoticeBar(notice: notice, strings: s) { model.undoRemoval() }
                     .padding(.horizontal, 24)
@@ -509,6 +603,41 @@ struct ClipboardHistoryWindowView: View {
         .onChange(of: model.presentationID) { _, _ in
             DispatchQueue.main.async { searchFocused = true }
         }
+        .onChange(of: model.naming) { _, naming in
+            DispatchQueue.main.async {
+                if naming != nil { nameFocused = true } else { searchFocused = true }
+            }
+        }
+        // A click elsewhere leaves the name as it was.
+        .onChange(of: nameFocused) { _, focused in
+            if !focused, model.naming != nil { model.cancelNaming() }
+        }
+    }
+
+    /// Command-R: the pin's name, kept with Return.
+    private var namingBar: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "pin.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            TextField(s.clipboardHistoryPinNamePlaceholder, text: $model.pinNameDraft)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($nameFocused)
+                .onChange(of: model.pinNameDraft) { _, draft in
+                    let limit = ClipboardHistoryEntry.maxPinNameCharacters
+                    if draft.count > limit { model.pinNameDraft = String(draft.prefix(limit)) }
+                }
+            Text(s.clipboardHistoryPinNameHint)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5)))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
     }
 
     private var header: some View {
@@ -673,6 +802,9 @@ struct ClipboardHistoryWindowView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
+                // A row shown in both the day list and the search results was
+                // otherwise carried over as it was, without the match marked.
+                .id(tokens.isEmpty)
             }
             .onChange(of: model.selection.focus) { _, _ in
                 if let id = model.selected?.id { proxy.scrollTo(id) }
@@ -690,9 +822,17 @@ struct ClipboardHistoryWindowView: View {
     private func rows(_ items: [ClipboardHistoryItem], tokens: [String], selectedID: UUID,
                       picks: [ClipboardHistoryItem]) -> some View {
         let picked = Set(picks.map(\.id))
-        return ForEach(items) { item in
+        let drag = model.pinDrag
+        let from = drag.flatMap { drag in items.firstIndex { $0.id == drag.id } }
+        return ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            // Where a dragged pin would land: above this pin, or below it.
+            let dropEdge: VerticalEdge? = drag.flatMap { drag in
+                guard drag.target == item.id, drag.id != item.id, let from else { return nil }
+                return from > index ? .top : .bottom
+            }
             ClipboardHistoryRow(item: item, tokens: tokens, isSelected: item.id == selectedID,
                                 picks: picked.contains(item.id) ? picks : [],
+                                isDragged: drag?.id == item.id, dropEdge: dropEdge,
                                 strings: s, media: media,
                                 select: { model.select(item.id) },
                                 perform: { service.perform($0, on: item) },
@@ -972,6 +1112,9 @@ private struct ClipboardHistoryRow: View {
     let isSelected: Bool
     /// All the picks when this row is one of several, else empty.
     let picks: [ClipboardHistoryItem]
+    /// A pin being moved by drag, and where it would land against this row.
+    let isDragged: Bool
+    let dropEdge: VerticalEdge?
     let strings: Strings
     let media: ClipboardHistoryMedia
     let select: () -> Void
@@ -985,7 +1128,19 @@ private struct ClipboardHistoryRow: View {
         HStack(alignment: .center, spacing: 9) {
             leading
                 .frame(width: 22, height: 22)
-            highlighted(title)
+            Group {
+                if let name = item.entry.pinName {
+                    HStack(spacing: 6) {
+                        highlighted(name)
+                            .fontWeight(.semibold)
+                            .layoutPriority(1)
+                        highlighted(title)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    highlighted(title)
+                }
+            }
                 .font(.system(size: 12.5))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -1020,6 +1175,15 @@ private struct ClipboardHistoryRow: View {
                       : isSelected ? Color.primary.opacity(0.12)
                       : isHovered ? Color.primary.opacity(0.05) : Color.clear)
         )
+        .opacity(isDragged ? 0.45 : 1)
+        .overlay(alignment: dropEdge == .top ? .top : .bottom) {
+            if dropEdge != nil {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(height: 2)
+                    .padding(.horizontal, 4)
+            }
+        }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .gesture(TapGesture(count: 2).onEnded { perform(.paste) })
@@ -1033,7 +1197,7 @@ private struct ClipboardHistoryRow: View {
                     }
                 }
             } else {
-                ForEach(ClipboardHistoryAction.allCases.filter { $0.applies(to: item.entry.content) }, id: \.self) { action in
+                ForEach(ClipboardHistoryAction.allCases.filter { $0.applies(to: item.entry) }, id: \.self) { action in
                     if action == .delete || action == .showInFinder { Divider() }
                     Button(action.title(for: item.entry, strings), role: action == .delete ? .destructive : nil) {
                         perform(action)
