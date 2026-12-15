@@ -13,6 +13,8 @@ final class ScreenshotOverlayOptions: ObservableObject {
     @Published var loupe: ScreenshotSupport.LoupeMode =
         UserDefaults.standard.bool(forKey: DefaultsKey.screenshotLoupeAtStart) ? .regular : .off
     @Published var scrolling = false
+    /// T: the next capture is read for text, and only the text is copied.
+    @Published var copiesText = false
     @Published var hasLastRegion = false
     /// A short line under the bar: a copied colour, or why a key did nothing.
     @Published var notice: String?
@@ -38,6 +40,8 @@ final class ScreenshotOverlayController {
         case scrolling(displayID: CGDirectDisplayID, localRect: CGRect)
         /// The recording tool (key 2): the area to record, nothing captured.
         case recording(RecorderSupport.Region)
+        /// Text mode (T): a capture to read; only its text is copied.
+        case text(CGImage, anchor: CGRect)
         case failed
     }
 
@@ -130,7 +134,7 @@ final class ScreenshotOverlayController {
         closePanels()
         Task { @MainActor in
             let image = await ScreenshotCaptureEngine.captureWindow(window.id)
-            self.finish(image.map { Result.image($0, anchor: anchor) } ?? .failed)
+            self.finish(image.map { self.captured($0, anchor: anchor) } ?? .failed)
         }
     }
 
@@ -150,7 +154,7 @@ final class ScreenshotOverlayController {
             finish(.failed)
             return
         }
-        finish(.image(image, anchor: panel.screenRect(for: localRect)))
+        finish(captured(image, anchor: panel.screenRect(for: localRect)))
     }
 
     fileprivate func pickWholeDisplay(_ panel: ScreenshotOverlayPanel) {
@@ -161,7 +165,12 @@ final class ScreenshotOverlayController {
             return
         }
         ScreenshotSound.shutter.play()
-        finish(.image(panel.frozenImage, anchor: panel.screenFrame))
+        finish(captured(panel.frozenImage, anchor: panel.screenFrame))
+    }
+
+    /// A screenshot, or in text mode the same capture to read for text.
+    private func captured(_ image: CGImage, anchor: CGRect) -> Result {
+        options.copiesText ? .text(image, anchor: anchor) : .image(image, anchor: anchor)
     }
 
     // MARK: - Keys
@@ -223,6 +232,10 @@ final class ScreenshotOverlayController {
             toggleScrolling()
             return true
         }
+        if Self.matches(event, "t", kVK_ANSI_T) {
+            toggleTextCopy()
+            return true
+        }
         if let delta = Self.nudge(keyCode: Int(event.keyCode)) {
             guard options.loupe.isOn, panel?.overlayView.isDragging == false else { return false }
             nudgePointer(by: delta, fast: event.modifierFlags.contains(.shift))
@@ -246,8 +259,15 @@ final class ScreenshotOverlayController {
         panels.forEach { $0.overlayView.needsDisplay = true }
     }
 
+    /// Scrolling capture and text mode exclude each other.
     func toggleScrolling() {
         options.scrolling.toggle()
+        if options.scrolling { options.copiesText = false }
+    }
+
+    func toggleTextCopy() {
+        options.copiesText.toggle()
+        if options.copiesText { options.scrolling = false }
     }
 
     func repeatLastRegion() {
@@ -827,10 +847,12 @@ struct ScreenshotOverlayBar: View {
                           on: options.loupe.isOn) { controller.stepLoupe() }
                 keyButton("C", s.screenshotKeyColor, on: false, enabled: options.loupe.isOn) { controller.copyColor() }
                 keyButton("S", s.screenshotKeyScroll, on: options.scrolling) { controller.toggleScrolling() }
+                keyButton("T", s.screenshotKeyText, on: options.copiesText) { controller.toggleTextCopy() }
                 Divider().frame(height: 22)
                 keyButton("esc", s.screenshotKeyCancel, on: false) { controller.cancel() }
             }
-            Text(options.notice ?? (options.scrolling ? s.screenshotHintScrolling : s.screenshotHint))
+            Text(options.notice ?? (options.scrolling ? s.screenshotHintScrolling
+                                    : options.copiesText ? s.screenshotHintText : s.screenshotHint))
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.85))
         }
