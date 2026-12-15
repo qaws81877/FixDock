@@ -472,15 +472,19 @@ struct Strings {
     let screenshotPanelFullScreen: String
     let screenshotHint: String
     let screenshotHintScrolling: String
+    let screenshotHintText: String
     let screenshotKeyRepeat: String
     let screenshotKeyLoupe: String
     let screenshotKeyLoupeLarge: String
     let screenshotKeyColor: String
     let screenshotKeyScroll: String
+    let screenshotKeyText: String
     let screenshotKeyCancel: String
     let screenshotNoLastRegion: String
     let screenshotColorNeedsLoupe: String
     let screenshotColorCopied: String
+    let screenshotTextReading: String
+    let screenshotTextCopied: String
     let screenshotScrollingPrompt: String
     let screenshotScrollingHeight: String
     let screenshotScrollingDone: String
@@ -1525,15 +1529,19 @@ struct Strings {
         screenshotPanelFullScreen: "Full screen",
         screenshotHint: "Drag for an area · click a window · Return for the whole screen",
         screenshotHintScrolling: "Scrolling capture: drag the area to scroll",
+        screenshotHintText: "Text: drag over the text to copy it · click a window · Return for the whole screen",
         screenshotKeyRepeat: "Last area",
         screenshotKeyLoupe: "Loupe",
         screenshotKeyLoupeLarge: "Loupe (large)",
         screenshotKeyColor: "Copy colour",
         screenshotKeyScroll: "Scrolling",
+        screenshotKeyText: "Copy text",
         screenshotKeyCancel: "Cancel",
         screenshotNoLastRegion: "No earlier area on this display.",
         screenshotColorNeedsLoupe: "Turn on the loupe (Z) to pick a colour.",
         screenshotColorCopied: "Copied %@",
+        screenshotTextReading: "Reading text…",
+        screenshotTextCopied: "Text copied: %@",
         screenshotScrollingPrompt: "Scroll the area, then press Done. Esc cancels.",
         screenshotScrollingHeight: "%ld px so far",
         screenshotScrollingDone: "Done",

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Screenshots: text mode in the capture overlay. Press T, then drag over text (or click a window, or press Return for the display): the text is read on this Mac and only the text goes to the clipboard and clipboard history, with a short preview of what was copied, or a notice when there is none. A line that mixes Korean and English keeps both. Nothing is saved or pinned. T and scrolling capture (S) turn each other off. (#152)
+
 ## 1.3.0
 
 - New tool, barcode scanner receiver: a compatible iPhone scanner app you connect to this Mac sends what it scans, and FixDock types it into the field you are typing in, as text whatever the input source, with Tab between values and Return after the last (both can be changed or turned off). Installing it opens nothing; turn it on in Settings › Barcode scanner receiver. While it is on, this Mac listens on the local network for the devices you connected, over TLS 1.2 with a key only those devices hold, kept in your login Keychain. Connect a Device shows a QR code that works once within two minutes, then a four-digit code to compare before you allow it. It types only into the apps you choose (none until you add one, or all apps if you pick that), never while the screen is locked, secure input is on or a modifier key is held, and never the same scan twice, even after a restart. The panel row shows what it is doing (Off, No device connected, Connected, Paused, Needs Accessibility) and pauses it: devices stay connected and keep their scans until you resume. The menu bar icon's tooltip has the same line, and the feedback report gains one line with its state and counts, never a value or a device name.

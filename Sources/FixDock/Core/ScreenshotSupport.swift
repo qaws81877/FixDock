@@ -258,6 +258,23 @@ enum ScreenshotSupport {
             .joined(separator: "\n")
     }
 
+    /// Hangul syllables or jamo anywhere in the text.
+    static func containsHangul(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            (0xAC00...0xD7A3).contains($0.value) || (0x1100...0x11FF).contains($0.value)
+                || (0x3130...0x318F).contains($0.value)
+        }
+    }
+
+    /// Copied text as one short line for the toast: every run of spaces and
+    /// line breaks becomes one space, and past `limit` characters it ends in
+    /// an ellipsis. The clipboard keeps the text as it was read.
+    static func textPreview(_ text: String, limit: Int = 60) -> String {
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard limit > 1, line.count > limit else { return line }
+        return String(line.prefix(limit - 1)) + "…"
+    }
+
     /// A scanned payload as a web link for the Open button: http and https
     /// only, so a code can never launch another URL scheme. Adapted from
     /// upstream.
