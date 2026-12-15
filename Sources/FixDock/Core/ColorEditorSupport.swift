@@ -119,6 +119,49 @@ enum ColorEditorSupport {
         return nil
     }
 
+    /// A clipboard history colour item, as the editor opens it.
+    struct Opening: Equatable {
+        let reading: Reading
+        /// The item's opacity in whole percent (0...99) when it was not
+        /// opaque. The editor works on solid colours, so it is left out.
+        let droppedOpacity: Int?
+    }
+
+    /// Any text `ClipboardHistoryColor.parse` files as a colour: `#RGB`,
+    /// `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()`, `hsl()`, `hsla()`,
+    /// with percent or fractional channels. Each channel is the parsed value
+    /// rounded to 8 bits, so the editor shows the colour the history's swatch
+    /// shows. An `hsl`/`hsla` of whole numbers keeps its HSL as written.
+    static func open(historyText text: String) -> Opening? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = ClipboardHistoryColor.parse(value) else { return nil }
+        let color = RGB(red: byte(parsed.red), green: byte(parsed.green), blue: byte(parsed.blue))
+        let dropped = parsed.alpha < 1 ? min(Int((parsed.alpha * 100).rounded()), 99) : nil
+        // The same colour read by the editor's own forms keeps a typed HSL;
+        // used only when it agrees with the history's reading.
+        if let own = read(any: opaque(value)), own.color == color {
+            return Opening(reading: own, droppedOpacity: dropped)
+        }
+        return Opening(reading: Reading(color: color, hsl: nil), droppedOpacity: dropped)
+    }
+
+    /// `#RRGGBBAA` as `#RRGGBB`, `#RGBA` as `#RGB`, `rgba(r, g, b, a)` as
+    /// `rgb(r, g, b)`, `hsla(…)` as `hsl(…)`; anything else as it is.
+    private static func opaque(_ value: String) -> String {
+        if value.hasPrefix("#") {
+            let digits = value.dropFirst()
+            if digits.count == 4 || digits.count == 8 { return "#" + digits.dropLast(digits.count / 4) }
+            return value
+        }
+        for name in ["rgba", "hsla"] {
+            guard let inner = functionArguments(value, name: name) else { continue }
+            let parts = inner.split(separator: ",", omittingEmptySubsequences: false)
+            guard parts.count == 4 else { return value }
+            return "\(name.dropLast())(\(parts.dropLast().joined(separator: ",")))"
+        }
+        return value
+    }
+
     /// Three or six hex digits, `#` optional.
     static func hex(_ text: String) -> RGB? {
         let digits = text.hasPrefix("#") ? text.dropFirst() : Substring(text)
@@ -199,11 +242,19 @@ struct ColorEditorState: Equatable {
     /// Set from the colour, except when HSL was typed or slid: then it is
     /// kept as given, so a grey keeps its hue and a slider does not jump.
     private(set) var hsl: Support.HSL
+    /// The HSL the editor opened with, for `reset()`.
+    private let originalHSL: Support.HSL
 
     init(_ color: Support.RGB) {
-        original = color
-        self.color = color
-        hsl = Support.hsl(color)
+        self.init(Support.Reading(color: color, hsl: nil))
+    }
+
+    /// An HSL in the reading (an `hsl(…)` history item) is kept as written.
+    init(_ reading: Support.Reading) {
+        original = reading.color
+        color = reading.color
+        hsl = reading.hsl?.normalized ?? Support.hsl(reading.color)
+        originalHSL = hsl
     }
 
     var isChanged: Bool { color != original }
@@ -226,7 +277,10 @@ struct ColorEditorState: Equatable {
         return true
     }
 
-    mutating func reset() { set(original) }
+    mutating func reset() {
+        color = original
+        hsl = originalHSL
+    }
 
     /// The row's text, which is also what its Copy puts on the clipboard.
     func text(_ field: Support.Field) -> String {

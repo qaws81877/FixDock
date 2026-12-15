@@ -173,6 +173,7 @@ extension ClipboardHistoryAction {
         case .paste: return s.clipboardHistoryPaste
         case .copyOnly: return s.clipboardHistoryCopy
         case .edit: return s.clipboardHistoryEdit
+        case .editColor: return s.clipboardHistoryEditColor
         case .swapLayout: return s.clipboardHistorySwapLayout
         case .togglePin: return entry.isPinned ? s.clipboardHistoryUnpin : s.clipboardHistoryPin
         case .showInFinder: return s.clipboardHistoryRevealFile
@@ -190,7 +191,7 @@ extension ClipboardHistoryAction {
             return String(format: items.contains { !$0.entry.isPinned } ? s.clipboardHistoryPinSeveralFormat
                           : s.clipboardHistoryUnpinSeveralFormat, count)
         case .delete: return String(format: s.clipboardHistoryDeleteSeveralFormat, count)
-        case .edit, .swapLayout, .showInFinder: return items.first.map { title(for: $0.entry, s) } ?? ""
+        case .edit, .editColor, .swapLayout, .showInFinder: return items.first.map { title(for: $0.entry, s) } ?? ""
         }
     }
 
@@ -200,7 +201,7 @@ extension ClipboardHistoryAction {
         case .copyOnly: return ("\r", [.command])
         case .togglePin: return ("p", [.option])
         case .edit: return ("e", [.command])
-        case .swapLayout, .showInFinder: return nil
+        case .editColor, .swapLayout, .showInFinder: return nil
         case .delete: return ("\u{8}", [.command])
         }
     }
@@ -219,6 +220,8 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     /// Text in images is on: a picture shows what was read from it.
     let readsImageText: Bool
     let copyImageText: () -> Void
+    /// A colour's Edit Colour, with the text shown (the edit or the original).
+    let editColor: (String) -> Void
     @ViewBuilder let accessory: () -> Accessory
     @ObservedObject private var l10n = L10n.shared
     @State private var file: (id: UUID, facts: ClipboardHistoryFileFacts?)?
@@ -331,6 +334,10 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                     Text(text)
                         .font(.system(size: 13, design: .monospaced))
                         .textSelection(.enabled)
+                    Button { editColor(text) } label: {
+                        Label(s.clipboardHistoryEditColor, systemImage: "slider.horizontal.3")
+                    }
+                    .controlSize(.small)
                 }
             } else {
                 let shown = text.prefix(Self.previewCharacters)
