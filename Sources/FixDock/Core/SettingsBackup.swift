@@ -69,6 +69,8 @@ enum SettingsBackup {
         DefaultsKey.selectedTextEditConsentAt,
         DefaultsKey.clipboardHistoryRecentFolders,
         DefaultsKey.clipboardHistoryRecentFoldersConsentAt,
+        DefaultsKey.clipboardHistoryLinkPreview,
+        DefaultsKey.clipboardHistoryLinkPreviewConsentAt,
     ]
 
     /// AppKit and other system frameworks write window frames, panel sizes

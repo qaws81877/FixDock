@@ -141,6 +141,11 @@ enum DefaultsKey {
     /// consent sheet was confirmed.
     static let clipboardHistoryRecentFolders = "clipboardHistoryRecentFolders"
     static let clipboardHistoryRecentFoldersConsentAt = "clipboardHistoryRecentFoldersConsentAt"
+    /// Link previews (off by default): a copied https link gets its page's
+    /// title and icon from the network. It counts as on only beside the date
+    /// its consent sheet was confirmed.
+    static let clipboardHistoryLinkPreview = "clipboardHistoryLinkPreview"
+    static let clipboardHistoryLinkPreviewConsentAt = "clipboardHistoryLinkPreviewConsentAt"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

@@ -353,6 +353,9 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                 if item.entry.original != nil {
                     originalPicker
                 }
+                if let preview = item.entry.linkPreview, !preview.isEmpty {
+                    linkPreviewLine(preview)
+                }
                 textPreview(text)
                 if keepsFormatting || item.entry.formatting != nil {
                     formattingLine
@@ -402,6 +405,26 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// A link's page title and icon, as fetched ("Show link previews").
+    private func linkPreviewLine(_ preview: ClipboardLinkPreview) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let icon = preview.icon.flatMap(NSImage.init(data:)) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 16, height: 16)
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+            }
+            if let title = preview.title {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+        }
     }
 
     /// Whether the text kept the formatting it was copied with, and its paste.

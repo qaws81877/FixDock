@@ -246,6 +246,22 @@ struct ClipboardHistorySettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                ConsentToggle(title: s.clipboardHistoryLinkPreviewToggle,
+                              key: DefaultsKey.clipboardHistoryLinkPreview,
+                              consentKey: DefaultsKey.clipboardHistoryLinkPreviewConsentAt,
+                              text: ConsentSheetText(title: s.clipboardHistoryLinkPreviewConsentTitle,
+                                                     reads: s.clipboardHistoryLinkPreviewConsentReads,
+                                                     stores: s.clipboardHistoryLinkPreviewConsentStores,
+                                                     sends: s.clipboardHistoryLinkPreviewConsentSends,
+                                                     confirm: s.clipboardHistoryLinkPreviewConsentConfirm)) { _ in
+                    service.syncLinkPreview()
+                }
+                Text(s.clipboardHistoryLinkPreviewCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section(s.clipboardHistoryJoinTitle) {
                 Picker(s.clipboardHistoryJoinSeparator, selection: $joinSeparator) {
                     ForEach(ClipboardHistorySeparator.allCases, id: \.self) { Text($0.label(s)).tag($0.rawValue) }
