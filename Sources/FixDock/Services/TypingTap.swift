@@ -955,7 +955,8 @@ final class TypingTap {
     /// landed; nothing if another app is in front now (D16). The same landing
     /// check as a word end, before the replacement keys are built.
     private func endMidWord(_ id: PlanID, _ step: MidWordStep, outcome: InputSwitchHandOff.Outcome, front: pid_t?,
-                            expecting: LayoutFixPlanner.EraseExpect, compareText: Bool) {
+                            expecting: LayoutFixPlanner.EraseExpect, compareText: Bool,
+                            check: LayoutFixPlanner.LandingCheck = .init()) {
         guard Self.keyTaker == front else {
             submit(id, [], last: true, unjudged: true, midWord: .dropped)
             return
@@ -964,9 +965,21 @@ final class TypingTap {
             stopAndKick(id, .secure)
             return
         }
-        if let front, readLanding(origin: front, expecting: expecting, compareText: compareText) == .stopped {
-            stopAndKick(id, .landing)
-            return
+        if let front {
+            var check = check
+            switch checkLanding(origin: front, expecting: expecting, compareText: compareText, &check) {
+            case .proceed:
+                break
+            case .readAgain(let delay):
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.endMidWord(id, step, outcome: outcome, front: front, expecting: expecting,
+                                     compareText: compareText, check: check)
+                }
+                return
+            case .stop:
+                stopAndKick(id, .landing)
+                return
+            }
         }
         // A third source is never read as one of the two.
         let live = outcome == .otherSource ? nil : LayoutFixPolicy.source(ofID: InputSwitchCapsLock.currentSourceID())
@@ -988,7 +1001,8 @@ final class TypingTap {
     /// into the app now in front: the tap cannot address a pid. Secure input
     /// is not read.
     private func finishIfLanded(_ id: PlanID, _ events: [OutputEvent], handOff: TypedSource?,
-                                origin: pid_t?, expecting: LayoutFixPlanner.EraseExpect, compareText: Bool) {
+                                origin: pid_t?, expecting: LayoutFixPlanner.EraseExpect, compareText: Bool,
+                                check: LayoutFixPlanner.LandingCheck = .init()) {
         if IsSecureEventInputEnabled() {
             stopAndKick(id, .secure)
             return
@@ -997,24 +1011,36 @@ final class TypingTap {
             stopAndKick(id, .landing)
             return
         }
-        switch readLanding(origin: origin, expecting: expecting, compareText: compareText) {
-        case .unreadable, .landed:
+        var check = check
+        switch checkLanding(origin: origin, expecting: expecting, compareText: compareText, &check) {
+        case .proceed:
             finish(id, events, handOff: handOff)
-        case .stopped:
+        case .readAgain(let delay):
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.finishIfLanded(id, events, handOff: handOff, origin: origin, expecting: expecting,
+                                     compareText: compareText, check: check)
+            }
+        case .stop:
             stopAndKick(id, .landing)
         }
     }
 
-    /// One re-read. No retry. When the text before the erase was not read,
-    /// only an unmoved caret stops the replacement; anything else is unreadable.
-    private func readLanding(origin: pid_t, expecting: LayoutFixPlanner.EraseExpect,
-                             compareText: Bool) -> LayoutFixPlanner.EraseLanding {
+    /// One read of the field for `check`. When the text before the erase was
+    /// not read, only an unmoved caret says the erase did not land; anything
+    /// else is unreadable. The read that stops the plan is logged in counts.
+    private func checkLanding(origin: pid_t, expecting: LayoutFixPlanner.EraseExpect, compareText: Bool,
+                              _ check: inout LayoutFixPlanner.LandingCheck) -> LayoutFixPlanner.LandingCheck.Next {
         let read = SelectedTextReader.reread(processID: origin, timeout: 0.15)
+        let landing: LayoutFixPlanner.EraseLanding
         if !compareText, !expecting.selectBack {
-            if let read, read.caret == expecting.caretBefore, read.selectionLength == 0 { return .stopped }
-            return .unreadable
+            let unmoved = read.map { $0.caret == expecting.caretBefore && $0.selectionLength == 0 } ?? false
+            landing = unmoved ? .stopped : .unreadable
+        } else {
+            landing = LayoutFixPlanner.afterErase(read, expecting: expecting)
         }
-        return LayoutFixPlanner.afterErase(read, expecting: expecting)
+        let next = check.next(landing)
+        if next == .stop { Self.diagnose([.landingRead(LayoutFixPlanner.landingRead(read, expecting: expecting))]) }
+        return next
     }
 
     /// The replacement must not follow. Logs the stop on this thread, the

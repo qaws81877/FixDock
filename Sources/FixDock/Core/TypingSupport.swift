@@ -359,6 +359,8 @@ enum TypingDiagnostic: Equatable {
     /// The periodic check found the cached source out of line with macOS,
     /// or a hand-off's notice overdue, and read the source again.
     case sourceRechecked
+    /// What the landing check read when it stopped a plan.
+    case landingRead(LayoutFixPlanner.LandingRead)
 
     enum GiveUpReason: String {
         case ownWindowKey = "a FixDock window is key"
@@ -384,6 +386,12 @@ enum TypingDiagnostic: Equatable {
             return "typing tap: a change of source ended \(keys) keys read against their stamp"
         case .sourceRechecked:
             return "typing tap: the periodic check read the source again"
+        case .landingRead(let read):
+            let n = { (value: Int?) in value.map(String.init) ?? "?" }
+            return "layout fix: landing read: caret \(n(read.caretBefore)) -> \(n(read.caret)), "
+                + "selected \(n(read.selected)), "
+                + "text before caret \(read.lengthBefore) -> \(n(read.length)) units (expected \(read.lengthExpected))"
+                + (read.unchanged ? ", unchanged" : "")
         }
     }
 }

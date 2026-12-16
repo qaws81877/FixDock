@@ -1519,6 +1519,53 @@ enum LayoutFixPlanner {
         return withoutZeroWidth(have) == withoutZeroWidth(Array(shown.dropLast(removed.count))) ? .landed : .stopped
     }
 
+    /// What the landing check does after a read. A field can show an erase
+    /// late: a Slate field read 40 ms after the erase still showed the word,
+    /// and showed it gone 200 ms after (2026-12-16). Stopping on that first
+    /// read left the word erased and the replacement unsent. So a read that
+    /// says the erase did not land is read again, and only a field that still
+    /// says so when the reads run out stops the plan.
+    struct LandingCheck: Equatable {
+        enum Next: Equatable {
+            case proceed
+            case readAgain(after: TimeInterval)
+            case stop
+        }
+
+        static let rereadDelay: TimeInterval = 0.05
+        static let rereads = 6
+        private(set) var rereadsLeft = LandingCheck.rereads
+
+        mutating func next(_ landing: EraseLanding) -> Next {
+            guard landing == .stopped else { return .proceed }
+            guard rereadsLeft > 0 else { return .stop }
+            rereadsLeft -= 1
+            return .readAgain(after: Self.rereadDelay)
+        }
+    }
+
+    /// What the landing check saw when it stopped a plan, for the diagnostics
+    /// log: positions and lengths in UTF-16 units, never text.
+    struct LandingRead: Equatable {
+        var caretBefore: Int?
+        var caret: Int?
+        var selected: Int?
+        var lengthBefore: Int
+        var length: Int?
+        var lengthExpected: Int
+        /// The text before the caret is still what it was before the erase.
+        var unchanged: Bool
+    }
+
+    static func landingRead(_ read: FieldReread?, expecting: EraseExpect) -> LandingRead {
+        let before = Array(expecting.shownBefore.utf16)
+        let have = read?.textBeforeCaret.map { Array($0.utf16) }
+        return LandingRead(caretBefore: expecting.caretBefore, caret: read?.caret, selected: read?.selectionLength,
+                           lengthBefore: before.count, length: have?.count,
+                           lengthExpected: max(before.count - expecting.removed.utf16.count, 0),
+                           unchanged: have == before)
+    }
+
     /// A Slate field (a chat app's message box) shows a zero-width mark once
     /// it is emptied. The mark shows nothing, so it is not part of the text.
     private static func withoutZeroWidth(_ units: [UInt16]) -> [UInt16] {

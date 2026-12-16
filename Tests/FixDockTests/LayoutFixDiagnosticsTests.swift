@@ -238,4 +238,16 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         XCTAssertTrue(wordEnd.reset(), "an app change drops the unposted word end")
         XCTAssertEqual(wordEnd.takeDiagnostics(), [.stopped(.switch, whileTyping: false)])
     }
+
+    func testALandingStopIsToldInCountsOnly() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "hi qld", removed: "qld", caretBefore: 6, selectBack: false)
+        let unmoved = LayoutFixPlanner.FieldReread(caret: 6, textBeforeCaret: "hi qld", selectionLength: 0, selectedText: nil)
+        let read = LayoutFixPlanner.landingRead(unmoved, expecting: expecting)
+        XCTAssertEqual(read, .init(caretBefore: 6, caret: 6, selected: 0, lengthBefore: 6, length: 6, lengthExpected: 3,
+                                   unchanged: true))
+        let moved = LayoutFixPlanner.FieldReread(caret: 3, textBeforeCaret: "hi\u{FEFF}", selectionLength: 0, selectedText: nil)
+        XCTAssertFalse(LayoutFixPlanner.landingRead(moved, expecting: expecting).unchanged)
+        XCTAssertNil(LayoutFixPlanner.landingRead(nil, expecting: expecting).length, "a failed read has no length")
+        XCTAssertFalse(TypingDiagnostic.landingRead(read).line.contains("qld"), "never the text")
+    }
 }
