@@ -31,6 +31,31 @@ struct WhatsNew {
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.4.0", date: "2026-12-16",
+            english: [
+                "**A new clipboard history window.** A chip row switches between all of the history and pinned items, each row shows the app it was copied from and how long ago, and the detail ends in a line with the app, the time and the size. ⌘K opens the actions with a search field: type part of a command's name to find it.",
+                "**Edit what you copied:** ⌘E opens a text item in its own editor, a picture in the screenshot editor and a colour in the new colour editor. The item keeps what was first copied, so you can go back to the original.",
+                "**Several items at once:** pick several with Shift-↑/↓ or ⌘-click and paste their text as one, drag an item into another app, and bring back a deleted item with ⌘Z while the window is open.",
+                "**Pins, filters and a temporary history:** name your pins (⌘R) and put them in order, and filter the list by character count. A temporary history for screen sharing keeps your own history out of sight until you end it. Lowering a limit in Settings first says how many items it deletes.",
+                "**New clipboard history options, off until you turn them on:** read text in images so the search finds pictures by their words, keep the formatting of copied text, add new screenshots, show recent files from folders, show link previews, and quick cycle paste (press the history shortcut's key again to step through items). Each first says what it reads, keeps and sends.",
+                "**Edit selected text with a shortcut:** with text selected in any app, a shortcut you record opens it in the text editor, and Paste puts your edit in its place. Turn it on in Settings › Clipboard history.",
+                "**Screenshots:** in the capture overlay, T copies the text in an area and ⇧C opens the colour under the pointer in the colour editor. The editor gains a speech balloon, dashed lines, outlined text, crop ratios, rotate and flip, ⌘D to duplicate a mark, and export to PNG, JPEG, HEIC or TIFF.",
+                "**Text snippets:** a snippet library with folders and search (turn it on in Settings › Text snippets), Korean date variables such as `{{date-ko}}`, `{{cursor}}` to place the cursor, and Export Snippets… and Import Snippets… to move your snippets alone to another Mac.",
+                "**Steadier typing tools:** snippets and auto-fix come back by themselves when they stop working, without switching the input source twice. A key tap that macOS keeps switching off rests for a while instead of stalling input, and auto-fix while typing works in chat apps' message boxes.",
+            ],
+            korean: [
+                "**새 클립보드 기록 창.** 칩 줄로 전체 기록과 고정 항목을 오가고, 줄마다 복사한 앱과 지난 시간이 나오며, 자세히 보기 끝에 앱, 시간, 크기가 나옵니다. ⌘K로 여는 동작 메뉴에 검색칸이 생겨 명령 이름 일부를 쳐서 찾을 수 있습니다.",
+                "**복사한 것 편집:** ⌘E로 텍스트 항목은 전용 편집기에서, 그림은 스크린샷 편집기에서, 색은 새 색상 편집기에서 엽니다. 처음 복사한 내용이 남아 있어 원본으로 돌아갈 수 있습니다.",
+                "**여러 항목 한 번에:** Shift-↑/↓나 ⌘-클릭으로 여러 개를 골라 텍스트를 하나로 붙여넣고, 항목을 다른 앱으로 끌어다 놓을 수 있습니다. 창이 열려 있는 동안에는 지운 항목을 ⌘Z로 되돌립니다.",
+                "**고정 항목, 필터, 임시 히스토리:** 고정 항목에 이름을 붙이고(⌘R) 순서를 바꾸며, 글자 수로 목록을 거를 수 있습니다. 화면 공유용 임시 히스토리를 켜면 끝낼 때까지 내 기록이 보이지 않습니다. 설정에서 한도를 낮추면 지울 항목 수를 먼저 알려 줍니다.",
+                "**켜야 동작하는 클립보드 기록 옵션:** 이미지 속 글자 읽기(그림 속 낱말로 검색), 복사한 글의 서식 보관, 새 스크린샷 가져오기, 폴더의 최근 파일 보기, 링크 미리보기 보기, 빠른 순환 붙여넣기(기록 단축키의 글쇠를 다시 눌러 항목을 넘김). 켜기 전에 무엇을 읽고 남기고 보내는지 먼저 알려 줍니다.",
+                "**단축키로 선택한 글 편집:** 어느 앱에서든 글을 고르고 직접 정한 단축키를 누르면 텍스트 편집기에서 열리고, 붙여넣기를 누르면 고친 글이 그 자리에 들어갑니다. 설정 › 클립보드 기록에서 켭니다.",
+                "**스크린샷:** 캡처 화면에서 T는 영역 안의 글자를 복사하고, ⇧C는 포인터 아래 색을 색상 편집기에서 엽니다. 편집기에 말풍선, 점선, 외곽선 글자, 자르기 비율, 회전·뒤집기, 표시 복제(⌘D), PNG·JPEG·HEIC·TIFF 내보내기가 생겼습니다.",
+                "**상용구:** 폴더와 검색이 있는 상용구 보관함(설정 › 상용구에서 켬), `{{date-ko}}` 같은 한국어 날짜 변수, 커서 자리를 정하는 `{{cursor}}`, 상용구만 다른 Mac으로 옮기는 스니펫 내보내기…와 스니펫 가져오기…가 생겼습니다.",
+                "**더 안정적인 입력 도구:** 상용구와 자동 교정이 멈추면 입력 소스를 두 번 바꾸지 않아도 스스로 돌아옵니다. macOS가 계속 꺼 버리는 키 탭은 입력을 붙잡지 않도록 잠시 쉬고, 치는 도중 자동 교정이 채팅 앱 입력란에서도 동작합니다.",
+            ]
+        ),
+        ChangelogEntry(
             version: "1.3.0", date: "2026-12-12",
             english: [
                 "**Barcode scanner receiver, a new tool.** A compatible iPhone scanner app you connect sends what it scans, and FixDock types it into the field you are typing in, with Tab between values and Return after the last. Turn it on in its Settings page: a device pairs with a QR code and a four-digit code, values travel only on your local network with a key kept in your Keychain, and they are typed only into the apps you choose. An app not on your list asks first, and the page keeps a log of the newest 500 values on this Mac.",
