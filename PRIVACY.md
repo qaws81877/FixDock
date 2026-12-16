@@ -66,6 +66,14 @@ The snippet library, if you turn it on, keeps its folders and texts in `SnippetL
 - **What is kept.** The title (one line, at most 300 characters) and a small icon (a PNG of at most 64 pixels, at most 64 KB), beside the link's item in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions. They are never searched, since search reads the text only. The page itself is not kept. Editing the text drops them. Turning the option off stops fetching at once; titles and icons already fetched stay with their items and are deleted when the item is deleted (delete, retention, Clear, or ending temporary history). An older FixDock ignores the new optional key and still reads the file. The title and icon are shown in the clipboard history list (the title before the address, the icon in place of the source app's icon) and in the detail.
 - **What is sent.** Nothing elsewhere. The titles, icons and pages never go into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
 
+## Quick cycle paste
+
+"Quick cycle paste" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. While it is on:
+
+- **What is read.** Only while the clipboard history shortcut is held, that shortcut's own key going down and coming up and the modifier keys coming up, through the Accessibility permission. Other keys are never recorded, and FixDock adds no event tap. When the switch is off nothing is watched at all.
+- **What is kept.** Nothing.
+- **What is sent.** Nothing. Nothing goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.

@@ -146,6 +146,12 @@ enum DefaultsKey {
     /// its consent sheet was confirmed.
     static let clipboardHistoryLinkPreview = "clipboardHistoryLinkPreview"
     static let clipboardHistoryLinkPreviewConsentAt = "clipboardHistoryLinkPreviewConsentAt"
+    /// Quick cycle paste (off by default): pressing the history shortcut's key
+    /// again while its modifiers are held cycles through the history, and
+    /// letting go pastes. It counts as on only beside the date its consent
+    /// sheet was confirmed.
+    static let clipboardHistoryQuickCycle = "clipboardHistoryQuickCycle"
+    static let clipboardHistoryQuickCycleConsentAt = "clipboardHistoryQuickCycleConsentAt"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

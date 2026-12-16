@@ -117,7 +117,7 @@ final class ClipboardHistoryService: ObservableObject {
         let hotkeys = HotkeyManager.shared
         if AppFeature.clipboardHistory.isAvailable,
            UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled) {
-            hotkeys.actions[.clipboardHistory] = { [weak self] in self?.toggleWindow() }
+            hotkeys.actions[.clipboardHistory] = { [weak self] in self?.shortcutPressed() }
             // An unreadable file leaves nothing to record into; the window
             // and Settings say why.
             if store.problem == nil { start() } else { stop() }
@@ -847,6 +847,31 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     // MARK: Window
+
+    /// The history shortcut: quick cycle paste takes a press while it is on
+    /// and the window is closed (#185); otherwise the window opens or closes.
+    private func shortcutPressed() {
+        if window?.isVisible != true,
+           ClipboardHistoryQuickCycle.shared.pressed(HotkeyRole.clipboardHistory.saved, entries: { [weak self] in
+               self?.entries ?? []
+           }, openWindow: { [weak self] in
+               self?.showWindow()
+           }, paste: { [weak self] in
+               self?.pasteCycled($0)
+           }) { return }
+        toggleWindow()
+    }
+
+    /// The item a quick cycle stopped on goes to the app in front, as Return
+    /// in the window would paste it.
+    private func pasteCycled(_ id: UUID?) {
+        guard let id, let entry = entries.first(where: { $0.id == id }) else {
+            NSSound.beep()
+            return
+        }
+        rememberPasteTarget()
+        choose(entry, .paste)
+    }
 
     func toggleWindow() {
         if window?.isVisible == true {

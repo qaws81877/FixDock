@@ -27,6 +27,7 @@ struct ClipboardHistorySettings: View {
     /// Bumped after each pick of a period or image space, so a refused or
     /// cancelled pick shows the value in force again.
     @State private var retentionRevision = 0
+    @State private var quickCycleOn = ClipboardHistoryQuickCycle.isOn
     private var s: Strings { l10n.s }
 
     var body: some View {
@@ -72,6 +73,25 @@ struct ClipboardHistorySettings: View {
                                     enabledKey: DefaultsKey.clipboardHistoryShortcutEnabled)
                     .disabled(!enabled)
                 Text(s.clipboardHistoryShortcutCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if quickCycleOn {
+                    Text(s.clipboardHistoryQuickCycleShortcutNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ConsentToggle(title: s.clipboardHistoryQuickCycleToggle,
+                              key: DefaultsKey.clipboardHistoryQuickCycle,
+                              consentKey: DefaultsKey.clipboardHistoryQuickCycleConsentAt,
+                              text: ConsentSheetText(title: s.clipboardHistoryQuickCycleConsentTitle,
+                                                     reads: s.clipboardHistoryQuickCycleConsentReads,
+                                                     stores: s.clipboardHistoryQuickCycleConsentStores,
+                                                     sends: s.clipboardHistoryQuickCycleConsentSends,
+                                                     confirm: s.clipboardHistoryQuickCycleConsentConfirm)) {
+                    quickCycleOn = $0
+                }
+                .disabled(!enabled)
+                Text(s.clipboardHistoryQuickCycleCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if permissions.accessibility {

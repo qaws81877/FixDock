@@ -996,6 +996,16 @@ struct Strings {
     let clipboardHistoryEnableCaption: String
     let clipboardHistoryShortcut: String
     let clipboardHistoryShortcutCaption: String
+    let clipboardHistoryQuickCycleToggle: String
+    let clipboardHistoryQuickCycleCaption: String
+    let clipboardHistoryQuickCycleShortcutNote: String
+    let clipboardHistoryQuickCycleConsentTitle: String
+    let clipboardHistoryQuickCycleConsentReads: String
+    let clipboardHistoryQuickCycleConsentStores: String
+    let clipboardHistoryQuickCycleConsentSends: String
+    let clipboardHistoryQuickCycleConsentConfirm: String
+    let clipboardHistoryQuickCycleHoldHint: String
+    let clipboardHistoryQuickCycleReleaseHint: String
     let clipboardHistoryAccessibilityGranted: String
     let clipboardHistoryAccessibilityMissing: String
     let clipboardHistoryRetentionTitle: String
@@ -2347,6 +2357,16 @@ struct Strings {
         clipboardHistoryEnableCaption: "What you copy is kept on this Mac only. Copies an app marks as secret or temporary are never saved. While the URL cleaner is on, links are saved cleaned.",
         clipboardHistoryShortcut: "Open clipboard history",
         clipboardHistoryShortcutCaption: "While this is on, the shortcut opens the history in every app, so ⇧⌘V no longer pastes and matches style.",
+        clipboardHistoryQuickCycleToggle: "Quick cycle paste",
+        clipboardHistoryQuickCycleCaption: "Keep the shortcut's modifier keys down and press its key again: each press shows the next item, pinned items first, in the history's order. Let go of all its keys to paste the item shown into the app you are in. A single press still opens the history, once all its keys are up. It needs \(enNames.accessibility); without it, or in a password field, the shortcut only opens the history.",
+        clipboardHistoryQuickCycleShortcutNote: "Quick cycle paste is on: with the modifier keys held, pressing the key again cycles through the history, and letting go pastes. The history opens once all keys are up.",
+        clipboardHistoryQuickCycleConsentTitle: "Turn on quick cycle paste?",
+        clipboardHistoryQuickCycleConsentReads: "Only while you hold the history shortcut: when its key goes down and comes up, and when its modifier keys come up, through \(enNames.accessibility). Other keys are not recorded, and nothing is watched once you let go.",
+        clipboardHistoryQuickCycleConsentStores: "Nothing new. The pasted item moves to the top of the history and stays on the clipboard, as when you paste it from the history window.",
+        clipboardHistoryQuickCycleConsentSends: "Nothing. Key presses never leave this Mac and never go into feedback, diagnostics or a settings backup.",
+        clipboardHistoryQuickCycleConsentConfirm: "Turn On",
+        clipboardHistoryQuickCycleHoldHint: "Press again: next item",
+        clipboardHistoryQuickCycleReleaseHint: "Let go of all keys: paste",
         clipboardHistoryAccessibilityGranted: "Return pastes into the app you were using.",
         clipboardHistoryAccessibilityMissing: "Without \(enNames.accessibility), Return only copies. Allow it so FixDock can paste for you.",
         clipboardHistoryRetentionTitle: "Keep items for",
