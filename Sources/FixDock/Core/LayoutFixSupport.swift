@@ -1566,6 +1566,26 @@ enum LayoutFixPlanner {
                            unchanged: have == before)
     }
 
+    /// What a field showed when a plan gave up on it, for the diagnostics
+    /// log: UTF-16 counts, never text. `sameFirst` is how many units from the
+    /// start of the read agree with what was expected.
+    struct FieldShape: Equatable {
+        var caret: Int?
+        var length: Int
+        var expected: Int
+        var sameFirst: Int
+        var marked: Int
+        var atFieldStart: Bool
+    }
+
+    static func fieldShape(read: String, expected: String, caret: Int?, marked: Int, atFieldStart: Bool) -> FieldShape {
+        let have = Array(read.utf16)
+        let want = Array(expected.utf16)
+        let same = zip(have, want).prefix { $0 == $1 }.count
+        return FieldShape(caret: caret, length: have.count, expected: want.count, sameFirst: same, marked: marked,
+                          atFieldStart: atFieldStart)
+    }
+
     /// A Slate field (a chat app's message box) shows a zero-width mark once
     /// it is emptied. The mark shows nothing, so it is not part of the text.
     private static func withoutZeroWidth(_ units: [UInt16]) -> [UInt16] {

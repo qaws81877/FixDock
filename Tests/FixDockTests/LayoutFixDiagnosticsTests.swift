@@ -195,7 +195,8 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         _ = gate.takeDiagnostics()
         let run = TypingState.againstStampToTell
         for character in "asdfghjkl".prefix(run - 1) { _ = gate.receive(key(character, korean: false), secureInput: false, now: 0) }
-        XCTAssertEqual(gate.takeDiagnostics(), [], "a short run is not told")
+        XCTAssertEqual(gate.takeDiagnostics(), [.firstAfterChange(.init(change: .notice, basis: .cached(.hangul2), againstStamp: true))],
+                       "a short run is not told; its first letter after the notice is")
         _ = gate.receive(key("z", korean: false), secureInput: false, now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [.readAgainstStamp(.hangul2, keys: run)])
         _ = gate.receive(key("x", korean: false), secureInput: false, now: 0)
@@ -213,7 +214,8 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         _ = gate.receive(key("a", korean: true), secureInput: false, now: 0)
         for character in "asdfghjkl".prefix(run - 1) { _ = gate.receive(key(character, korean: false), secureInput: false, now: 0) }
         gate.sourceDidChange(to: .latin)
-        XCTAssertEqual(gate.takeDiagnostics(), [], "two short runs are not told, and their end neither")
+        XCTAssertEqual(gate.takeDiagnostics(), [.firstAfterChange(.init(change: .notice, basis: .cached(.hangul2), againstStamp: true))],
+                       "two short runs are not told, and their end neither")
     }
 
     func testAStopIsToldWithWhereThePlanWas() throws {
@@ -249,5 +251,50 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         XCTAssertFalse(LayoutFixPlanner.landingRead(moved, expecting: expecting).unchanged)
         XCTAssertNil(LayoutFixPlanner.landingRead(nil, expecting: expecting).length, "a failed read has no length")
         XCTAssertFalse(TypingDiagnostic.landingRead(read).line.contains("qld"), "never the text")
+    }
+
+    func testAFieldAPlanGaveUpOnIsToldInCounts() {
+        let shape = LayoutFixPlanner.fieldShape(read: "dk", expected: "dks", caret: 2, marked: 0, atFieldStart: true)
+        XCTAssertEqual(shape, .init(caret: 2, length: 2, expected: 3, sameFirst: 2, marked: 0, atFieldStart: true),
+                       "a field one key behind")
+        XCTAssertEqual(LayoutFixPlanner.fieldShape(read: "x", expected: "dks", caret: 9, marked: 1, atFieldStart: false).sameFirst, 0)
+        XCTAssertFalse(TypingDiagnostic.fieldRead(shape).line.contains("dk"), "never the text")
+    }
+
+    func testTheFirstLetterAfterAChangeOfSourceIsToldWithHowItWasRead() {
+        var gate = TypingGate()
+        gate.reset()
+        gate.sourceDidChange(to: .latin)
+        _ = gate.receive(key("a", korean: false), secureInput: false, now: 0)
+        XCTAssertEqual(gate.takeDiagnostics(), [], "after a notice, a letter read as its stamp says is not told")
+
+        _ = gate.sourceMayChange()
+        _ = gate.receive(key("a", korean: true), secureInput: false, now: 0)
+        XCTAssertEqual(gate.takeDiagnostics(), [.firstAfterChange(.init(change: .person, basis: .stamp, againstStamp: false))],
+                       "after the person's switch, before its notice, the stamp decides")
+        _ = gate.receive(key("s", korean: true), secureInput: false, now: 0)
+        XCTAssertEqual(gate.takeDiagnostics(), [], "the first letter only")
+
+        _ = gate.sourceMayChange()
+        gate.sourceDidChange(to: .hangul2)
+        _ = gate.receive(key("a", korean: false), secureInput: false, now: 0)
+        XCTAssertEqual(gate.takeDiagnostics(), [.firstAfterChange(.init(change: .person, basis: .cached(.hangul2), againstStamp: true))],
+                       "after the notice, the cached source decides, here against a Latin stamp")
+        XCTAssertTrue(TypingDiagnostic.firstAfterChange(.init(change: .person, basis: .stamp, againstStamp: false, macOS: "latin"))
+            .line.hasSuffix("macOS says latin"))
+    }
+
+    func testTheCheckTellsOnceThatACacheReadAgainstStampsIsInLine() {
+        var gate = TypingGate()
+        gate.reset()
+        gate.sourceDidChange(to: .hangul2)
+        for character in "asdfghjkl".prefix(TypingState.againstStampToTell) {
+            _ = gate.receive(key(character, korean: false), secureInput: false, now: 0)
+        }
+        _ = gate.takeDiagnostics()
+        XCTAssertFalse(gate.recheckSource(.hangul2, now: 0))
+        XCTAssertEqual(gate.takeDiagnostics(), [.checkedInLine(.hangul2, keys: TypingState.againstStampToTell)])
+        XCTAssertFalse(gate.recheckSource(.hangul2, now: 5))
+        XCTAssertEqual(gate.takeDiagnostics(), [], "once a run")
     }
 }

@@ -593,7 +593,18 @@ final class TypingTap {
     /// Kept on disk, in the diagnostics log: reasons and counts, never a key
     /// or a word. Any thread.
     private static func diagnose(_ diagnostics: [TypingDiagnostic]) {
-        for diagnostic in diagnostics { KeyTapHealth.note(diagnostic.line) }
+        for diagnostic in diagnostics {
+            guard case .firstAfterChange(var read) = diagnostic else {
+                KeyTapHealth.note(diagnostic.line)
+                continue
+            }
+            // With the source macOS names, which is read on the main thread only.
+            DispatchQueue.main.async {
+                let id = InputSwitchCapsLock.currentSourceID()
+                read.macOS = LayoutFixPolicy.source(ofID: id).map { "\($0)" } ?? "another source"
+                KeyTapHealth.note(TypingDiagnostic.firstAfterChange(read).line)
+            }
+        }
     }
 
     /// Main thread. Gives a plain plan up before it posts anything.
@@ -811,6 +822,12 @@ final class TypingTap {
                 SelectedTextReader.expectProbe(processID: $0, length: shown.utf16.count, timeout: 0.15, withUnitInFront: false)
             }
             guard let probed = read, probed.text == shown else {
+                if let read {
+                    // This probe reads no unit in front: the caret says whether the word starts the field.
+                    Self.diagnose([.fieldRead(LayoutFixPlanner.fieldShape(read: read.text, expected: shown, caret: read.caret,
+                                                                          marked: read.markedLength,
+                                                                          atFieldStart: read.caret == shown.utf16.count))])
+                }
                 giveUp(id, read == nil ? .fieldUnreadable : .fieldMismatch, whileTyping: whileTyping)
                 return
             }
@@ -829,7 +846,11 @@ final class TypingTap {
             guard let probed = read, LayoutFixPlanner.showsWordStart(word, read: probed.text, atFieldStart: probed.atFieldStart) else {
                 var why = TypingDiagnostic.GiveUpReason.fieldUnreadable
                 if let read {
-                    why = (read.atFieldStart ? read.text : String(read.text.dropFirst())) == word ? .notWordStart : .fieldMismatch
+                    let shown = read.atFieldStart ? read.text : String(read.text.dropFirst())
+                    why = shown == word ? .notWordStart : .fieldMismatch
+                    Self.diagnose([.fieldRead(LayoutFixPlanner.fieldShape(read: shown, expected: word, caret: read.caret,
+                                                                          marked: read.markedLength,
+                                                                          atFieldStart: read.atFieldStart))])
                 }
                 giveUp(id, why, whileTyping: whileTyping)
                 return

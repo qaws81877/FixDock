@@ -361,6 +361,23 @@ enum TypingDiagnostic: Equatable {
     case sourceRechecked
     /// What the landing check read when it stopped a plan.
     case landingRead(LayoutFixPlanner.LandingRead)
+    /// What the field showed when a plan gave up on it, in counts.
+    case fieldRead(LayoutFixPlanner.FieldShape)
+    /// The first letter key after a change of source, and how it was read.
+    case firstAfterChange(FirstRead)
+    /// The periodic check found the cached source in line with macOS during
+    /// a run of keys read against their stamp.
+    case checkedInLine(TypedSource, keys: Int)
+
+    struct FirstRead: Equatable {
+        enum Change: Equatable { case person, notice }
+        enum Basis: Equatable { case handOff(TypedSource), cached(TypedSource), stamp }
+        var change: Change
+        var basis: Basis
+        var againstStamp: Bool
+        /// The source macOS names, read on the main thread when logged.
+        var macOS: String?
+    }
 
     enum GiveUpReason: String {
         case ownWindowKey = "a FixDock window is key"
@@ -392,6 +409,24 @@ enum TypingDiagnostic: Equatable {
                 + "selected \(n(read.selected)), "
                 + "text before caret \(read.lengthBefore) -> \(n(read.length)) units (expected \(read.lengthExpected))"
                 + (read.unchanged ? ", unchanged" : "")
+        case .fieldRead(let shape):
+            return "layout fix: field read: caret \(shape.caret.map(String.init) ?? "?"), \(shape.length) units read, "
+                + "\(shape.expected) expected, first \(shape.sameFirst) the same, marked \(shape.marked)"
+                + (shape.atFieldStart ? ", at the field's start" : "")
+        case .firstAfterChange(let read):
+            let after = read.change == .person ? "the person's switch" : "a notice of a change"
+            let basis: String
+            switch read.basis {
+            case .handOff(let source): basis = "in the hand-off's source (\(source))"
+            case .cached(let source): basis = "in the cached source (\(source))"
+            case .stamp: basis = "as stamped"
+            }
+            return "typing tap: first letter after \(after) read \(basis), "
+                + (read.againstStamp ? "against its stamp" : "as its stamp says")
+                + (read.macOS.map { ", macOS says \($0)" } ?? "")
+        case .checkedInLine(let source, let keys):
+            return "typing tap: the periodic check found the cached source (\(source)) in line with macOS "
+                + "during a run of \(keys) keys read against their stamp"
         }
     }
 }
@@ -465,6 +500,10 @@ struct TypingState {
     private var againstStamp = 0
     /// A run this long is told to the diagnostics log, once.
     static let againstStampToTell = 8
+    /// The periodic check's finding during the current run is told once.
+    private var toldInLine = false
+    /// A change of source whose first letter key is still to be told.
+    private var firstAfterChange: TypingDiagnostic.FirstRead.Change?
 
     mutating func takeDiagnostics() -> [TypingDiagnostic] {
         defer { diagnostics = [] }
@@ -632,6 +671,23 @@ struct TypingState {
         guard TypedKey(stroke: raw.stroke, isRepeat: raw.isRepeat, typed: raw.characters).keySpaceLetter != nil else {
             return read
         }
+        if let change = firstAfterChange {
+            firstAfterChange = nil
+            let against = read.characters != raw.characters
+            // FixDock's own hand-offs come with every change it makes: only
+            // the ones whose first letter disagrees with its stamp are told.
+            if change == .person || against {
+                let basis: TypingDiagnostic.FirstRead.Basis
+                if let landed = stampedLate {
+                    basis = .handOff(landed)
+                } else if let live = liveSource, !raw.stroke.capsLock {
+                    basis = .cached(live)
+                } else {
+                    basis = .stamp
+                }
+                diagnostics.append(.firstAfterChange(.init(change: change, basis: basis, againstStamp: against)))
+            }
+        }
         guard read.characters != raw.characters else {
             againstStamp = 0
             return read
@@ -651,7 +707,13 @@ struct TypingState {
         if handedOff != nil {
             guard now - handedOffSince > Self.noticeOverdue else { return false }
         } else {
-            guard let cached = liveSource, cached != live else { return false }
+            guard let cached = liveSource, cached != live else {
+                if let cached = liveSource, againstStamp >= Self.againstStampToTell, !toldInLine {
+                    toldInLine = true
+                    diagnostics.append(.checkedInLine(cached, keys: againstStamp))
+                }
+                return false
+            }
         }
         sourceChanged(noticed: live)
         diagnostics.append(.sourceRechecked)
@@ -662,12 +724,14 @@ struct TypingState {
     private mutating func endAgainstStamp() {
         if againstStamp >= Self.againstStampToTell { diagnostics.append(.resynced(afterKeys: againstStamp)) }
         againstStamp = 0
+        toldInLine = false
     }
 
     /// The person switched the source: nothing a plan handed off is owed or
     /// stamped late, and the source is not known until its notice.
     mutating func sourceSwitchedByPerson() {
         endAgainstStamp()
+        firstAfterChange = .person
         handedOff = nil
         stampedLate = nil
         liveSource = nil
@@ -678,6 +742,7 @@ struct TypingState {
     /// still owes is that plan's own; any other is a change.
     mutating func sourceChanged(noticed source: TypedSource?) {
         endAgainstStamp()
+        if firstAfterChange == nil { firstAfterChange = .notice }
         liveSource = source
         if source != stampedLate { stampedLate = nil }
         if let owed = handedOff {
