@@ -14,6 +14,7 @@ struct TextSnippetsSettings: View {
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var health = KeyTapHealth.shared
     @AppStorage(DefaultsKey.textSnippetsEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.snippetLibraryEnabled) private var libraryEnabled = false
     /// Nil when stored snippets exist but cannot be read. Every write path
     /// checks it, so an unreadable store is never replaced by an empty list.
     @State private var snippets: [TextSnippet]? = TextSnippetSupport.decodeStored(
@@ -99,6 +100,21 @@ struct TextSnippetsSettings: View {
                 } header: {
                     Text(s.snippetsShareTitle)
                 }
+            }
+
+            Section {
+                Toggle(s.snippetLibraryEnable, isOn: $libraryEnabled)
+                    .onChange(of: libraryEnabled) { _, _ in
+                        SnippetLibraryWindow.shared.syncWithPreferences()
+                    }
+                Text(s.snippetLibraryEnableCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if libraryEnabled {
+                    Button(s.snippetLibraryOpenButton) { SnippetLibraryWindow.shared.show() }
+                }
+            } header: {
+                Text(s.snippetLibraryTitle)
             }
         }
         .formStyle(.grouped)
