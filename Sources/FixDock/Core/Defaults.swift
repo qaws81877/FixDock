@@ -129,6 +129,11 @@ enum DefaultsKey {
     /// beside the date its consent sheet was confirmed.
     static let clipboardHistoryFormatting = "clipboardHistoryFormatting"
     static let clipboardHistoryFormattingConsentAt = "clipboardHistoryFormattingConsentAt"
+    /// Finder folders (off by default): registered folders list their newest
+    /// files in the history window. It counts as on only beside the date its
+    /// consent sheet was confirmed.
+    static let clipboardHistoryRecentFolders = "clipboardHistoryRecentFolders"
+    static let clipboardHistoryRecentFoldersConsentAt = "clipboardHistoryRecentFoldersConsentAt"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

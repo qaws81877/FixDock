@@ -37,6 +37,15 @@ The snippet library, if you turn it on, keeps its folders and texts in `SnippetL
 - **What is kept.** That RTF and HTML, with the text item, in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions, at most 1 MB per item (RTF first, HTML if it fits; larger formatting is not kept). It is kept only when the item is the plain text as copied, not when a link or a cleaned link was recorded instead. It is never searched, since search reads the text only. Editing the text in the editor drops its formatting. Turning the option off keeps no formatting from new copies; formatting already kept stays with its item and is deleted when the item is deleted (delete, retention, Clear, or ending temporary history). An older FixDock ignores the new optional key and still reads the file.
 - **What is sent.** Nothing. The formatting never goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
 
+## Recent files from folders in clipboard history
+
+"Show recent files from folders" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. While it is on:
+
+- **What is read.** Only the list of files (names, sizes, dates) directly in a folder you added, each time you choose its chip. Only folders on the Mac's internal disk can be added. File contents are never read. While the option is off, FixDock does not read the folder list or the bookmarks at all. If macOS refuses access to a folder, the window says so and offers a button that opens System Settings › Privacy & Security › Files and Folders.
+- **What is kept.** The list of folders you added, as macOS security-scoped bookmarks, in a file in FixDock's Application Support folder on this Mac, not in preferences. A file you paste enters the clipboard history like any copied file, as its location.
+- **What is sent.** Nothing. Folder and file names never go into feedback, the diagnostics log or a settings backup.
+- **What is never done.** FixDock never opens, moves, renames, changes or deletes the files.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.

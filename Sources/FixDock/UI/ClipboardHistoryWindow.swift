@@ -224,6 +224,23 @@ final class ClipboardHistoryWindow {
                 }
                 return nil
             }
+            // A Finder folder's files: Return and Command-Return paste or
+            // copy, arrows move, Escape closes; the history's keys do nothing.
+            if self.model.finderFolder != nil {
+                switch action {
+                case .choose(let how)?:
+                    guard let file = self.model.selectedFinderFile else {
+                        NSSound.beep()
+                        return nil
+                    }
+                    self.service.chooseRecentFile(file, how)
+                case .move(let step)?: self.model.moveFinder(step)
+                case .close?: self.service.hideWindow()
+                case nil, .undo?: return event
+                default: NSSound.beep()
+                }
+                return nil
+            }
             guard let action else { return event }
             // With nothing to take back, Command-Z stays the search field's.
             if action == .undo, !self.service.canUndoRemoval { return event }
@@ -448,6 +465,11 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     @Published var scope: ClipboardHistoryScope = .history {
         didSet { if scope != oldValue { selection.refocus() } }
     }
+    /// A Finder folder chip's folder, listed instead of the history while chosen.
+    @Published private(set) var finderFolder: UUID?
+    /// Its listing, nil while it is read.
+    @Published private(set) var finderListing: ClipboardHistoryRecentListing?
+    @Published private(set) var finderFocus: URL?
     /// The character-count filter; like the type, it lasts until the window closes.
     @Published var lengthRange = ClipboardHistoryLengthRange() {
         didSet { if lengthRange != oldValue { selection.refocus() } }
@@ -484,6 +506,47 @@ final class ClipboardHistoryWindowModel: ObservableObject {
         return results.filter {
             scope.admits($0.entry) && lengthRange.admits(characters: characterCounts.characters(of: $0.entry))
         }
+    }
+
+    /// A scope chip: back to the history.
+    func show(_ scope: ClipboardHistoryScope) {
+        finderFolder = nil
+        finderListing = nil
+        self.scope = scope
+    }
+
+    /// A Finder folder chip: lists the folder anew each time it is chosen.
+    func show(_ folder: ClipboardHistoryRecentFolder) {
+        finderFolder = folder.id
+        finderListing = nil
+        finderFocus = nil
+        ClipboardHistoryRecentFolders.shared.listing(of: folder) { [weak self] listing in
+            guard let self, self.finderFolder == folder.id else { return }
+            self.finderListing = listing
+        }
+    }
+
+    /// The folder's files whose names match the search.
+    var finderFiles: [ClipboardHistoryRecentFile] {
+        guard case .files(let files)? = finderListing else { return [] }
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty ? files : files.filter { $0.name.localizedStandardContains(query) }
+    }
+
+    var selectedFinderFile: ClipboardHistoryRecentFile? {
+        let files = finderFiles
+        return files.first { $0.url == finderFocus } ?? files.first
+    }
+
+    func selectFinderFile(_ url: URL) {
+        finderFocus = url
+    }
+
+    func moveFinder(_ step: Int) {
+        let files = finderFiles
+        guard !files.isEmpty else { return }
+        let current = files.firstIndex { $0.url == selectedFinderFile?.url } ?? 0
+        finderFocus = files[min(max(current + step, 0), files.count - 1)].url
     }
 
     /// The type and the character count when set, each shown as a chip.
@@ -643,7 +706,7 @@ final class ClipboardHistoryWindowModel: ObservableObject {
     func reset() {
         query = ""
         filter = .all
-        scope = .history
+        show(.history)
         lengthRange = ClipboardHistoryLengthRange()
         lengthField = nil
         characterCounts = ClipboardHistoryCharacterCounts()
@@ -680,6 +743,7 @@ struct ClipboardHistoryWindowView: View {
     let showActions: () -> Void
     let runCommand: (ClipboardHistoryCommand) -> Void
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var recentFolders = ClipboardHistoryRecentFolders.shared
     @FocusState private var searchFocused: Bool
     @FocusState private var nameFocused: Bool
     @FocusState private var lengthFocus: ClipboardHistoryLengthField?
@@ -935,10 +999,18 @@ struct ClipboardHistoryWindowView: View {
     private var chips: some View {
         HStack(spacing: 6) {
             ForEach(ClipboardHistoryScope.allCases, id: \.self) { scope in
-                ClipboardHistoryChip(title: scope.title(s), symbol: scope.symbol, isOn: model.scope == scope) {
-                    model.scope = scope
+                ClipboardHistoryChip(title: scope.title(s), symbol: scope.symbol,
+                                     isOn: model.finderFolder == nil && model.scope == scope) {
+                    model.show(scope)
                     searchFocused = true
                 }
+            }
+            ForEach(recentFolders.folders) { folder in
+                ClipboardHistoryChip(title: folder.name, symbol: "folder", isOn: model.finderFolder == folder.id) {
+                    model.show(folder)
+                    searchFocused = true
+                }
+                .help((folder.path as NSString).abbreviatingWithTildeInPath)
             }
             let active = model.activeFilters
             if !active.isEmpty {
@@ -1009,7 +1081,9 @@ struct ClipboardHistoryWindowView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let problem = service.storeProblem {
+        if model.finderFolder != nil {
+            finderContent
+        } else if let problem = service.storeProblem {
             ClipboardHistoryProblemView(problem: problem, fileURL: service.storeProblemItemURL)
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1056,6 +1130,105 @@ struct ClipboardHistoryWindowView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+    }
+
+    /// A Finder folder's newest files, or why there are none to show.
+    @ViewBuilder
+    private var finderContent: some View {
+        switch model.finderListing {
+        case nil:
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .files?:
+            if let selected = model.selectedFinderFile {
+                HStack(spacing: 0) {
+                    if !model.isExpanded {
+                        finderList(model.finderFiles, selected: selected.url)
+                            .frame(width: ClipboardHistoryPlacement.listWidth)
+                    }
+                    ClipboardHistoryRecentFilePane(file: selected) {
+                        Button {
+                            service.chooseRecentFile(selected, .paste)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(pasteTitle(count: 1))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                ClipboardHistoryKeyCap(text: "↵")
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                    }
+                    .id(selected.url)
+                    .background(Color.primary.opacity(0.035),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08)))
+                    .padding(.leading, model.isExpanded ? 10 : 2)
+                    .padding([.top, .trailing, .bottom], 10)
+                }
+            } else {
+                finderNotice(symbol: "folder", ClipboardHistorySearch.searchTokens(for: model.query).isEmpty
+                             ? s.clipboardHistoryRecentFoldersEmpty : s.clipboardHistoryNoMatches)
+            }
+        case .noAccess(let path)?:
+            VStack(spacing: 10) {
+                finderNotice(symbol: "lock.shield",
+                             String(format: s.clipboardHistoryRecentFoldersNoAccessFormat,
+                                    (path as NSString).abbreviatingWithTildeInPath))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(s.clipboardHistoryScreenshotFolderOpenSettings) {
+                    Permissions.shared.openFilesAndFoldersSettings()
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .missing(let path)?:
+            finderNotice(symbol: "questionmark.folder",
+                         String(format: s.clipboardHistoryRecentFoldersMissingFormat,
+                                (path as NSString).abbreviatingWithTildeInPath))
+                .padding(24)
+        case .off?:
+            finderNotice(symbol: "folder", s.clipboardHistoryRecentFoldersOff)
+                .padding(24)
+        }
+    }
+
+    private func finderNotice(symbol: String, _ message: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 27, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func finderList(_ files: [ClipboardHistoryRecentFile], selected: URL) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(files) { file in
+                        ClipboardHistoryRecentFileRow(file: file, isSelected: file.url == selected, strings: s,
+                                                      select: { model.selectFinderFile(file.url) },
+                                                      paste: { service.chooseRecentFile(file, .paste) })
+                            .id(file.url)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
+            .onChange(of: selected) { _, url in proxy.scrollTo(url) }
         }
     }
 
@@ -1795,6 +1968,46 @@ private struct ClipboardHistoryRow: View {
             attributed[attributedRange].font = .system(size: 12.5, weight: .semibold)
         }
         return Text(attributed)
+    }
+}
+
+/// A Finder folder's file: its kind's icon, its name and when it was changed.
+private struct ClipboardHistoryRecentFileRow: View {
+    let file: ClipboardHistoryRecentFile
+    let isSelected: Bool
+    let strings: Strings
+    let select: () -> Void
+    let paste: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 9) {
+            Image(nsImage: file.icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 22, height: 22)
+            Text(file.name)
+                .font(.system(size: 12.5))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ClipboardHistoryAgeText(copiedAt: file.modified, strings: strings)
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(minHeight: 36)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isSelected ? Color.primary.opacity(0.12)
+                      : isHovered ? Color.primary.opacity(0.05) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .gesture(TapGesture(count: 2).onEnded(paste))
+        .simultaneousGesture(TapGesture().onEnded(select))
     }
 }
 
