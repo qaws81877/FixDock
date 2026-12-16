@@ -1186,6 +1186,13 @@ struct Strings {
     let clipboardHistoryRecentFoldersMissingFormat: String
     let clipboardHistoryRecentFoldersOff: String
     let clipboardHistoryRecentFoldersModified: String
+    let clipboardHistoryLinkPreviewToggle: String
+    let clipboardHistoryLinkPreviewCaption: String
+    let clipboardHistoryLinkPreviewConsentTitle: String
+    let clipboardHistoryLinkPreviewConsentReads: String
+    let clipboardHistoryLinkPreviewConsentStores: String
+    let clipboardHistoryLinkPreviewConsentSends: String
+    let clipboardHistoryLinkPreviewConsentConfirm: String
     let clipboardHistoryEdit: String
     let clipboardHistoryBeingEdited: String
     let clipboardHistoryEditedMark: String
@@ -2530,6 +2537,13 @@ struct Strings {
         clipboardHistoryRecentFoldersMissingFormat: "%@ is no longer there. Remove it in the clipboard history settings and add the folder again.",
         clipboardHistoryRecentFoldersOff: "This folder is no longer added.",
         clipboardHistoryRecentFoldersModified: "Modified",
+        clipboardHistoryLinkPreviewToggle: "Show link previews",
+        clipboardHistoryLinkPreviewCaption: "When you copy a secure web link (https), FixDock fetches the title and icon of that page and shows them in the clipboard history list and detail. Each link is fetched once and only the start of the page is read. Links to this Mac or your local network, http links and copies from apps clipboard history does not record are never fetched. Turning it off stops fetching at once; titles and icons already shown stay with their items until those are deleted.",
+        clipboardHistoryLinkPreviewConsentTitle: "Fetch the title and icon of links you copy?",
+        clipboardHistoryLinkPreviewConsentReads: "Each https link you copy while clipboard history records. FixDock requests that page from its website once and reads only its title and its icon (from the same website). Links to this Mac or your local network, http links and copies from apps clipboard history does not record are skipped.",
+        clipboardHistoryLinkPreviewConsentStores: "The title and a small icon, with the link's item in the clipboard history file on this Mac, deleted with the item. They are never searched, and the page itself is not kept.",
+        clipboardHistoryLinkPreviewConsentSends: "A request for the page, and for its icon, to the website the link points to. As when you open the link in a browser, that website sees your IP address, the time and the address you copied, with the header User-Agent: FixDock; no cookies are sent or kept. Nothing goes to FixDock's developer, feedback, diagnostics or a settings backup.",
+        clipboardHistoryLinkPreviewConsentConfirm: "Turn On",
         clipboardHistoryEdit: "Edit…",
         clipboardHistoryBeingEdited: "This item is open in the editor and can't be deleted. Close its editor first.",
         clipboardHistoryEditedMark: "Edited",

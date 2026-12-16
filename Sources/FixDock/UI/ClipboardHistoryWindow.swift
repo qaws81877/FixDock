@@ -1826,6 +1826,13 @@ private struct ClipboardHistoryRow: View {
                         highlighted(title)
                             .foregroundStyle(.secondary)
                     }
+                } else if let linkTitle = item.entry.linkPreview?.title {
+                    HStack(spacing: 6) {
+                        Text(linkTitle)
+                            .layoutPriority(1)
+                        highlighted(title)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     highlighted(title)
                 }
@@ -1901,8 +1908,14 @@ private struct ClipboardHistoryRow: View {
         item.entry.source.map { ClipboardHistorySourceApp.info(for: $0).icon }
     }
 
-    /// Text shows the app it was copied from; a picture, a file or a colour
-    /// keeps its own look and wears that app as a badge.
+    /// A link's page icon, once fetched ("Show link previews").
+    private var linkIcon: NSImage? {
+        item.entry.linkPreview?.icon.flatMap(NSImage.init(data:))
+    }
+
+    /// Text shows the app it was copied from; a picture, a file, a colour or
+    /// a link with its page icon keeps its own look and wears that app as a
+    /// badge.
     @ViewBuilder
     private var leading: some View {
         switch item.entry.content {
@@ -1921,6 +1934,14 @@ private struct ClipboardHistoryRow: View {
                     .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.15)))
                     .frame(width: 18, height: 18)
+                    .frame(width: 22, height: 22)
+                    .overlay(alignment: .bottomTrailing) { badge }
+            } else if let linkIcon {
+                Image(nsImage: linkIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     .frame(width: 22, height: 22)
                     .overlay(alignment: .bottomTrailing) { badge }
             } else if let sourceIcon {

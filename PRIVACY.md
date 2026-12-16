@@ -4,6 +4,8 @@ FixDock has no account, no analytics, no telemetry and no crash reporter. Its to
 
 FixDock uses the network for three things: checking its own GitHub releases for a newer version (and downloading it when you choose to install it), sending feedback when you press Send, and, while the barcode scanner receiver is on, accepting connections on your local network from a compatible iPhone scanner app you paired with this Mac.
 
+Link previews in clipboard history are a further use. They are off until you turn them on, and then fetch the title and icon of the https links you copy (see the section below).
+
 ## What the typing tools read
 
 Text snippets and the Korean/English auto-fix watch the keys you type in other apps, which is what the Accessibility permission is for. They hold the word being typed in memory to decide whether it is a snippet trigger or a word typed on the wrong layout, and forget it at the next space, click or app switch. Nothing typed is sent anywhere, and nothing is read while macOS has secure input on (password fields). The auto-fix judges with two word lists bundled in the app. The only typed words written to disk are the auto-fix's own two kinds, kept in `LayoutFix.json` in FixDock's container on this Mac with owner-only permissions: words you add to its word lists, and a word you undid with ⌘Z three times, which it then learns to leave alone. Fewer undos are counted in memory and forgotten when FixDock quits. Both can be removed on the auto-fix settings page, and a settings export carries the added words only.
@@ -54,6 +56,16 @@ The snippet library, if you turn it on, keeps its folders and texts in `SnippetL
 - **What is sent.** Nothing. Folder and file names never go into feedback, the diagnostics log or a settings backup.
 - **What is never done.** FixDock never opens, moves, renames, changes or deletes the files.
 
+## Link previews in clipboard history
+
+"Show link previews" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. While it is on and clipboard history records:
+
+- **What is requested.** For each secure web link (https) that you copy, that page, once, from its own website. FixDock reads only the start of the page (up to the end of its head, at most 256 KB) to find its title (the page's `og:title`, else its `<title>`) and its icon. Then at most one more request for the icon, only on the same website (the icon the page names, else `/favicon.ico`); an icon on another website is not fetched. Up to 3 redirects, each of which must again be https to a public address. Everything has to finish within 5 seconds. Each link is fetched once: a link that fails or holds nothing is not tried again, and copying the same link again does not fetch it again.
+- **What the website sees.** What it would see if you opened the link in a browser: your IP address, the time and the address you copied, with the header `User-Agent: FixDock`. No cookies are sent or kept, and nothing is cached.
+- **What is never fetched.** http links and other schemes, an address with a user name or password in it, links to this Mac (localhost) or to your local network (private and link-local addresses, `.local` names, names without a dot, names whose addresses are private), links copied from apps that clipboard history does not record, and copies clipboard history skips as sensitive. While the option is off, or clipboard history is off, FixDock makes no connection for it at all.
+- **What is kept.** The title (one line, at most 300 characters) and a small icon (a PNG of at most 64 pixels, at most 64 KB), beside the link's item in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions. They are never searched, since search reads the text only. The page itself is not kept. Editing the text drops them. Turning the option off stops fetching at once; titles and icons already fetched stay with their items and are deleted when the item is deleted (delete, retention, Clear, or ending temporary history). An older FixDock ignores the new optional key and still reads the file. The title and icon are shown in the clipboard history list (the title before the address, the icon in place of the source app's icon) and in the detail.
+- **What is sent.** Nothing elsewhere. The titles, icons and pages never go into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.
@@ -89,4 +101,4 @@ While the receiver is on, FixDock listens on your local network and announces it
 
 ## Copies that never check
 
-The developer build ("FixDock (Developer)"), ad-hoc and self-built copies, and copies signed by anyone else make no network request at all. A release copy outside `/Applications`, or one you cannot change, still checks and shows a new version, but its button opens the release page instead of installing.
+The developer build ("FixDock (Developer)"), ad-hoc and self-built copies, and copies signed by anyone else make no network request at all, except the link previews of clipboard history when you turn them on. A release copy outside `/Applications`, or one you cannot change, still checks and shows a new version, but its button opens the release page instead of installing.
