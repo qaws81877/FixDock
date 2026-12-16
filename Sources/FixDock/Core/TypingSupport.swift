@@ -535,6 +535,10 @@ struct TypingState {
     /// A notice owed this long is taken as lost: the periodic check reads the
     /// source in its place.
     static let noticeOverdue: TimeInterval = 2
+    /// When the person's switch, or a key that may be one, left the source
+    /// unknown; nil once a notice names it. A key that switches nothing (Fn,
+    /// Caps Lock held for its lock, an F-key no shortcut uses) sends none.
+    private var unknownSince: TimeInterval?
 
     /// Rule C9: the language the last finished word in this field ended in,
     /// until a click, an app change, a caret move or an edit of more than a
@@ -700,12 +704,16 @@ struct TypingState {
     }
 
     /// The periodic check, with the source macOS has now: a cached source
-    /// that names another one, or a hand-off's notice overdue, is read again
-    /// as a notice would read it. A cache still waiting for its notice (nil)
-    /// reads keys as stamped and is left alone. true: it was read again.
+    /// that names another one, or a notice overdue (a hand-off's or the
+    /// person's switch's), is read again as a notice would read it. A cache
+    /// still waiting for its notice (nil) reads keys as stamped and is left
+    /// alone until then: macOS 27 can stamp 2-Set's keys Latin, and they were
+    /// read so until the next switch. true: it was read again.
     mutating func recheckSource(_ live: TypedSource?, now: TimeInterval) -> Bool {
         if handedOff != nil {
             guard now - handedOffSince > Self.noticeOverdue else { return false }
+        } else if liveSource == nil {
+            guard let since = unknownSince, now - since > Self.noticeOverdue else { return false }
         } else {
             guard let cached = liveSource, cached != live else {
                 if let cached = liveSource, againstStamp >= Self.againstStampToTell, !toldInLine {
@@ -729,12 +737,13 @@ struct TypingState {
 
     /// The person switched the source: nothing a plan handed off is owed or
     /// stamped late, and the source is not known until its notice.
-    mutating func sourceSwitchedByPerson() {
+    mutating func sourceSwitchedByPerson(now: TimeInterval) {
         endAgainstStamp()
         firstAfterChange = .person
         handedOff = nil
         stampedLate = nil
         liveSource = nil
+        unknownSince = now
     }
 
     /// macOS's notice that the input source changed; `source` is the one it
@@ -744,6 +753,7 @@ struct TypingState {
         endAgainstStamp()
         if firstAfterChange == nil { firstAfterChange = .notice }
         liveSource = source
+        unknownSince = nil
         if source != stampedLate { stampedLate = nil }
         if let owed = handedOff {
             handedOff = nil
@@ -1168,7 +1178,7 @@ struct TypingGate {
                 state.sourceChanged()
                 return GateResponse()
             }
-            return GateResponse(commands: sourceMayChange())
+            return GateResponse(commands: sourceMayChange(now: now))
         case .physical:
             break
         }
@@ -1177,19 +1187,19 @@ struct TypingGate {
             // It may be the key that switches the source. Judged as before
             // for snippets; the layout fix lets go of the word.
             let response = judge(raw, ticket: nil, secureInput: secureInput, now: now)
-            state.sourceSwitchedByPerson()
+            state.sourceSwitchedByPerson(now: now)
             state.sourceChanged()
             return response
         }
         guard let current = hold else { return judge(raw, ticket: nil, secureInput: secureInput, now: now) }
         if Self.functionKeys.contains(raw.stroke.keyCode) {
             // Never held, and it may be the key that switches the source.
-            return GateResponse(commands: sourceMayChange())
+            return GateResponse(commands: sourceMayChange(now: now))
         }
         if raw.stroke.commandOrControl {
             // A command is not typing and must not arrive late, with its
             // modifier long released. What was typed before it goes first.
-            return judge(raw, ticket: nil, secureInput: secureInput, now: now, after: sourceMayChange())
+            return judge(raw, ticket: nil, secureInput: secureInput, now: now, after: sourceMayChange(now: now))
         }
         guard current.held.count < Self.heldLimit else {
             var response = GateResponse(commands: release())
@@ -1235,8 +1245,8 @@ struct TypingGate {
     /// pulse, Caps Lock, the Globe key) or has changed (the system's
     /// notice). The word being typed is no longer judged; held keys go
     /// ahead of the change.
-    mutating func sourceMayChange() -> [GateCommand] {
-        state.sourceSwitchedByPerson()
+    mutating func sourceMayChange(now: TimeInterval) -> [GateCommand] {
+        state.sourceSwitchedByPerson(now: now)
         state.sourceChanged()
         guard hold != nil else { return [] }
         state.interrupt()
