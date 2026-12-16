@@ -31,6 +31,15 @@ struct WhatsNew {
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.4.1", date: "2026-12-16",
+            english: [
+                "**Korean/English auto-fix:** a word typed in the wrong layout is no longer sometimes erased with nothing typed back. This happened in fields that show the erase late, such as a chat app's message box; FixDock now reads such a field again before it gives up.",
+            ],
+            korean: [
+                "**한/영 자동 교정:** 잘못된 자판으로 친 낱말을 지운 뒤 아무것도 다시 입력하지 않던 문제를 고쳤습니다. 채팅 앱 입력란처럼 지운 결과를 늦게 보여 주는 입력칸에서 생겼고, 이제 그런 입력칸은 포기하기 전에 다시 읽습니다.",
+            ]
+        ),
+        ChangelogEntry(
             version: "1.4.0", date: "2026-12-16",
             english: [
                 "**A new clipboard history window.** A chip row switches between all of the history and pinned items, each row shows the app it was copied from and how long ago, and the detail ends in a line with the app, the time and the size. ⌘K opens the actions with a search field: type part of a command's name to find it.",
