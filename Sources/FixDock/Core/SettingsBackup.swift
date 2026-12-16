@@ -69,6 +69,8 @@ enum SettingsBackup {
         DefaultsKey.selectedTextEditConsentAt,
         DefaultsKey.clipboardHistoryRecentFolders,
         DefaultsKey.clipboardHistoryRecentFoldersConsentAt,
+        DefaultsKey.clipboardHistoryLinkPreview,
+        DefaultsKey.clipboardHistoryLinkPreviewConsentAt,
         DefaultsKey.clipboardHistoryQuickCycle,
         DefaultsKey.clipboardHistoryQuickCycleConsentAt,
     ]

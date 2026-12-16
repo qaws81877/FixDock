@@ -130,6 +130,7 @@ final class ClipboardHistoryService: ObservableObject {
         syncImageText()
         syncScreenshotFolder()
         syncFormatting()
+        syncLinkPreview()
     }
 
     /// Main thread. Raises the live service's watermark past a FixDock write.
@@ -422,6 +423,46 @@ final class ClipboardHistoryService: ObservableObject {
         choose(current, .paste, formatting: formatting)
     }
 
+    // MARK: Link previews
+
+    static var linkPreviewGranted: Bool {
+        ConsentToggle.isGranted(key: DefaultsKey.clipboardHistoryLinkPreview,
+                                consentKey: DefaultsKey.clipboardHistoryLinkPreviewConsentAt)
+    }
+
+    /// Made while the option is granted and the history records, dropped
+    /// otherwise: while it is off no session exists and nothing is fetched.
+    /// Previews already kept stay with their entries.
+    private(set) var linkPreviewFetcher: LinkPreviewFetcher?
+    private var linkPreviewsInFlight: Set<UUID> = []
+
+    func syncLinkPreview() {
+        let fetches = Self.linkPreviewGranted && isRecording
+        if fetches, linkPreviewFetcher == nil {
+            linkPreviewFetcher = LinkPreviewFetcher()
+        } else if !fetches, let fetcher = linkPreviewFetcher {
+            fetcher.invalidate()
+            linkPreviewFetcher = nil
+            linkPreviewsInFlight.removeAll()
+        }
+    }
+
+    /// A link just recorded, once: an entry that has a preview (an empty one
+    /// too) or a fetch under way is left alone.
+    private func fetchLinkPreview(for text: String) {
+        guard let fetcher = linkPreviewFetcher, ClipboardHistoryClassifier.kind(ofText: text) == .link,
+              let url = LinkPreviewPolicy.url(forLink: text),
+              let entry = entries.first(where: { $0.text == text }), entry.linkPreview == nil,
+              linkPreviewsInFlight.insert(entry.id).inserted else { return }
+        let id = entry.id
+        fetcher.fetch(url) { [weak self, weak fetcher] preview in
+            guard let self, let fetcher, self.linkPreviewFetcher === fetcher else { return }
+            self.linkPreviewsInFlight.remove(id)
+            guard let preview else { return }
+            self.mutate { $0.setLinkPreview(preview, for: id, link: text) }
+        }
+    }
+
     // MARK: Screenshot folder
 
     /// Shown as the source of a collected screenshot: the Screenshot app.
@@ -609,7 +650,11 @@ final class ClipboardHistoryService: ObservableObject {
         store.record(capture, source: source, now: observedAt)
         let now = Date()
         store.mutate { $0.applyRetention(policy, now: now) }
-        if case .image = capture { scheduleImageText() }
+        switch capture {
+        case .image: scheduleImageText()
+        case .text(let text, _): fetchLinkPreview(for: text)
+        case .files: break
+        }
     }
 
     private func recordImage(_ bytes: Data, source: String?, observedAt: Date) {

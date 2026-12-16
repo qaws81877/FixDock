@@ -379,7 +379,7 @@ def main():
         )
 
     for needle, allowed in (
-        ("URLSession", ["Services/FeedbackTransport.swift", "Services/UpdateTransport.swift"]),
+        ("URLSession", ["Services/FeedbackTransport.swift", "Services/LinkPreviewFetch.swift", "Services/UpdateTransport.swift"]),
         ("feedbackRelayURL", ["Core/AppInfo.swift", "Services/FeedbackTransport.swift"]),
         ("RENAME_SWAP", ["Services/Relauncher.swift"]),
         ("FIXDOCK_LOCAL_FEED", ["Services/UpdateTransport.swift"]),

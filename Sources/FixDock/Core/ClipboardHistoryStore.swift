@@ -234,6 +234,54 @@ struct ClipboardTextFormatting: Equatable {
     fileprivate var stored: Stored { Stored(v: Self.version, rtf: rtf, html: html) }
 }
 
+/// A link's title and icon, fetched from its page while "Show link previews"
+/// is on (D-003). Stored as an optional `linkPreview` object with its own
+/// version inside the version 2 envelope, like `formatting`: an older FixDock
+/// ignores the key, and this one reads an object it does not understand as
+/// not fetched. A fetch that found nothing, failed or was refused keeps an
+/// empty one, so each link is fetched once. Never searched: the search reads
+/// an entry's text only.
+struct ClipboardLinkPreview: Equatable {
+    /// One line.
+    let title: String?
+    /// PNG, at most `maxIconBytes`.
+    let icon: Data?
+
+    static let version = 1
+    static let maxTitleCharacters = 300
+    static let maxIconBytes = 64 * 1_024
+    static let empty = ClipboardLinkPreview(title: nil, icon: nil)
+
+    /// The title as one line without the surrounding space, at most
+    /// `maxTitleCharacters`; an icon over `maxIconBytes` is not kept.
+    init(title: String?, icon: Data?) {
+        let line = title.map { $0.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ") }
+        self.title = line.flatMap { $0.isEmpty ? nil : String($0.prefix(Self.maxTitleCharacters)) }
+        self.icon = icon.flatMap { !$0.isEmpty && $0.count <= Self.maxIconBytes ? $0 : nil }
+    }
+
+    var isEmpty: Bool { title == nil && icon == nil }
+
+    /// What it takes in the file, where JSON writes the icon as base64.
+    fileprivate var storedBytes: Int { (title?.utf8.count ?? 0) + ((icon?.count ?? 0) + 2) / 3 * 4 }
+
+    fileprivate struct Stored: Codable {
+        let v: Int
+        var title: String?
+        var icon: Data?
+    }
+
+    /// Nil for anything but this version's shape.
+    fileprivate init?(_ stored: Stored) {
+        // A loose bound in bytes, so loading never walks a long string.
+        guard stored.v == Self.version, (stored.title?.utf8.count ?? 0) <= Self.maxTitleCharacters * 4,
+              (stored.icon?.count ?? 0) <= Self.maxIconBytes else { return nil }
+        self.init(title: stored.title, icon: stored.icon)
+    }
+
+    fileprivate var stored: Stored { Stored(v: Self.version, title: title, icon: icon) }
+}
+
 /// Why an edit was not kept. `saved` and `unchanged` keep the editor's text.
 enum ClipboardHistoryEditOutcome: Equatable {
     case saved
@@ -276,6 +324,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     /// Text only: the RTF and HTML it was copied with; nil for a plain copy,
     /// or while "Keep formatting" was off. An edit drops it.
     fileprivate(set) var formatting: ClipboardTextFormatting?
+    /// Links only: the page's title and icon; nil until fetched (or while
+    /// "Show link previews" is off). An edit drops it.
+    fileprivate(set) var linkPreview: ClipboardLinkPreview?
 
     var isPinned: Bool { pinnedAt != nil }
 
@@ -322,7 +373,8 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
 
     fileprivate init(id: UUID, content: ClipboardHistoryContent, copiedAt: Date, pinnedAt: Date?, source: String?,
                      imageText: ClipboardImageText? = nil, original: ClipboardTextOriginal? = nil,
-                     imageOriginal: ClipboardImageOriginal? = nil, formatting: ClipboardTextFormatting? = nil) {
+                     imageOriginal: ClipboardImageOriginal? = nil, formatting: ClipboardTextFormatting? = nil,
+                     linkPreview: ClipboardLinkPreview? = nil) {
         self.id = id
         self.content = content
         self.copiedAt = copiedAt
@@ -333,13 +385,14 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         self.original = original
         self.imageOriginal = imageOriginal
         self.formatting = formatting
+        self.linkPreview = linkPreview
     }
 
     private enum Kind: String, Codable { case text, image, file }
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, text, image, file, copiedAt, pinnedAt, pinName, source, imageText, original, imageOriginal,
-             formatting
+             formatting, linkPreview
     }
 
     init(from decoder: Decoder) throws {
@@ -396,6 +449,13 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         } else {
             formatting = nil
         }
+        // Leniently: a preview this build cannot read is not fetched yet.
+        if kind == .text,
+           let stored = try? container.decodeIfPresent(ClipboardLinkPreview.Stored.self, forKey: .linkPreview) {
+            linkPreview = ClipboardLinkPreview(stored)
+        } else {
+            linkPreview = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -427,6 +487,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         }
         if case .text = content, let formatting {
             try container.encode(formatting.stored, forKey: .formatting)
+        }
+        if case .text = content, let linkPreview {
+            try container.encode(linkPreview.stored, forKey: .linkPreview)
         }
     }
 }
@@ -548,7 +611,8 @@ struct ClipboardHistoryRecords: Equatable {
             entries.insert(ClipboardHistoryEntry(id: id, content: existing.content, copiedAt: now,
                                                  pinnedAt: nil, source: keptSource, imageText: existing.imageText,
                                                  original: existing.original, imageOriginal: existing.imageOriginal,
-                                                 formatting: formatting ?? existing.formatting),
+                                                 formatting: formatting ?? existing.formatting,
+                                                 linkPreview: existing.linkPreview),
                            at: unpinnedIndex(for: now))
             return
         }
@@ -695,10 +759,26 @@ struct ClipboardHistoryRecords: Equatable {
         return true
     }
 
+    /// A link preview lands on its entry while the entry still holds that
+    /// link and has none yet. A pin's preview must not push the pins past the
+    /// file, or the encoder would drop a pinned entry to fit; such a pin keeps
+    /// an empty one. False when no entry is waiting for it.
+    @discardableResult
+    mutating func setLinkPreview(_ preview: ClipboardLinkPreview, for id: UUID, link: String) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id && $0.text == link && $0.linkPreview == nil })
+        else { return false }
+        entries[index].linkPreview = preview
+        if entries[index].isPinned, !ClipboardHistoryStore.pinnedEntriesFit(entries) {
+            entries[index].linkPreview = .empty
+        }
+        return true
+    }
+
     /// The editor's text becomes the entry's, in place: its date, pin and
     /// source stay. The first edit keeps what was copied as the original;
     /// later ones keep that same original, and an edit back to it drops it.
-    /// The formatting it was copied with goes: it no longer fits the text.
+    /// The formatting it was copied with goes: it no longer fits the text,
+    /// and so does a link's preview.
     mutating func setEditedText(_ text: String, for id: UUID, now: Date) -> ClipboardHistoryEditOutcome {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return .missing }
         guard case .text(let current) = entries[index].content else { return .notText }
@@ -709,6 +789,7 @@ struct ClipboardHistoryRecords: Equatable {
         next[index].content = .text(text)
         next[index].original = text == original ? nil : ClipboardTextOriginal(text: original, editedAt: now)
         next[index].formatting = nil
+        next[index].linkPreview = nil
         if next[index].isPinned, !ClipboardHistoryStore.pinnedEntriesFit(next) { return .pinsFull }
         entries = next
         return .saved
@@ -806,6 +887,7 @@ struct ClipboardHistoryRecords: Equatable {
         switch entry.content {
         case .text(let text):
             return text.utf8.count + (entry.original?.storedBytes ?? 0) + (entry.formatting?.storedBytes ?? 0)
+                + (entry.linkPreview?.storedBytes ?? 0)
         case .file(let file): return file.path.utf8.count
         case .image: return 0
         }
@@ -1294,7 +1376,7 @@ final class ClipboardHistoryStore {
             switch entry.content {
             case .text(let text):
                 return total + 512 + text.utf8.count + (entry.original?.storedBytes ?? 0)
-                    + (entry.formatting?.storedBytes ?? 0)
+                    + (entry.formatting?.storedBytes ?? 0) + (entry.linkPreview?.storedBytes ?? 0)
             case .file(let file): return total + 512 + file.path.utf8.count
             case .image: return total + (entry.imageOriginal == nil ? 512 : 1_024) + (entry.imageText?.storedBytes ?? 0)
             }

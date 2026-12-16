@@ -141,6 +141,11 @@ enum DefaultsKey {
     /// consent sheet was confirmed.
     static let clipboardHistoryRecentFolders = "clipboardHistoryRecentFolders"
     static let clipboardHistoryRecentFoldersConsentAt = "clipboardHistoryRecentFoldersConsentAt"
+    /// Link previews (off by default): a copied https link gets its page's
+    /// title and icon from the network. It counts as on only beside the date
+    /// its consent sheet was confirmed.
+    static let clipboardHistoryLinkPreview = "clipboardHistoryLinkPreview"
+    static let clipboardHistoryLinkPreviewConsentAt = "clipboardHistoryLinkPreviewConsentAt"
     /// Quick cycle paste (off by default): holding the history shortcut until
     /// it repeats cycles through the history, and letting go pastes. It counts
     /// as on only beside the date its consent sheet was confirmed.
