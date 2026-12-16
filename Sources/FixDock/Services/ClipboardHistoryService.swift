@@ -28,6 +28,9 @@ final class ClipboardHistoryService: ObservableObject {
     /// Text in images: consented to, switched on, and the history recording.
     @Published private(set) var readsImageText = false
 
+    /// Keep formatting: consented to, switched on, and the history recording.
+    @Published private(set) var keepsFormatting = false
+
     /// Add new screenshots: whether the screenshot folder is watched, or why not.
     @Published private(set) var screenshotFolderState = ClipboardHistoryScreenshotFolderState.off
 
@@ -126,6 +129,7 @@ final class ClipboardHistoryService: ObservableObject {
         hotkeys.sync()
         syncImageText()
         syncScreenshotFolder()
+        syncFormatting()
     }
 
     /// Main thread. Raises the live service's watermark past a FixDock write.
@@ -191,6 +195,7 @@ final class ClipboardHistoryService: ObservableObject {
     func perform(_ action: ClipboardHistoryAction, on item: ClipboardHistoryItem) {
         switch action {
         case .paste: choose(item.entry, .paste)
+        case .pasteFormatted: pasteFormatted(item.entry)
         case .copyOnly: choose(item.entry, .copyOnly)
         case .edit: edit(item.entry)
         case .editColor:
@@ -217,7 +222,8 @@ final class ClipboardHistoryService: ObservableObject {
         case .copyOnly: chooseSeveral(entries, .copyOnly)
         case .togglePin: togglePins(entries)
         case .delete: remove(Set(entries.map(\.id)))
-        case .edit, .editColor, .swapLayout, .namePin, .movePinUp, .movePinDown, .showInFinder: return
+        case .pasteFormatted, .edit, .editColor, .swapLayout, .namePin, .movePinUp, .movePinDown, .showInFinder:
+            return
         }
     }
 
@@ -391,6 +397,29 @@ final class ClipboardHistoryService: ObservableObject {
                 }
             }
         }
+    }
+
+    // MARK: Formatting
+
+    static var formattingGranted: Bool {
+        ConsentToggle.isGranted(key: DefaultsKey.clipboardHistoryFormatting,
+                                consentKey: DefaultsKey.clipboardHistoryFormattingConsentAt)
+    }
+
+    /// New copies keep their formatting while the option is granted and the
+    /// history records. Turning it off keeps what was kept: it goes with its
+    /// entry.
+    func syncFormatting() {
+        let keeps = Self.formattingGranted && isRecording
+        if keepsFormatting != keeps { keepsFormatting = keeps }
+    }
+
+    /// The text with the RTF and HTML it was copied with, pasted as Return
+    /// pastes. Beeps for a text without formatting.
+    private func pasteFormatted(_ entry: ClipboardHistoryEntry) {
+        guard let current = entries.first(where: { $0.id == entry.id }), let formatting = current.formatting
+        else { return NSSound.beep() }
+        choose(current, .paste, formatting: formatting)
     }
 
     // MARK: Screenshot folder
@@ -647,8 +676,10 @@ final class ClipboardHistoryService: ObservableObject {
         // the keys: a copy made before it opened came from the app behind.
         let historyPanelIsKey = historyPanelClosing || window?.isKey == true
         let recordsMedia = recordsMedia
+        let readsFormatting = keepsFormatting
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired in
-            Self.readPasteboard(since: since, baseline: baseline, recordsMedia: recordsMedia, isExpired: isExpired)
+            Self.readPasteboard(since: since, baseline: baseline, recordsMedia: recordsMedia,
+                                readsFormatting: readsFormatting, isExpired: isExpired)
         }, then: { [weak self] read in
             guard let self else { return }
             guard let read else {
@@ -678,11 +709,12 @@ final class ClipboardHistoryService: ObservableObject {
                                                             ownBundleID: Bundle.main.bundleIdentifier),
                   !source.fromHistoryPanel, !source.excluded else { return }
             switch read {
-            case .text(_, let plain, let webURL, _):
+            case .text(_, let plain, let webURL, let formatting, _):
                 guard let text = ClipboardHistoryCapturePolicy.recordedText(plain: plain, webURL: webURL,
                                                                            cleanLink: Self.cleanerRule)
                 else { return }
-                self.record(.text(text), source: source.bundleID, observedAt: observedAt)
+                let kept = ClipboardHistoryCapturePolicy.recordedFormatting(formatting, plain: plain, recorded: text)
+                self.record(.text(text, formatting: kept), source: source.bundleID, observedAt: observedAt)
             case .files(_, let refs, _):
                 guard self.recordsMedia, !refs.isEmpty else { return }
                 self.record(.files(refs), source: source.bundleID, observedAt: observedAt)
@@ -697,7 +729,7 @@ final class ClipboardHistoryService: ObservableObject {
         })
     }
 
-    private static func readPasteboard(since: Int, baseline: Bool, recordsMedia: Bool,
+    private static func readPasteboard(since: Int, baseline: Bool, recordsMedia: Bool, readsFormatting: Bool,
                                        isExpired: () -> Bool) -> ClipboardHistoryRead? {
         let pasteboard = NSPasteboard.general
         let changeCount = pasteboard.changeCount
@@ -735,8 +767,9 @@ final class ClipboardHistoryService: ObservableObject {
         case .text:
             let plain = pasteboard.string(forType: .string)
             let webURL = webURLString(from: pasteboard)
+            let formatting = readsFormatting ? ClipboardTextFormatting(pasteboard: pasteboard) : nil
             guard !isExpired() else { return nil }
-            return .text(changeCount: changeCount, plain: plain, webURL: webURL, origin: origin)
+            return .text(changeCount: changeCount, plain: plain, webURL: webURL, formatting: formatting, origin: origin)
         case .skip(let skip):
             return .skipped(changeCount: changeCount, skip, origin: origin)
         case .files:
@@ -793,26 +826,28 @@ final class ClipboardHistoryService: ObservableObject {
     /// Return or Command-Return. The window leaves at once; the paste waits
     /// for the write, or it would paste whatever was on the clipboard before.
     /// `writing` replaces what goes on the pasteboard; the entry stays as copied.
+    /// `formatting` goes with a text written alone.
     private func choose(_ entry: ClipboardHistoryEntry, _ how: ClipboardHistoryChoice,
-                        writing content: ClipboardHistoryContent? = nil) {
-        choose([entry], how, writing: [content ?? entry.content])
+                        writing content: ClipboardHistoryContent? = nil, formatting: ClipboardTextFormatting? = nil) {
+        choose([entry], how, writing: [content ?? entry.content], formatting: formatting)
     }
 
     /// `contents` go on the pasteboard in one write; every entry counts as
     /// just copied, the first one picked on top.
     private func choose(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice,
-                        writing contents: [ClipboardHistoryContent]) {
+                        writing contents: [ClipboardHistoryContent], formatting: ClipboardTextFormatting? = nil) {
         let target = pasteTarget
         pasteTarget = nil
         hideWindow()
-        choose(entries, how, writing: contents, into: target)
+        choose(entries, how, writing: contents, formatting: formatting, into: target)
     }
 
     /// `target` is the app a paste goes to; nil copies only.
     private func choose(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice,
-                        writing contents: [ClipboardHistoryContent], into target: NSRunningApplication?) {
+                        writing contents: [ClipboardHistoryContent], formatting: ClipboardTextFormatting? = nil,
+                        into target: NSRunningApplication?) {
         pasteRun &+= 1
-        write(contents) { [weak self] outcome in
+        write(contents, formatting: formatting) { [weak self] outcome in
             guard let self else { return }
             let changeCount: Int
             switch outcome {
@@ -1102,21 +1137,23 @@ final class ClipboardHistoryService: ObservableObject {
 
     private enum WritePayload {
         case text(String)
+        case formattedText(String, ClipboardTextFormatting)
         case data(Data, NSPasteboard.PasteboardType, tiff: Data?)
         case file(URL)
         /// One pasteboard item each.
         case several([WritePayload])
     }
 
-    /// Gone when any of `contents` is.
-    private func write(_ contents: [ClipboardHistoryContent], completion: @escaping (WriteOutcome?) -> Void) {
+    /// Gone when any of `contents` is. `formatting` goes with a text written alone.
+    private func write(_ contents: [ClipboardHistoryContent], formatting: ClipboardTextFormatting? = nil,
+                       completion: @escaping (WriteOutcome?) -> Void) {
         guard !writeInFlight else {
             completion(nil)
             return
         }
         writeInFlight = true
         if contents.count == 1, case .text(let text) = contents[0] {
-            writeToPasteboard(.text(text), completion: completion)
+            writeToPasteboard(formatting.map { .formattedText(text, $0) } ?? .text(text), completion: completion)
             return
         }
         let locator = store.imageLocator
@@ -1164,6 +1201,9 @@ final class ClipboardHistoryService: ObservableObject {
             case .text(let text):
                 pasteboard.declareAppSource()
                 written = pasteboard.setString(text, forType: .string)
+            case .formattedText(let text, let formatting):
+                pasteboard.declareAppSource()
+                written = formatting.write(text, to: pasteboard)
             case .data(let bytes, let type, let tiff):
                 pasteboard.declareAppSource()
                 written = pasteboard.setData(bytes, forType: type)
@@ -1197,7 +1237,7 @@ final class ClipboardHistoryService: ObservableObject {
             return item
         case .file(let url):
             return url as NSURL
-        case .several:
+        case .formattedText, .several:
             return nil
         }
     }
@@ -1272,5 +1312,22 @@ final class ClipboardHistoryService: ObservableObject {
         let pointer = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
         ScreenshotToastController.shared.show(text: text, on: screen)
+    }
+}
+
+extension ClipboardTextFormatting {
+    /// The RTF and HTML on the pasteboard, within `maxBytes`.
+    init?(pasteboard: NSPasteboard) {
+        self.init(rtf: pasteboard.data(forType: .rtf), html: pasteboard.data(forType: .html))
+    }
+
+    /// Adds the plain text and this formatting to the pasteboard's item,
+    /// after `clearContents`: an app takes the richest it reads, and the
+    /// plain text where it reads none.
+    func write(_ text: String, to pasteboard: NSPasteboard) -> Bool {
+        var written = pasteboard.setString(text, forType: .string)
+        if let rtf { written = pasteboard.setData(rtf, forType: .rtf) && written }
+        if let html { written = pasteboard.setData(html, forType: .html) && written }
+        return written
     }
 }

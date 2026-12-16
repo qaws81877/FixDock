@@ -180,6 +180,7 @@ extension ClipboardHistoryAction {
     func title(for entry: ClipboardHistoryEntry, _ s: Strings) -> String {
         switch self {
         case .paste: return s.clipboardHistoryPaste
+        case .pasteFormatted: return s.clipboardHistoryPasteFormatted
         case .copyOnly: return s.clipboardHistoryCopy
         case .edit: return s.clipboardHistoryEdit
         case .editColor: return s.clipboardHistoryEditColor
@@ -203,7 +204,7 @@ extension ClipboardHistoryAction {
             return String(format: items.contains { !$0.entry.isPinned } ? s.clipboardHistoryPinSeveralFormat
                           : s.clipboardHistoryUnpinSeveralFormat, count)
         case .delete: return String(format: s.clipboardHistoryDeleteSeveralFormat, count)
-        case .edit, .editColor, .swapLayout, .namePin, .movePinUp, .movePinDown, .showInFinder:
+        case .pasteFormatted, .edit, .editColor, .swapLayout, .namePin, .movePinUp, .movePinDown, .showInFinder:
             return items.first.map { title(for: $0.entry, s) } ?? ""
         }
     }
@@ -217,7 +218,7 @@ extension ClipboardHistoryAction {
         case .namePin: return ("r", [.command])
         case .movePinUp: return (String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.option, .command])
         case .movePinDown: return (String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.option, .command])
-        case .editColor, .swapLayout, .showInFinder: return nil
+        case .pasteFormatted, .editColor, .swapLayout, .showInFinder: return nil
         case .delete: return ("\u{8}", [.command])
         }
     }
@@ -238,6 +239,9 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
     let copyImageText: () -> Void
     /// A colour's Edit Colour, with the text shown (the edit or the original).
     let editColor: (String) -> Void
+    /// Keep formatting is on: a text says whether it kept its formatting.
+    let keepsFormatting: Bool
+    let pasteFormatted: () -> Void
     @ViewBuilder let accessory: () -> Accessory
     @ObservedObject private var l10n = L10n.shared
     @State private var file: (id: UUID, facts: ClipboardHistoryFileFacts?)?
@@ -349,6 +353,9 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
                     originalPicker
                 }
                 textPreview(text)
+                if keepsFormatting || item.entry.formatting != nil {
+                    formattingLine
+                }
             }
         }
     }
@@ -394,6 +401,22 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Whether the text kept the formatting it was copied with, and its paste.
+    private var formattingLine: some View {
+        HStack(spacing: 8) {
+            Label(item.entry.formatting == nil ? s.clipboardHistoryFormattingNone : s.clipboardHistoryFormattingKept,
+                  systemImage: "textformat")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button(action: pasteFormatted) {
+                Label(s.clipboardHistoryPasteFormatted, systemImage: "doc.richtext")
+            }
+            .controlSize(.small)
+            .disabled(item.entry.formatting == nil)
+        }
     }
 
     /// What was read from the picture: still reading, nothing found, could

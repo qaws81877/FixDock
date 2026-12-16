@@ -124,6 +124,11 @@ enum DefaultsKey {
     /// Developer runs only, read from the launch arguments: watch this
     /// folder instead of the screenshot folder.
     static let clipboardHistoryScreenshotFolderOverride = "clipboardHistoryScreenshotFolderOverride"
+    /// Keep formatting (off by default): a copied text keeps the RTF and HTML
+    /// it came with, for Paste with Original Formatting. It counts as on only
+    /// beside the date its consent sheet was confirmed.
+    static let clipboardHistoryFormatting = "clipboardHistoryFormatting"
+    static let clipboardHistoryFormattingConsentAt = "clipboardHistoryFormattingConsentAt"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"
