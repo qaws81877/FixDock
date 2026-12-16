@@ -113,7 +113,8 @@ final class ClipboardHistoryWindow {
             for action in ClipboardHistoryAction.allCases where action.applies(to: selected.entry) {
                 commands.append(ClipboardHistoryCommand(title: action.title(for: selected.entry, s),
                                                         run: .entry(action, selected),
-                                                        startsGroup: action == .delete || action == .showInFinder))
+                                                        startsGroup: action == .delete || action == .showInFinder,
+                                                        isEnabled: action.isEnabled(for: selected.entry)))
             }
         }
         commands.append(ClipboardHistoryCommand(
@@ -123,6 +124,7 @@ final class ClipboardHistoryWindow {
     }
 
     private func run(_ command: ClipboardHistoryCommand) {
+        guard command.isEnabled else { return NSSound.beep() }
         model.commands = nil
         // After the actions have closed, as a menu item ran, so the temporary
         // history's questions are not under them.
@@ -1022,7 +1024,9 @@ struct ClipboardHistoryWindowView: View {
                     }
                     ClipboardHistoryPreviewPane(item: selected, media: media, readsImageText: service.readsImageText,
                                                 copyImageText: { service.copyImageText(of: selected.entry) },
-                                                editColor: { service.editColor(text: $0) }) {
+                                                editColor: { service.editColor(text: $0) },
+                                                keepsFormatting: service.keepsFormatting,
+                                                pasteFormatted: { service.perform(.pasteFormatted, on: selected) }) {
                         pasteButton(picks)
                     }
                         .id(selected.id)
@@ -1401,9 +1405,12 @@ private struct ClipboardHistoryCommandPalette: View {
             }
             .font(.system(size: 13))
             .foregroundStyle(isHighlighted ? Color.white : Color.primary)
+            // A command that cannot run here is dimmed, and highlighted
+            // without the accent, as a menu shows a disabled item.
+            .opacity(command.isEnabled ? 1 : 0.4)
             .padding(.horizontal, 8)
             .frame(height: 24)
-            .background(isHighlighted ? Color.accentColor : Color.clear,
+            .background(isHighlighted ? (command.isEnabled ? Color.accentColor : Color.primary.opacity(0.4)) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -1711,6 +1718,7 @@ private struct ClipboardHistoryRow: View {
                     Button(action.title(for: item.entry, strings), role: action == .delete ? .destructive : nil) {
                         perform(action)
                     }
+                    .disabled(!action.isEnabled(for: item.entry))
                 }
             }
         }

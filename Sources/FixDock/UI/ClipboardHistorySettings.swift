@@ -136,6 +136,22 @@ struct ClipboardHistorySettings: View {
             }
 
             Section {
+                ConsentToggle(title: s.clipboardHistoryFormattingToggle,
+                              key: DefaultsKey.clipboardHistoryFormatting,
+                              consentKey: DefaultsKey.clipboardHistoryFormattingConsentAt,
+                              text: ConsentSheetText(title: s.clipboardHistoryFormattingConsentTitle,
+                                                     reads: s.clipboardHistoryFormattingConsentReads,
+                                                     stores: s.clipboardHistoryFormattingConsentStores,
+                                                     sends: s.clipboardHistoryFormattingConsentSends,
+                                                     confirm: s.clipboardHistoryFormattingConsentConfirm)) { _ in
+                    service.syncFormatting()
+                }
+                Text(s.clipboardHistoryFormattingCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 ConsentToggle(title: s.clipboardHistoryScreenshotFolderToggle,
                               key: DefaultsKey.clipboardHistoryScreenshotFolder,
                               consentKey: DefaultsKey.clipboardHistoryScreenshotFolderConsentAt,
