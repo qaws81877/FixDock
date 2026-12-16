@@ -7,11 +7,12 @@ import Carbon.HIToolbox
 import SwiftUI
 
 /// One hold of the history shortcut with quick cycle paste on (#185). The
-/// shortcut's Carbon hot key fires once when it goes down and again for each
-/// repeat while it is held. A hold whose key comes up before any repeat is a
-/// short press and opens the window as before; the first repeat starts the
-/// cycle on the first item, each further one moves to the next, round, and
-/// letting go of every key of the shortcut pastes the item shown.
+/// shortcut's Carbon hot key fires each time its key goes down, so pressing
+/// the key again while the modifier keys stay down is a further press. A
+/// hold whose keys all come up after one press is a short press and opens
+/// the window as before; the second press starts the cycle on the first
+/// item, each further one moves to the next, round, and letting go of every
+/// key of the shortcut pastes the item shown.
 struct ClipboardHistoryQuickCycleHold: Equatable {
     enum Outcome: Equatable {
         case wait
@@ -38,11 +39,10 @@ struct ClipboardHistoryQuickCycleHold: Equatable {
         presses += 1
     }
 
-    /// `keyDown`: the shortcut's key is down. `held`: it or any of the
-    /// shortcut's modifiers is.
-    func outcome(keyDown: Bool, held: Bool) -> Outcome {
-        guard isCycling else { return keyDown ? .wait : .openWindow }
-        return held ? .wait : .paste(current)
+    /// `held`: the shortcut's key or any of its modifiers is still down.
+    func outcome(held: Bool) -> Outcome {
+        guard !held else { return .wait }
+        return isCycling ? .paste(current) : .openWindow
     }
 
     /// The history window's list with no search: pinned items first, then by
@@ -124,9 +124,8 @@ final class ClipboardHistoryQuickCycle {
 
     private func check() {
         guard let hold, let code = CGKeyCode(exactly: shortcut.keyCode) else { return }
-        let keyDown = keyIsDown(code)
-        let held = keyDown || !heldFlags().intersection(Self.flags(shortcut.modifiers)).isEmpty
-        let outcome = hold.outcome(keyDown: keyDown, held: held)
+        let held = keyIsDown(code) || !heldFlags().intersection(Self.flags(shortcut.modifiers)).isEmpty
+        let outcome = hold.outcome(held: held)
         guard outcome != .wait else { return }
         let openWindow = openWindow
         let paste = paste

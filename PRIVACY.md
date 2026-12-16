@@ -70,7 +70,7 @@ The snippet library, if you turn it on, keeps its folders and texts in `SnippetL
 
 "Quick cycle paste" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. While it is on:
 
-- **What is read.** Only while the clipboard history shortcut is held, that shortcut's own key going down, repeating and coming up and the modifier keys coming up, through the Accessibility permission. Other keys are never recorded, and FixDock adds no event tap. When the switch is off nothing is watched at all.
+- **What is read.** Only while the clipboard history shortcut is held, that shortcut's own key going down and coming up and the modifier keys coming up, through the Accessibility permission. Other keys are never recorded, and FixDock adds no event tap. When the switch is off nothing is watched at all.
 - **What is kept.** Nothing.
 - **What is sent.** Nothing. Nothing goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
 
