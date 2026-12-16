@@ -45,6 +45,11 @@
     `driver/build/layoutfix-harness run --suite e2 --evidence evidence --switch-key F19`.
   - short (e2 with 3 repeats at 80 ms):
     `driver/build/layoutfix-harness run --suite short --evidence evidence --switch-key F19`.
+  - v3 (e2 plus `pro` on 2-Set and `qldnlxkr` on ABC, each ended with Space
+    and with Return): `driver/build/layoutfix-harness run --suite v3 --evidence evidence --switch-key F19`.
+    `--words pro,qldnlxkr` keeps only those words, for long repeats.
+  - The shipped build before a fix: add `--target public` with the
+    installed app running and the developer build stopped.
   - `selftest` posts nothing. Run it after editing the harness itself.
 - Stop on a failed preflight. Without `--switch-key`, a wrong input source
   stops the run and names the source to set.
@@ -86,7 +91,11 @@
   an intermittent bug.
 - Read the diagnostics log (read only) for lines like these, in this order:
   1. A line saying the fix gave up on a word, and why.
-  2. A line saying the fix stopped partway.
+  2. A line saying the fix stopped partway. A stop for `landing` comes
+     after a `landing read` line in counts: the caret and the length of
+     the text before it, before the erase and when the check gave up. A
+     length that never changed means the erase did not land; anything
+     else means the field showed it late or differently.
   3. A hand-off line: the source was asked for and did not arrive, with
      the outcome (timed out, another source, refused).
   4. Mode lines: the tool went between active, resting and off, and why.
@@ -163,3 +172,8 @@
   `tart list` shows only the base.
 - A guest is not the owner's Mac: another macOS version, a virtual keyboard,
   no real chat app. A guest pass narrows layer 3; it does not replace it.
+  Match the guest's macOS major version to the report's: how late a field
+  shows an erase can differ between versions.
+- A lock and unlock in the guest leaves the driver unable to read the
+  focused element until the guest restarts. Do lock tests last, or
+  restart the guest after them.

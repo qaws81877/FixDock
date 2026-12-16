@@ -72,6 +72,9 @@ struct SuitePlan: Equatable {
     var intervals: [Int]
     var fields: [String]
     var switchKey: UInt16?
+    var target = "dev"
+    /// Only the cases whose keys, without the end key, are one of these.
+    var words: [String]?
 }
 
 struct Parsed {
@@ -82,6 +85,8 @@ struct Parsed {
     var intervals: [Int]?
     var fields: [String]?
     var switchKey: UInt16?
+    var target: String?
+    var words: [String]?
     var stateDir: String?
     var error: String?
 }
@@ -108,13 +113,24 @@ enum Catalog {
         E2Case(keys: "gksrmfdlqslek ", expect: "한글입니다 ", source: SourceID.abc),
         E2Case(keys: "cary ", expect: "cary ", source: SourceID.hangul2),
     ]
+    static let v3: [E2Case] = {
+        let spaced = e2 + [
+            E2Case(keys: "pro ", expect: "pro ", source: SourceID.hangul2),
+            E2Case(keys: "qldnlxkr ", expect: "비위탁 ", source: SourceID.abc),
+        ]
+        let returned = spaced.map { item in
+            E2Case(keys: String(item.keys.dropLast()) + "\n", expect: String(item.expect.dropLast()) + "\n", source: item.source)
+        }
+        return spaced + returned
+    }()
+    static func cases(for suite: String) -> [E2Case] { suite == "v3" ? v3 : e2 }
     static let knownFields: Set<String> = ["textarea", "contenteditable", "slate", "textview", "textfield"]
 }
 
 let usage = """
 usage:
-  layoutfix-harness preflight [--suite e1|e2|short] [--state-dir DIR]
-  layoutfix-harness run --suite e1|e2|short --evidence DIR [--repeat N] [--intervals 30,80,150] [--fields a,b] [--switch-key F19] [--state-dir DIR]
+  layoutfix-harness preflight [--suite e1|e2|short|v3] [--target public|dev] [--state-dir DIR]
+  layoutfix-harness run --suite e1|e2|short|v3 --evidence DIR [--repeat N] [--intervals 30,80,150] [--fields a,b] [--switch-key F19] [--target public|dev] [--words pro,qldnlxkr] [--state-dir DIR]
   layoutfix-harness selftest
 """
 
@@ -157,6 +173,7 @@ func usCode(_ ch: Character) -> UInt16? {
     case "y": return UInt16(kVK_ANSI_Y)
     case "z": return UInt16(kVK_ANSI_Z)
     case " ": return UInt16(kVK_Space)
+    case "\n": return UInt16(kVK_Return)
     default: return nil
     }
 }
@@ -232,9 +249,13 @@ func keyPairs(_ text: String) -> [PostedKey]? {
 }
 
 /// A contenteditable field shows a trailing space as U+00A0, as it does for
-/// a person typing; that is the same text.
-func sameText(_ shown: String?, _ expected: String) -> Bool {
-    shown?.replacingOccurrences(of: "\u{00A0}", with: " ") == expected
+/// a person typing; that is the same text. A Return there starts a new block
+/// (a div), and the probe reads textContent, which holds no newline for it, so
+/// a trailing "\n" in the expectation is not part of what that field records.
+func sameText(_ shown: String?, _ expected: String, field: String? = nil) -> Bool {
+    var want = expected
+    if field == "contenteditable", want.hasSuffix("\n") { want.removeLast() }
+    return shown?.replacingOccurrences(of: "\u{00A0}", with: " ") == want
 }
 
 func decideGuard(_ facts: GuardFacts) -> GuardDecision {
@@ -344,14 +365,19 @@ struct RunningCounts {
     var dev: Int
 }
 
-func suiteBlock(_ suite: String?, _ running: RunningCounts) -> String? {
+func suiteBlock(_ suite: String?, _ running: RunningCounts, target: String = "dev") -> String? {
     guard let suite else { return nil }
     switch suite {
     case "e1":
         if running.installed != 0 || running.dev != 0 { return "e1 requires no FixDock" }
-    case "e2", "short":
-        if running.dev == 0 { return "e2 requires the dev build" }
-        if running.installed != 0 { return "e2 requires the installed app to be stopped" }
+    case "e2", "short", "v3":
+        if target == "public" {
+            if running.installed == 0 { return "\(suite) with --target public requires the installed app" }
+            if running.dev != 0 { return "\(suite) with --target public requires the dev build to be stopped" }
+        } else {
+            if running.dev == 0 { return "\(suite) requires the dev build" }
+            if running.installed != 0 { return "\(suite) requires the installed app to be stopped" }
+        }
     default:
         return "unknown suite"
     }
@@ -374,7 +400,7 @@ func defaults(for suite: String) -> (repeats: Int, intervals: [Int], fields: [St
     switch suite {
     case "e1":
         return (5, [], Catalog.e1Fields)
-    case "e2":
+    case "e2", "v3":
         return (20, [30, 80, 150], Catalog.e2Fields)
     case "short":
         return (3, [80], Catalog.e2Fields)
@@ -437,6 +463,14 @@ func parseArgs(_ args: [String]) -> Parsed {
                 return parsed
             }
             parsed.switchKey = code
+        case "--target":
+            guard let value = need(), value == "public" || value == "dev" else { parsed.error = "bad --target"; return parsed }
+            parsed.target = value
+        case "--words":
+            guard let value = need() else { parsed.error = "bad --words"; return parsed }
+            let words = value.split(separator: ",").map(String.init)
+            guard !words.isEmpty else { parsed.error = "bad --words"; return parsed }
+            parsed.words = words
         case "--state-dir":
             guard let value = need() else { parsed.error = "missing --state-dir"; return parsed }
             parsed.stateDir = value
@@ -473,21 +507,29 @@ func resolveRun(_ parsed: Parsed) -> PlanOutcome {
     if let intervals = parsed.intervals, (intervals.isEmpty || intervals.contains(where: { $0 < 1 })) {
         return .failure("bad --intervals")
     }
+    if let words = parsed.words {
+        let known = Set(Catalog.cases(for: suite).map { String($0.keys.dropLast()) })
+        guard words.allSatisfy(known.contains) else { return .failure("bad --words") }
+    }
     return .success(SuitePlan(
         suite: suite,
         repeats: parsed.repeats ?? base.repeats,
         intervals: suite == "e1" ? [] : (parsed.intervals ?? base.intervals),
         fields: parsed.fields ?? base.fields,
-        switchKey: parsed.switchKey
+        switchKey: parsed.switchKey,
+        target: parsed.target ?? "dev",
+        words: parsed.words
     ))
 }
 
-func devDiagnosticsLog() -> URL? {
+/// The diagnostics log of the build under test: the dev build, or the
+/// installed app with `--target public`.
+func diagnosticsLog(target: String = "dev") -> URL? {
     guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
         return nil
     }
     return base
-        .appendingPathComponent(BundleID.dev, isDirectory: true)
+        .appendingPathComponent(target == "public" ? BundleID.installed : BundleID.dev, isDirectory: true)
         .appendingPathComponent("diagnostics.log")
 }
 
@@ -518,6 +560,9 @@ func commandSelfTest() -> Int32 {
     checks.expect(keyCodes("dkssud ") == [2, 40, 1, 1, 32, 2, 49], "map dkssud")
     checks.expect(keyCodes("gksrmfdlqslek ") == [5, 40, 1, 15, 46, 3, 2, 37, 12, 1, 37, 14, 40, 49], "map gksrmfdlqslek")
     checks.expect(keyCodes("cary ") == [8, 0, 15, 16, 49], "map cary")
+    checks.expect(keyCodes("pro ") == [35, 15, 31, 49], "map pro")
+    checks.expect(keyCodes("qldnlxkr ") == [12, 37, 2, 45, 37, 7, 40, 15, 49], "map qldnlxkr")
+    checks.expect(keyCodes("\n") == [36], "map return")
     checks.expect(keyCodes("안녕") == nil, "map rejects hangul")
     checks.expect(keyCodes("dkssud ")?.count == 7, "map length dkssud")
 
@@ -600,6 +645,28 @@ func commandSelfTest() -> Int32 {
     } else {
         checks.expect(false, "short defaults")
     }
+    let v3 = resolveRun(parseArgs(["run", "--suite", "v3", "--evidence", "out"]))
+    if case .success(let plan) = v3 {
+        checks.expect(plan.repeats == 20 && plan.intervals == [30, 80, 150] && plan.fields == Catalog.e2Fields && plan.target == "dev", "v3 defaults")
+    } else {
+        checks.expect(false, "v3 defaults")
+    }
+    let v3Public = resolveRun(parseArgs(["run", "--suite", "v3", "--evidence", "out", "--target", "public"]))
+    if case .success(let plan) = v3Public {
+        checks.expect(plan.target == "public", "target public")
+    } else {
+        checks.expect(false, "target public")
+    }
+    checks.expect(parseArgs(["run", "--suite", "v3", "--target", "dev"]).target == "dev", "target dev parse")
+    checks.expect(parseArgs(["run", "--suite", "v3", "--target", "nope"]).error == "bad --target", "bad target parse")
+    checks.expect(parseArgs(["run", "--suite", "v3", "--target"]).error == "bad --target", "missing target value")
+    if case .success(let plan) = resolveRun(parseArgs(["run", "--suite", "v3", "--evidence", "out", "--words", "pro,qldnlxkr"])) {
+        checks.expect(plan.words == ["pro", "qldnlxkr"], "words parse")
+    } else {
+        checks.expect(false, "words parse")
+    }
+    checks.expect(resolveRun(parseArgs(["run", "--suite", "v3", "--evidence", "out", "--words", "nope"])).isFailure, "words unknown")
+    checks.expect(resolveRun(parseArgs(["run", "--suite", "e2", "--evidence", "out", "--words", "pro"])).isFailure, "words not in e2")
     let over = resolveRun(parseArgs(["run", "--suite", "e2", "--evidence", "out", "--repeat", "2", "--intervals", "40,90", "--fields", "slate,textview", "--switch-key", "F19"]))
     if case .success(let plan) = over {
         checks.expect(plan.repeats == 2 && plan.intervals == [40, 90] && plan.fields == ["slate", "textview"] && plan.switchKey == 80, "run overrides")
@@ -617,16 +684,31 @@ func commandSelfTest() -> Int32 {
     checks.expect(suiteBlock("e2", RunningCounts(installed: 0, dev: 1)) == nil, "e2 ready")
     checks.expect(suiteBlock("e2", RunningCounts(installed: 0, dev: 0)) != nil, "e2 needs dev")
     checks.expect(suiteBlock("short", RunningCounts(installed: 1, dev: 1)) != nil, "short blocks installed")
+    checks.expect(suiteBlock("v3", RunningCounts(installed: 0, dev: 1)) == nil, "v3 dev ready")
+    checks.expect(suiteBlock("v3", RunningCounts(installed: 1, dev: 0)) != nil, "v3 dev needs dev")
+    checks.expect(suiteBlock("v3", RunningCounts(installed: 1, dev: 0), target: "public") == nil, "v3 public ready")
+    checks.expect(suiteBlock("v3", RunningCounts(installed: 0, dev: 0), target: "public") != nil, "v3 public needs installed")
+    checks.expect(suiteBlock("v3", RunningCounts(installed: 1, dev: 1), target: "public") != nil, "v3 public blocks dev")
+    checks.expect(suiteBlock("e1", RunningCounts(installed: 1, dev: 0), target: "public") != nil, "e1 ignores target")
     checks.expect(probeAnswerOK(["app": "web", "pid": 4, "fields": [:]], expect: "web"), "probe ok")
     checks.expect(!probeAnswerOK(["app": "appkit", "pid": 4, "fields": [:]], expect: "web"), "probe app")
     checks.expect(flagValue("--state-dir", in: "9 /tmp/LayoutFixProbe --state-dir /tmp/state") == "/tmp/state", "state dir token")
     checks.expect(stateDirs(in: "a --state-dir /tmp/state\nb --state-dir=/tmp/other\n").count == 2, "state dir lines")
     checks.expect(Catalog.e2.map(\.expect) == ["안녕 ", "한글입니다 ", "cary "], "e2 expects")
     checks.expect(Catalog.e2.map(\.source) == [SourceID.abc, SourceID.abc, SourceID.hangul2], "e2 sources")
+    checks.expect(Catalog.v3.count == 10, "v3 count")
+    checks.expect(Catalog.v3.map(\.expect) == ["안녕 ", "한글입니다 ", "cary ", "pro ", "비위탁 ", "안녕\n", "한글입니다\n", "cary\n", "pro\n", "비위탁\n"], "v3 expects")
+    checks.expect(Catalog.v3.map(\.keys).suffix(5) == ["dkssud\n", "gksrmfdlqslek\n", "cary\n", "pro\n", "qldnlxkr\n"], "v3 return keys")
+    checks.expect(Catalog.v3[3].source == SourceID.hangul2 && Catalog.v3[4].source == SourceID.abc && Catalog.v3[8].source == SourceID.hangul2, "v3 sources")
+    checks.expect(Catalog.cases(for: "e2").count == 3 && Catalog.cases(for: "short").count == 3, "e2 catalog unchanged")
+    checks.expect(sameText("cary", "cary\n", field: "contenteditable") && !sameText("cary", "cary\n") && !sameText("cary", "cary\n", field: "textarea"), "return in contenteditable")
+    checks.expect(sameText("cary\n", "cary\n", field: "slate") && sameText("cary\n", "cary\n", field: "textview"), "return in other fields")
     checks.expect(SourceID.known == Set(["com.apple.keylayout.ABC", "com.apple.keylayout.US", "com.apple.inputmethod.Korean.2SetKorean"]), "known sources")
-    if let log = devDiagnosticsLog() {
+    if let log = diagnosticsLog() {
         checks.expect(log.lastPathComponent == "diagnostics.log", "diagnostics name")
         checks.expect(log.deletingLastPathComponent().lastPathComponent == BundleID.dev, "diagnostics container")
+        checks.expect(diagnosticsLog(target: "public")?.deletingLastPathComponent().lastPathComponent == BundleID.installed,
+                      "diagnostics container public")
     } else {
         checks.expect(false, "diagnostics url")
     }
@@ -1132,8 +1214,8 @@ func runE1(_ plan: SuitePlan, web: ProbeEndpoint, appkit: ProbeEndpoint, dir: UR
 }
 
 func runE2(_ plan: SuitePlan, web: ProbeEndpoint, appkit: ProbeEndpoint, dir: URL, log: RunLog) {
-    let diag = devDiagnosticsLog()
-    for item in Catalog.e2 {
+    let diag = diagnosticsLog(target: plan.target)
+    for item in Catalog.cases(for: plan.suite) where plan.words?.contains(String(item.keys.dropLast())) ?? true {
         guard let pairs = keyPairs(item.keys) else { continue }
         for interval in plan.intervals {
             for field in plan.fields {
@@ -1167,7 +1249,7 @@ func runE2(_ plan: SuitePlan, web: ProbeEndpoint, appkit: ProbeEndpoint, dir: UR
                     let after = diag.map(fileSize) ?? 0
                     let start = after >= before ? before : 0
                     let diagnostics = diag.map { readFrom($0, offset: start) } ?? ""
-                    let passed = sameText(payloadRead.text, item.expect)
+                    let passed = sameText(payloadRead.text, item.expect, field: field)
                     let variant = String(interval)
                     recordCase([
                         "suite": plan.suite, "field": field, "probe": probe.app, "variant": variant,
@@ -1210,7 +1292,7 @@ func commandRun(_ args: [String]) -> Int32 {
             installed: NSRunningApplication.runningApplications(withBundleIdentifier: BundleID.installed).count,
             dev: NSRunningApplication.runningApplications(withBundleIdentifier: BundleID.dev).count
         )
-        if let block = suiteBlock(plan.suite, running) {
+        if let block = suiteBlock(plan.suite, running, target: plan.target) {
             log.line("ABORT \(block)")
             abortProcess(3, block)
         }
@@ -1239,7 +1321,8 @@ func commandPreflight(_ args: [String]) -> Int32 {
         fputs("\(error)\n\(usage)\n", stderr)
         return 2
     }
-    if parsed.evidence != nil || parsed.repeats != nil || parsed.intervals != nil || parsed.fields != nil || parsed.switchKey != nil {
+    if parsed.evidence != nil || parsed.repeats != nil || parsed.intervals != nil || parsed.fields != nil || parsed.switchKey != nil
+        || parsed.words != nil {
         fputs("preflight does not take run flags\n\(usage)\n", stderr)
         return 2
     }
@@ -1247,6 +1330,7 @@ func commandPreflight(_ args: [String]) -> Int32 {
         fputs("unknown suite \(suite)\n", stderr)
         return 2
     }
+    let target = parsed.target ?? "dev"
     var failed = false
     func check(_ name: String, _ ok: Bool, _ detail: String = "") {
         let extra = detail.isEmpty ? "" : " \(detail)"
@@ -1260,9 +1344,10 @@ func commandPreflight(_ args: [String]) -> Int32 {
     let dev = NSRunningApplication.runningApplications(withBundleIdentifier: BundleID.dev)
     let running = RunningCounts(installed: installed.count, dev: dev.count)
     if let suite = parsed.suite {
-        check("installed-fixdock", suiteBlock(suite, running) == nil || running.installed == 0, running.installed == 0 ? "not-running" : "running")
-        check("dev-fixdock", suite == "e1" ? running.dev == 0 : running.dev > 0, running.dev == 0 ? "not-running" : "running")
-        check("suite", suiteBlock(suite, running) == nil, suite)
+        let onPublic = suite != "e1" && target == "public"
+        check("installed-fixdock", onPublic ? running.installed > 0 : (suiteBlock(suite, running, target: target) == nil || running.installed == 0), running.installed == 0 ? "not-running" : "running")
+        check("dev-fixdock", (suite == "e1" || onPublic) ? running.dev == 0 : running.dev > 0, running.dev == 0 ? "not-running" : "running")
+        check("suite", suiteBlock(suite, running, target: target) == nil, suite)
     } else {
         check("installed-fixdock", true, running.installed == 0 ? "not-running" : "running")
         check("dev-fixdock", true, running.dev == 0 ? "not-running" : "running")

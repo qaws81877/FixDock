@@ -41,6 +41,12 @@ short is e2 with 3 repeats and an 80 ms interval:
 
     driver/build/layoutfix-harness run --suite short --evidence evidence --switch-key F19
 
+v3 is e2 plus two more Space cases (`pro ` on 2-Set Korean, `qldnlxkr ` on ABC), each also run with Return in place of the final Space. Return is key code 36. A contenteditable field records a Return as a new block with no newline in its text, so its Return cases expect the text without the trailing newline; textarea, slate and textview record "\n". `--target public|dev` (default dev) picks the app under test: `public` needs the installed app (io.github.qaws81877.fixdock) running and the dev build stopped, and applies to e2, short and v3.
+
+    driver/build/layoutfix-harness run --suite v3 --evidence evidence --switch-key F19 --target public
+
+`--words pro,qldnlxkr` runs only the cases whose keys, without the end key, are listed, for long repeats of one word.
+
 `selftest` checks the key map, the focus guard, the summary, and argument parsing. It posts nothing and creates no tap.
 
 ## PASS

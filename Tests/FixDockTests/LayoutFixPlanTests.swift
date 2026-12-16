@@ -1162,6 +1162,25 @@ final class LayoutFixPlanTests: XCTestCase {
                "a selection of length 0: stopped")
     }
 
+    /// A Slate field read 40 ms after the erase still showed the word, and
+    /// showed it gone later (2026-12-16): the check reads again before it stops.
+    func testLandingCheckReadsALateFieldAgain() {
+        let expecting = LayoutFixPlanner.EraseExpect(shownBefore: "ㅔ개", removed: "ㅔ개", caretBefore: 2, selectBack: false)
+        let late = LayoutFixPlanner.FieldReread(caret: 2, textBeforeCaret: "ㅔ개", selectionLength: 0, selectedText: nil)
+        let gone = LayoutFixPlanner.FieldReread(caret: 1, textBeforeCaret: "\u{FEFF}", selectionLength: 0, selectedText: nil)
+        var check = LayoutFixPlanner.LandingCheck()
+        expect(check.next(LayoutFixPlanner.afterErase(late, expecting: expecting))
+               == .readAgain(after: LayoutFixPlanner.LandingCheck.rereadDelay), "a late field is read again")
+        expect(check.next(LayoutFixPlanner.afterErase(gone, expecting: expecting)) == .proceed,
+               "then the replacement follows")
+
+        var never = LayoutFixPlanner.LandingCheck()
+        for _ in 0..<LayoutFixPlanner.LandingCheck.rereads { _ = never.next(.stopped) }
+        expect(never.next(.stopped) == .stop, "a field that never shows the erase stops the plan")
+        var unreadable = LayoutFixPlanner.LandingCheck()
+        expect(unreadable.next(.unreadable) == .proceed, "an unreadable field does not withhold the replacement")
+    }
+
     func testEraseShape() {
         expect(LayoutFixPlanner.eraseShape(markedLength: 0, selectBackLength: 3) == .backspaces, "marked 0: backspaces")
         expect(LayoutFixPlanner.eraseShape(markedLength: 0, selectBackLength: nil) == .backspaces, "marked 0 and no length: backspaces")
