@@ -136,6 +136,11 @@ enum DefaultsKey {
     static let selectedTextEdit = "selectedTextEdit"
     static let selectedTextEditConsentAt = "selectedTextEditConsentAt"
     static let selectedTextEditShortcut = "selectedTextEditShortcut"
+    /// Quick cycle paste (off by default): holding the history shortcut until
+    /// it repeats cycles through the history, and letting go pastes. It counts
+    /// as on only beside the date its consent sheet was confirmed.
+    static let clipboardHistoryQuickCycle = "clipboardHistoryQuickCycle"
+    static let clipboardHistoryQuickCycleConsentAt = "clipboardHistoryQuickCycleConsentAt"
     /// Standardized paths the cleaner never removes.
     static let cleanerExceptions = "cleanerExceptions"
     static let mediaImageFormat = "mediaImageFormat"

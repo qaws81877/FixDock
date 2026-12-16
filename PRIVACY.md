@@ -45,6 +45,14 @@ The snippet library, if you turn it on, keeps its folders and texts in `SnippetL
 - **What is kept.** Nothing. The text is held in the editor window until you close it. Paste puts your edit in place of the selection through the clipboard and then puts back what the clipboard held; clipboard history does not record that paste. Copy puts your edit on the clipboard, where clipboard history records it like any copy while it is on.
 - **What is sent.** Nothing. The selected text never goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
 
+## Quick cycle paste
+
+"Quick cycle paste" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. While it is on:
+
+- **What is read.** Only while the clipboard history shortcut is held, that shortcut's own key going down, repeating and coming up and the modifier keys coming up, through the Accessibility permission. Other keys are never recorded, and FixDock adds no event tap. When the switch is off nothing is watched at all.
+- **What is kept.** Nothing.
+- **What is sent.** Nothing. Nothing goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.
