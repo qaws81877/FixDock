@@ -1177,6 +1177,25 @@ struct Strings {
     let clipboardHistoryFormattingConsentStores: String
     let clipboardHistoryFormattingConsentSends: String
     let clipboardHistoryFormattingConsentConfirm: String
+    let clipboardHistoryRecentFoldersToggle: String
+    let clipboardHistoryRecentFoldersCaption: String
+    let clipboardHistoryRecentFoldersConsentTitle: String
+    let clipboardHistoryRecentFoldersConsentReads: String
+    let clipboardHistoryRecentFoldersConsentStores: String
+    let clipboardHistoryRecentFoldersConsentSends: String
+    let clipboardHistoryRecentFoldersConsentConfirm: String
+    let clipboardHistoryRecentFoldersAdd: String
+    let clipboardHistoryRecentFoldersRemove: String
+    let clipboardHistoryRecentFoldersRefusedNotFolder: String
+    let clipboardHistoryRecentFoldersRefusedRemovable: String
+    let clipboardHistoryRecentFoldersRefusedNetwork: String
+    let clipboardHistoryRecentFoldersRefusedDuplicate: String
+    let clipboardHistoryRecentFoldersRefusedUnreadable: String
+    let clipboardHistoryRecentFoldersEmpty: String
+    let clipboardHistoryRecentFoldersNoAccessFormat: String
+    let clipboardHistoryRecentFoldersMissingFormat: String
+    let clipboardHistoryRecentFoldersOff: String
+    let clipboardHistoryRecentFoldersModified: String
     let clipboardHistoryEdit: String
     let clipboardHistoryBeingEdited: String
     let clipboardHistoryEditedMark: String
@@ -2512,6 +2531,25 @@ struct Strings {
         clipboardHistoryFormattingConsentStores: "That formatting, up to 1 MB per item, in the clipboard history file on this Mac beside the text, kept and deleted with its item. It is never searched.",
         clipboardHistoryFormattingConsentSends: "Nothing. The formatting never leaves this Mac and never goes into feedback, diagnostics or a settings backup.",
         clipboardHistoryFormattingConsentConfirm: "Turn On",
+        clipboardHistoryRecentFoldersToggle: "Show recent files from folders",
+        clipboardHistoryRecentFoldersCaption: "Each folder you add here gets a chip in the clipboard history window that lists its newest files, so a file you just downloaded can be pasted without opening Finder. Only files directly in the folder are listed, newest first and at most 50: no hidden files and nothing from its subfolders. Only folders on this Mac's built-in disk can be added. FixDock only reads the list of files; it never opens, moves, renames, changes or deletes them. Pasting puts the file itself on the clipboard, as copying it in Finder does.",
+        clipboardHistoryRecentFoldersConsentTitle: "Show the newest files of folders you add?",
+        clipboardHistoryRecentFoldersConsentReads: "The list of files directly in each folder you add (names, sizes and dates), each time you choose its chip. What is in the files is never read. macOS may first ask whether FixDock can read the folder.",
+        clipboardHistoryRecentFoldersConsentStores: "Which folders you added, as the bookmark macOS gives for each, in a file on this Mac, so they can still be read after FixDock restarts. A file you paste goes into the clipboard history the way a file you copy does.",
+        clipboardHistoryRecentFoldersConsentSends: "Nothing. The folders and file names never leave this Mac and never go into feedback, diagnostics or a settings backup.",
+        clipboardHistoryRecentFoldersConsentConfirm: "Turn On",
+        clipboardHistoryRecentFoldersAdd: "Add Folder…",
+        clipboardHistoryRecentFoldersRemove: "Remove Folder",
+        clipboardHistoryRecentFoldersRefusedNotFolder: "Choose a folder, not a file or a package.",
+        clipboardHistoryRecentFoldersRefusedRemovable: "Only folders on this Mac's built-in disk can be added. Folders on external disks, memory cards and disk images are not supported.",
+        clipboardHistoryRecentFoldersRefusedNetwork: "Folders on a network volume cannot be added. Choose a folder on this Mac's built-in disk.",
+        clipboardHistoryRecentFoldersRefusedDuplicate: "This folder is already added.",
+        clipboardHistoryRecentFoldersRefusedUnreadable: "FixDock could not add this folder. Check that it still exists and that FixDock may read it.",
+        clipboardHistoryRecentFoldersEmpty: "No files in this folder.",
+        clipboardHistoryRecentFoldersNoAccessFormat: "FixDock cannot read %@. Allow FixDock in System Settings › Privacy & Security › Files and Folders, or remove the folder in Settings and add it again.",
+        clipboardHistoryRecentFoldersMissingFormat: "%@ is no longer there. Remove it in the clipboard history settings and add the folder again.",
+        clipboardHistoryRecentFoldersOff: "This folder is no longer added.",
+        clipboardHistoryRecentFoldersModified: "Modified",
         clipboardHistoryEdit: "Edit…",
         clipboardHistoryBeingEdited: "This item is open in the editor and can't be deleted. Close its editor first.",
         clipboardHistoryEditedMark: "Edited",

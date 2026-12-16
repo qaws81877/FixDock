@@ -11,6 +11,7 @@ struct ClipboardHistorySettings: View {
     @ObservedObject private var service = ClipboardHistoryService.shared
     @ObservedObject private var ignored = ClipboardIgnoredApps.shared
     @ObservedObject private var permissions = Permissions.shared
+    @ObservedObject private var recentFolders = ClipboardHistoryRecentFolders.shared
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @AppStorage(DefaultsKey.clipboardHistoryRetentionDays) private var retentionDays =
         ClipboardHistoryRetention.default.rawValue
@@ -216,6 +217,55 @@ struct ClipboardHistorySettings: View {
                 service.syncScreenshotFolder()
             }
 
+            Section {
+                ConsentToggle(title: s.clipboardHistoryRecentFoldersToggle,
+                              key: DefaultsKey.clipboardHistoryRecentFolders,
+                              consentKey: DefaultsKey.clipboardHistoryRecentFoldersConsentAt,
+                              text: ConsentSheetText(title: s.clipboardHistoryRecentFoldersConsentTitle,
+                                                     reads: s.clipboardHistoryRecentFoldersConsentReads,
+                                                     stores: s.clipboardHistoryRecentFoldersConsentStores,
+                                                     sends: s.clipboardHistoryRecentFoldersConsentSends,
+                                                     confirm: s.clipboardHistoryRecentFoldersConsentConfirm)) { _ in
+                    recentFolders.sync()
+                }
+                if recentFolders.isOn {
+                    ForEach(recentFolders.folders) { folder in
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder")
+                                .foregroundStyle(.secondary)
+                            Text(folder.name)
+                            Text(shownPath(URL(fileURLWithPath: folder.path)))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            Button {
+                                recentFolders.remove(folder.id)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(s.clipboardHistoryRecentFoldersRemove)
+                        }
+                    }
+                    Button {
+                        pickRecentFolder()
+                    } label: {
+                        Label(s.clipboardHistoryRecentFoldersAdd, systemImage: "plus")
+                    }
+                    if let refusal = recentFolders.refusal {
+                        Label(refusalText(refusal), systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                Text(s.clipboardHistoryRecentFoldersCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section(s.clipboardHistoryJoinTitle) {
                 Picker(s.clipboardHistoryJoinSeparator, selection: $joinSeparator) {
                     ForEach(ClipboardHistorySeparator.allCases, id: \.self) { Text($0.label(s)).tag($0.rawValue) }
@@ -316,6 +366,28 @@ struct ClipboardHistorySettings: View {
 
     private func shownPath(_ folder: URL) -> String {
         folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+    }
+
+    /// Starts in Downloads, the folder most worth adding.
+    private func pickRecentFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.prompt = s.clipboardHistoryRecentFoldersAdd
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        recentFolders.add(url)
+    }
+
+    private func refusalText(_ refusal: ClipboardHistoryRecentFolderRefusal) -> String {
+        switch refusal {
+        case .notFolder: return s.clipboardHistoryRecentFoldersRefusedNotFolder
+        case .removable: return s.clipboardHistoryRecentFoldersRefusedRemovable
+        case .network: return s.clipboardHistoryRecentFoldersRefusedNetwork
+        case .duplicate: return s.clipboardHistoryRecentFoldersRefusedDuplicate
+        case .unreadable: return s.clipboardHistoryRecentFoldersRefusedUnreadable
+        }
     }
 
     /// Why a control is off while temporary history is on.

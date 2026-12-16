@@ -4,6 +4,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ClipboardHistoryPictureView: View {
     let item: ClipboardHistoryItem
@@ -584,4 +585,74 @@ struct ClipboardHistoryPreviewPane<Accessory: View>: View {
 /// A generic view cannot hold static stored properties.
 private enum ClipboardHistoryCopiedFormatters {
     static var byLocale: [String: DateFormatter] = [:]
+}
+
+extension ClipboardHistoryRecentFile {
+    /// From the name's extension, so the file itself is never read.
+    var type: UTType { UTType(filenameExtension: url.pathExtension) ?? .data }
+
+    var icon: NSImage { NSWorkspace.shared.icon(for: type) }
+}
+
+/// A Finder folder's file in the detail: its icon and name, with the footer
+/// saying when it was changed, its kind and size, and (in the help tag) where it is.
+struct ClipboardHistoryRecentFilePane<Accessory: View>: View {
+    let file: ClipboardHistoryRecentFile
+    @ViewBuilder let accessory: () -> Accessory
+    @ObservedObject private var l10n = L10n.shared
+
+    private var s: Strings { l10n.s }
+    private var locale: Locale { Locale(identifier: l10n.language.rawValue) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 10) {
+                Image(nsImage: file.icon)
+                    .resizable()
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 128, maxHeight: 128)
+                    .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                Text(file.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+            Divider()
+            HStack(spacing: 8) {
+                ClipboardHistoryAgeText(copiedAt: file.modified, strings: s, suffix: facts)
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(details)
+                Spacer(minLength: 8)
+                accessory()
+            }
+            .frame(minHeight: 28)
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private var facts: [String] {
+        [file.type.localizedDescription,
+         file.byteCount.map { Int64($0).formatted(.byteCount(style: .file).locale(locale)) }].compactMap { $0 }
+    }
+
+    private var details: String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .medium
+        return ["\(s.clipboardHistoryInfoPath): \((file.url.path as NSString).abbreviatingWithTildeInPath)",
+                "\(s.clipboardHistoryRecentFoldersModified): \(formatter.string(from: file.modified))"]
+            .joined(separator: "\n")
+    }
 }

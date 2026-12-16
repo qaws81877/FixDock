@@ -136,6 +136,11 @@ enum DefaultsKey {
     static let selectedTextEdit = "selectedTextEdit"
     static let selectedTextEditConsentAt = "selectedTextEditConsentAt"
     static let selectedTextEditShortcut = "selectedTextEditShortcut"
+    /// Finder folders (off by default): registered folders list their newest
+    /// files in the history window. It counts as on only beside the date its
+    /// consent sheet was confirmed.
+    static let clipboardHistoryRecentFolders = "clipboardHistoryRecentFolders"
+    static let clipboardHistoryRecentFoldersConsentAt = "clipboardHistoryRecentFoldersConsentAt"
     /// Quick cycle paste (off by default): holding the history shortcut until
     /// it repeats cycles through the history, and letting go pastes. It counts
     /// as on only beside the date its consent sheet was confirmed.
