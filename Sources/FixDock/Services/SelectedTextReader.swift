@@ -83,6 +83,29 @@ enum SelectedTextReader {
                                     deadline: deadline)
     }
 
+    /// The text selected in the focused element of the app `processID`, for
+    /// editing it (#184): the element's selected text, else the selected
+    /// range's text as `focusedTextSelection` reads it. Nil when nothing is
+    /// selected, the app does not say within `timeout`, or for this process.
+    /// Never a role, for the reason `focusedTextSelection` gives.
+    static func selectedText(processID: pid_t, timeout: TimeInterval) -> String? {
+        guard AXIsProcessTrusted(), processID != ProcessInfo.processInfo.processIdentifier
+        else { return nil }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let app = AXUIElementCreateApplication(processID)
+        guard limit(app, to: deadline),
+              let focused = copyElement(app, kAXFocusedUIElementAttribute),
+              !CFEqual(focused, app) else { return nil }
+        if limit(focused, to: deadline),
+           let text = copyString(focused, kAXSelectedTextAttribute), !text.isEmpty {
+            return text
+        }
+        let left = deadline - ProcessInfo.processInfo.systemUptime
+        guard left > 0, let selection = focusedTextSelection(processID: processID, timeout: left)
+        else { return nil }
+        return selection.text(in: selection.range)
+    }
+
     /// The `length` UTF-16 units right before the caret (the start of the
     /// selection) of the focused text in the app `processID`. Nil when the
     /// app does not say within `timeout`, or the caret is nearer the start.

@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         HotkeyManager.shared.onActivate = { [weak self] in
             self?.togglePopover()
         }
+        HotkeyManager.shared.actions[.selectedTextEdit] = { SelectedTextEdit.shared.shortcutPressed() }
         HotkeyManager.shared.sync()
         LaunchAtLogin.repairAtStartup()
         Permissions.shared.refresh()

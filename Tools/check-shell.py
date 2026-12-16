@@ -588,7 +588,7 @@ def main():
     # Global shortcuts: a new one needs the owner first, then this pin.
     hotkeys = (sources / "Services/HotkeyManager.swift").read_text(encoding="utf-8")
     roles = re.findall(r"^    case (\w+) = \d+$", hotkeys.split("enum HotkeyRole", 1)[1].split("\n}", 1)[0], re.M)
-    if roles != ["panel", "captureOverlay", "captureFullScreen", "clipboardHistory", "layoutFixToggle"]:
+    if roles != ["panel", "captureOverlay", "captureFullScreen", "clipboardHistory", "layoutFixToggle", "selectedTextEdit"]:
         errors += fail(f"HotkeyRole is {roles}; a new global shortcut needs the owner first, then update this pin")
 
     # NSLog is for temporary diagnostics; remove them before committing.
