@@ -315,4 +315,29 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         XCTAssertFalse(gate.recheckSource(.hangul2, now: 5))
         XCTAssertEqual(gate.takeDiagnostics(), [], "once a run")
     }
+
+    /// 2-Set named while keys stay laid out in ABC is told once it has
+    /// lasted, once an episode, with source names and seconds only.
+    func testA2SetSourceWithKeysLaidOutInALatinLayoutIsToldOnceItLasts() {
+        var watch = LayoutApartWatch()
+        let late = LayoutApartWatch.toTell
+        XCTAssertNil(watch.check(.hangul2, layout: "ABC", latinLayout: true, now: 100))
+        XCTAssertNil(watch.check(.hangul2, layout: "ABC", latinLayout: true, now: 100 + late - 1), "not yet")
+        XCTAssertEqual(watch.check(.hangul2, layout: "ABC", latinLayout: true, now: 100 + late),
+                       .layoutApart(.hangul2, layout: "ABC", seconds: Int(late)))
+        XCTAssertNil(watch.check(.hangul2, layout: "ABC", latinLayout: true, now: 100 + 3 * late), "once an episode")
+        XCTAssertNil(watch.check(.hangul2, layout: "2SetHangul", latinLayout: false, now: 200), "the layout came back")
+        XCTAssertNil(watch.check(.hangul2, layout: "ABC", latinLayout: true, now: 300))
+        XCTAssertNotNil(watch.check(.hangul2, layout: "ABC", latinLayout: true, now: 300 + late), "a new episode is told")
+
+        var latin = LayoutApartWatch()
+        XCTAssertNil(latin.check(.latin, layout: "ABC", latinLayout: true, now: 0))
+        XCTAssertNil(latin.check(.latin, layout: "ABC", latinLayout: true, now: 2 * late), "ABC typing through ABC")
+        let apart = TypingDiagnostic.layoutApart(.hangul2, layout: "ABC", seconds: 12).line
+        XCTAssertTrue(apart.contains("hangul2") && apart.contains("12 s") && apart.hasSuffix("ABC"),
+                      "the source, how long and the layout")
+        XCTAssertTrue(TypingDiagnostic.firstAfterChange(.init(change: .notice, basis: .cached(.hangul2), againstStamp: true,
+                                                              macOS: "hangul2", layout: "ABC"))
+            .line.hasSuffix("macOS says hangul2, keys laid out in ABC"))
+    }
 }

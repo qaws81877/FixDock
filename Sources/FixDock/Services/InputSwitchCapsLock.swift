@@ -45,6 +45,16 @@ enum InputSwitchCapsLock {
         return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
     }
 
+    /// The identifier of the keyboard layout keys are laid out in now, such
+    /// as "com.apple.keylayout.ABC": an input method types through one of its
+    /// own (2-Set through 2SetHangul). Read only. Main thread only.
+    static func currentLayoutID() -> String? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
+        else { return nil }
+        return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+    }
+
     /// Posted by macOS when the selected keyboard input source changes.
     static let sourceChangedNotification =
         Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)

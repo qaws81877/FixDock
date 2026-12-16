@@ -368,6 +368,9 @@ enum TypingDiagnostic: Equatable {
     /// The periodic check found the cached source in line with macOS during
     /// a run of keys read against their stamp.
     case checkedInLine(TypedSource, keys: Int)
+    /// macOS has named this source for this many seconds while keys stayed
+    /// laid out in a layout of another script.
+    case layoutApart(TypedSource, layout: String, seconds: Int)
 
     struct FirstRead: Equatable {
         enum Change: Equatable { case person, notice }
@@ -377,6 +380,8 @@ enum TypingDiagnostic: Equatable {
         var againstStamp: Bool
         /// The source macOS names, read on the main thread when logged.
         var macOS: String?
+        /// The keyboard layout keys are laid out in then, by name.
+        var layout: String?
     }
 
     enum GiveUpReason: String {
@@ -424,10 +429,40 @@ enum TypingDiagnostic: Equatable {
             return "typing tap: first letter after \(after) read \(basis), "
                 + (read.againstStamp ? "against its stamp" : "as its stamp says")
                 + (read.macOS.map { ", macOS says \($0)" } ?? "")
+                + (read.layout.map { ", keys laid out in \($0)" } ?? "")
         case .checkedInLine(let source, let keys):
             return "typing tap: the periodic check found the cached source (\(source)) in line with macOS "
                 + "during a run of \(keys) keys read against their stamp"
+        case .layoutApart(let source, let layout, let seconds):
+            return "typing tap: macOS has named \(source) for \(seconds) s while keys are laid out in \(layout)"
         }
+    }
+}
+
+/// The periodic check's watch on the keyboard layout. An input method types
+/// through a layout of its own (2-Set through 2SetHangul); a 2-Set source
+/// whose keys stay laid out in a Latin layout is told once, with how long,
+/// and again only after the layout has come back.
+struct LayoutApartWatch {
+    /// Told once it has lasted this long.
+    static let toTell: TimeInterval = 10
+    private var since: TimeInterval?
+    private var told = false
+
+    /// `layout`: the layout's name, nil when there is none to read;
+    /// `latinLayout`: it lays keys out as Latin letters.
+    mutating func check(_ live: TypedSource?, layout: String?, latinLayout: Bool,
+                        now: TimeInterval) -> TypingDiagnostic? {
+        guard live == .hangul2, latinLayout, let layout else {
+            since = nil
+            told = false
+            return nil
+        }
+        let start = since ?? now
+        since = start
+        guard !told, now - start >= Self.toTell else { return nil }
+        told = true
+        return .layoutApart(.hangul2, layout: layout, seconds: Int(now - start))
     }
 }
 

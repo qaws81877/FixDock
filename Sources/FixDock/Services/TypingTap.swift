@@ -56,6 +56,8 @@ final class TypingTap {
     private var permissionPoll: Timer?
     private var tapRetry: Timer?
     private var healthCheck: Timer?
+    /// The periodic check's watch on the keyboard layout. Main thread.
+    private var layoutWatch = LayoutApartWatch()
     private static let healthCheckInterval: TimeInterval = 5
 
     private init() {
@@ -336,11 +338,21 @@ final class TypingTap {
         }
         let live = LayoutFixPolicy.source(ofID: InputSwitchCapsLock.currentSourceID())
         let now = ProcessInfo.processInfo.systemUptime
-        let diagnostics = stateLock.withLock { () -> [TypingDiagnostic] in
+        var diagnostics = stateLock.withLock { () -> [TypingDiagnostic] in
             gate.recheckSource(live, now: now)
             return gate.takeDiagnostics()
         }
+        let layoutID = InputSwitchCapsLock.currentLayoutID()
+        if let apart = layoutWatch.check(live, layout: Self.layoutName(layoutID),
+                                         latinLayout: LayoutFixPolicy.source(ofID: layoutID) == .latin, now: now) {
+            diagnostics.append(apart)
+        }
         Self.diagnose(diagnostics)
+    }
+
+    /// A layout's name for the diagnostics log: the last part of its identifier.
+    private static func layoutName(_ id: String?) -> String? {
+        id?.split(separator: ".").last.map(String.init)
     }
 
     private func cancelTapRetry() {
@@ -602,6 +614,7 @@ final class TypingTap {
             DispatchQueue.main.async {
                 let id = InputSwitchCapsLock.currentSourceID()
                 read.macOS = LayoutFixPolicy.source(ofID: id).map { "\($0)" } ?? "another source"
+                read.layout = layoutName(InputSwitchCapsLock.currentLayoutID())
                 KeyTapHealth.note(TypingDiagnostic.firstAfterChange(read).line)
             }
         }
