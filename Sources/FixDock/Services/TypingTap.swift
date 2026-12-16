@@ -427,7 +427,7 @@ final class TypingTap {
                 let modifier = event.getIntegerValueField(.keyboardEventKeycode)
                 if modifier == Int64(kVK_CapsLock) || modifier == Int64(kVK_Function) {
                     let failed = stateLock.withLock { () -> [(Bool) -> Void] in
-                        perform(gate.sourceMayChange(), proxy: proxy)
+                        perform(gate.sourceMayChange(now: now), proxy: proxy)
                         return waitersOfLostPlans()
                     }
                     if !failed.isEmpty { DispatchQueue.main.async { failed.forEach { $0(false) } } }

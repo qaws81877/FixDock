@@ -162,6 +162,24 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         XCTAssertEqual(gate.state.readingStamped(a), a, "keys stamped Latin read as Latin again")
     }
 
+    /// A key that may switch the source and switches nothing (Fn, Caps Lock
+    /// held for its lock, an F-key no shortcut uses) sends no notice. On 2-Set
+    /// keys macOS stamps Latin were read so until the next switch, and a word
+    /// typed in the wrong layout was left alone.
+    func testTheCheckReadsTheSourceAgainWhenASwitchSentNoNotice() {
+        var gate = gate()
+        gate.sourceDidChange(to: .hangul2)
+        _ = gate.sourceMayChange(now: 10)
+        XCTAssertFalse(gate.recheckSource(.hangul2, now: 10 + TypingState.noticeOverdue), "its notice may still come")
+        XCTAssertTrue(gate.recheckSource(.hangul2, now: 10.1 + TypingState.noticeOverdue))
+        XCTAssertEqual(gate.takeDiagnostics(), [.sourceRechecked])
+        var plan: ReplacementPlan?
+        for character in "cary" {
+            plan = plan ?? gate.receive(key(character, korean: false), secureInput: false, now: 20).start?.plan
+        }
+        XCTAssertNotNil(plan?.midWord, "cary stamped Latin on 2-Set is read as jamo and changed while typed")
+    }
+
     func testTheCheckLeavesASourceAPlanIsHandingOver() throws {
         var gate = gate()
         gate.sourceDidChange(to: .latin)
@@ -201,7 +219,7 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         XCTAssertEqual(gate.takeDiagnostics(), [.readAgainstStamp(.hangul2, keys: run)])
         _ = gate.receive(key("x", korean: false), secureInput: false, now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [], "told once a run")
-        _ = gate.sourceMayChange()
+        _ = gate.sourceMayChange(now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [.resynced(afterKeys: run + 1)], "the person's switch ends the run")
     }
 
@@ -268,14 +286,14 @@ final class LayoutFixDiagnosticsTests: XCTestCase {
         _ = gate.receive(key("a", korean: false), secureInput: false, now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [], "after a notice, a letter read as its stamp says is not told")
 
-        _ = gate.sourceMayChange()
+        _ = gate.sourceMayChange(now: 0)
         _ = gate.receive(key("a", korean: true), secureInput: false, now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [.firstAfterChange(.init(change: .person, basis: .stamp, againstStamp: false))],
                        "after the person's switch, before its notice, the stamp decides")
         _ = gate.receive(key("s", korean: true), secureInput: false, now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [], "the first letter only")
 
-        _ = gate.sourceMayChange()
+        _ = gate.sourceMayChange(now: 0)
         gate.sourceDidChange(to: .hangul2)
         _ = gate.receive(key("a", korean: false), secureInput: false, now: 0)
         XCTAssertEqual(gate.takeDiagnostics(), [.firstAfterChange(.init(change: .person, basis: .cached(.hangul2), againstStamp: true))],

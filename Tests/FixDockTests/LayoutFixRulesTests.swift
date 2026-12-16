@@ -396,7 +396,7 @@ final class LayoutFixRulesTests: XCTestCase {
             var gate = TypingGate()
             gate.reset()
             for character in "the" { _ = gate.receive(rawKey(character, .ko), secureInput: false, now: 0) }
-            _ = gate.sourceMayChange()
+            _ = gate.sourceMayChange(now: 0)
             return rules.decideAtWordEnd(LayoutToken(gate.state.chunk.keys), anchored: gate.state.chunk.anchored, earlier: .none)
         }(), .keep(.n1))
         check("the word after the switch and a space is judged again", { () -> LayoutFixDecision in
