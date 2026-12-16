@@ -832,6 +832,13 @@ final class ClipboardHistoryService: ObservableObject {
         choose([entry], how, writing: [content ?? entry.content], formatting: formatting)
     }
 
+    /// A Finder folder's file (`ClipboardHistoryRecentFolders`), pasted or
+    /// copied the way a file item is: only its URL goes on the pasteboard.
+    func chooseRecentFile(_ file: ClipboardHistoryRecentFile, _ how: ClipboardHistoryChoice) {
+        guard let content = file.content else { return NSSound.beep() }
+        choose([], how, writing: [content])
+    }
+
     /// `contents` go on the pasteboard in one write; every entry counts as
     /// just copied, the first one picked on top.
     private func choose(_ entries: [ClipboardHistoryEntry], _ how: ClipboardHistoryChoice,
