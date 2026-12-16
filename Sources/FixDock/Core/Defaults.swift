@@ -56,6 +56,9 @@ enum DefaultsKey {
     static let cleaningModeClickPolicy = "cleaningModeClickPolicy"
     static let textSnippetsEnabled = "textSnippetsEnabled"
     static let textSnippets = "textSnippets"
+    /// The snippet library (`SnippetLibrary`), off unless turned on. Its
+    /// folders and texts are in a file of their own, not in this domain.
+    static let snippetLibraryEnabled = "snippetLibraryEnabled"
     static let mediaImagePreset = "mediaImagePreset"
     static let mediaOutputMode = "mediaOutputMode"
     static let mediaTool = "mediaTool"

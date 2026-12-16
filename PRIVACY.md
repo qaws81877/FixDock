@@ -10,6 +10,8 @@ Text snippets and the Korean/English auto-fix watch the keys you type in other a
 
 Export Snippets writes your snippets, their text included, to a file you pick. Import Snippets first saves a copy of the snippets you have in `SettingsBackups` in FixDock's container, readable only by your account.
 
+The snippet library, if you turn it on, keeps its folders and texts in `SnippetLibrary.json` in FixDock's container on this Mac, readable only by your account. It is not part of Export Snippets, a settings backup or a preset, and it is never sent anywhere.
+
 ## Text in clipboard history images
 
 "Read text in images" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. While it is on:
