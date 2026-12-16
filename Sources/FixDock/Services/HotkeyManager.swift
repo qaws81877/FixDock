@@ -20,6 +20,9 @@ enum HotkeyRole: UInt32, CaseIterable, Identifiable {
     /// Control-Option-Command-K turns the Korean/English layout fix on or off
     /// (owner, 2026-11-23).
     case layoutFixToggle = 5
+    /// Opens the text selected in the app in front in the text editor
+    /// (#184). It has no key until one is recorded in Settings.
+    case selectedTextEdit = 6
 
     var id: UInt32 { rawValue }
 
@@ -30,6 +33,7 @@ enum HotkeyRole: UInt32, CaseIterable, Identifiable {
         case .captureFullScreen: return DefaultsKey.screenshotFullScreenShortcut
         case .clipboardHistory: return DefaultsKey.clipboardHistoryShortcut
         case .layoutFixToggle: return DefaultsKey.layoutFixToggleShortcut
+        case .selectedTextEdit: return DefaultsKey.selectedTextEditShortcut
         }
     }
 
@@ -40,6 +44,9 @@ enum HotkeyRole: UInt32, CaseIterable, Identifiable {
         case .captureFullScreen: return .captureFullScreenDefault
         case .clipboardHistory: return .clipboardHistoryDefault
         case .layoutFixToggle: return .layoutFixToggleDefault
+        // Never valid, so it stands for no key: Delete while recording
+        // stores it, and a stored value that does not parse reads as it.
+        case .selectedTextEdit: return GlobalShortcut(keyCode: -1, modifiers: [])
         }
     }
 
@@ -66,6 +73,12 @@ enum HotkeyRole: UInt32, CaseIterable, Identifiable {
             // Not tied to the tool's own switch, which it turns back on.
             return AppFeature.layoutFix.isAvailable
                 && defaults.bool(forKey: DefaultsKey.layoutFixToggleShortcutEnabled)
+        case .selectedTextEdit:
+            return AppFeature.clipboardHistory.isAvailable
+                && ConsentToggle.isGranted(key: DefaultsKey.selectedTextEdit,
+                                           consentKey: DefaultsKey.selectedTextEditConsentAt,
+                                           defaults: defaults)
+                && saved.isValid
         }
     }
 }
@@ -147,7 +160,8 @@ final class HotkeyManager: ObservableObject {
     private func fire(_ role: HotkeyRole) {
         switch role {
         case .panel: onActivate?()
-        case .captureOverlay, .captureFullScreen, .clipboardHistory, .layoutFixToggle: actions[role]?()
+        case .captureOverlay, .captureFullScreen, .clipboardHistory, .layoutFixToggle, .selectedTextEdit:
+            actions[role]?()
         }
     }
 

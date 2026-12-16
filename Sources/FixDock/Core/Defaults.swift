@@ -129,6 +129,13 @@ enum DefaultsKey {
     /// beside the date its consent sheet was confirmed.
     static let clipboardHistoryFormatting = "clipboardHistoryFormatting"
     static let clipboardHistoryFormattingConsentAt = "clipboardHistoryFormattingConsentAt"
+    /// Edit selected text (off by default): its shortcut opens the text
+    /// selected in the app in front in the text editor. It counts as on only
+    /// beside the date its consent sheet was confirmed. The shortcut has no
+    /// default key.
+    static let selectedTextEdit = "selectedTextEdit"
+    static let selectedTextEditConsentAt = "selectedTextEditConsentAt"
+    static let selectedTextEditShortcut = "selectedTextEditShortcut"
     /// Finder folders (off by default): registered folders list their newest
     /// files in the history window. It counts as on only beside the date its
     /// consent sheet was confirmed.

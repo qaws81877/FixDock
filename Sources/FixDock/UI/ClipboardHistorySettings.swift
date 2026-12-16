@@ -87,6 +87,29 @@ struct ClipboardHistorySettings: View {
             }
 
             Section {
+                ConsentToggle(title: s.selectedTextEditToggle,
+                              key: DefaultsKey.selectedTextEdit,
+                              consentKey: DefaultsKey.selectedTextEditConsentAt,
+                              text: ConsentSheetText(title: s.selectedTextEditConsentTitle,
+                                                     reads: s.selectedTextEditConsentReads,
+                                                     stores: s.selectedTextEditConsentStores,
+                                                     sends: s.selectedTextEditConsentSends,
+                                                     confirm: s.selectedTextEditConsentConfirm)) { _ in
+                    HotkeyManager.shared.sync()
+                }
+                SelectedTextEditShortcutRow()
+                Text(s.selectedTextEditCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !permissions.accessibility {
+                    Label(s.selectedTextEditAccessibilityMissing, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    Button(s.permissionRequest) { permissions.request(.accessibility) }
+                }
+            }
+
+            Section {
                 Picker(s.clipboardHistoryRetentionTitle, selection: Binding(get: { retentionDays }, set: { days in
                     changeRetention { $0.period = ClipboardHistoryRetention(storedDays: days) }
                 })) {
@@ -479,6 +502,46 @@ enum ClipboardHistoryRetentionChange {
         if asks, removed != loss.entries {
             DiagnosticsJournal.shared.record("clipboard history retention: confirmed \(loss.entries) to delete, deleted \(removed)")
         }
+    }
+}
+
+/// Edit selected text's shortcut: none until one is recorded, and Delete
+/// while recording takes it away again. Its switch is the consent toggle
+/// above it, so the row has none of its own.
+private struct SelectedTextEditShortcutRow: View {
+    @StateObject private var model = ShortcutRecorderModel(role: .selectedTextEdit)
+    @ObservedObject private var hotkeys = HotkeyManager.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let s = l10n.s
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text(s.selectedTextEditShortcut)
+                Spacer(minLength: 0)
+                if model.shortcut.isValid {
+                    ShortcutCaps(keys: model.shortcut.keyCaps)
+                } else {
+                    Text(s.selectedTextEditShortcutNone)
+                        .foregroundStyle(.secondary)
+                }
+                Button(model.recording ? s.shortcutRecording : s.shortcutRecord) { model.toggle() }
+            }
+            if model.recording {
+                Text("\(s.shortcutRecording) \(s.shortcutEscapeHint) \(s.shortcutDeleteHint)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if model.conflict {
+                Text(s.shortcutConflict)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else if hotkeys.failedRoles.contains(.selectedTextEdit) {
+                Text(s.shortcutFailed)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .onDisappear { model.cancel() }
     }
 }
 

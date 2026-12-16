@@ -1217,6 +1217,24 @@ struct Strings {
     let textEditorDiscardMessage: String
     let textEditorDiscard: String
     let textEditorKeepEditing: String
+    let selectedTextEditToggle: String
+    let selectedTextEditCaption: String
+    let selectedTextEditShortcut: String
+    let selectedTextEditShortcutNone: String
+    let selectedTextEditAccessibilityMissing: String
+    let selectedTextEditConsentTitle: String
+    let selectedTextEditConsentReads: String
+    let selectedTextEditConsentStores: String
+    let selectedTextEditConsentSends: String
+    let selectedTextEditConsentConfirm: String
+    let selectedTextEditTitle: String
+    let selectedTextEditUnreadableTitle: String
+    let selectedTextEditUnreadableFormat: String
+    let selectedTextEditPermissionTitle: String
+    let selectedTextEditPermissionMessage: String
+    let selectedTextEditOpenSettings: String
+    let selectedTextEditPasteFailedFormat: String
+    let selectedTextEditPasteReopenedFormat: String
     let clipboardHistoryImageEditSaved: String
     let clipboardHistoryImageEditItemGone: String
     let clipboardHistoryImageEditPinsFull: String
@@ -2543,6 +2561,24 @@ struct Strings {
         textEditorDiscardMessage: "Your changes to this text will be lost.",
         textEditorDiscard: "Close Without Saving",
         textEditorKeepEditing: "Keep Editing",
+        selectedTextEditToggle: "Edit selected text with a shortcut",
+        selectedTextEditCaption: "Select text in any app and press the shortcut: the text opens in the text editor. Paste puts your edit back in place of the selection, and Copy puts it on the clipboard. FixDock reads the selection through \(enNames.accessibility) only when you press the shortcut, and never copies it to read it. Some apps don't share their selection; FixDock then says so. There is no shortcut until you record one.",
+        selectedTextEditShortcut: "Shortcut",
+        selectedTextEditShortcutNone: "None",
+        selectedTextEditAccessibilityMissing: "Without \(enNames.accessibility), the shortcut can't read the selection. Allow it so FixDock can.",
+        selectedTextEditConsentTitle: "Edit selected text with a shortcut?",
+        selectedTextEditConsentReads: "When you press the shortcut, the text selected in the app in front, through \(enNames.accessibility). Nothing is read at any other time.",
+        selectedTextEditConsentStores: "Nothing. The text stays in the editor window until you close it. Copy puts your edit on the clipboard, where clipboard history keeps it like any copy; Paste puts the clipboard back as it was.",
+        selectedTextEditConsentSends: "Nothing. The selected text never leaves this Mac and never goes into feedback, diagnostics or a settings backup.",
+        selectedTextEditConsentConfirm: "Turn On",
+        selectedTextEditTitle: "Edit Selected Text",
+        selectedTextEditUnreadableTitle: "Couldn't read the selected text",
+        selectedTextEditUnreadableFormat: "%@ doesn't share its selected text with FixDock, or no text is selected. Select text and press the shortcut again, or copy it and edit it in clipboard history (⌘E).",
+        selectedTextEditPermissionTitle: "Editing selected text needs \(enNames.accessibility)",
+        selectedTextEditPermissionMessage: "FixDock reads the text you selected through \(enNames.accessibility). Allow FixDock in System Settings › Privacy & Security › \(enNames.accessibility), then press the shortcut again.",
+        selectedTextEditOpenSettings: "Open System Settings",
+        selectedTextEditPasteFailedFormat: "Couldn't paste into %@. Your edit is on the clipboard.",
+        selectedTextEditPasteReopenedFormat: "Couldn't paste into %@. Your edit is open again.",
         clipboardHistoryImageEditSaved: "Saved the edit to the history",
         clipboardHistoryImageEditItemGone: "This image is no longer in the history, so the edit wasn't saved there.",
         clipboardHistoryImageEditPinsFull: "Couldn't save the edit: the pinned items are full. Unpin some first.",
