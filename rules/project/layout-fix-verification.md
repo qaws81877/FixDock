@@ -101,8 +101,11 @@
   4. Mode lines: the tool went between active, resting and off, and why.
   5. Typing tap lines: a running tap stopped and why, a run loop that ended
      with no stop asked, the periodic check restarting the tap or switching
-     it on, a run of letter keys read against their stamp, and the check
-     reading the source again.
+     it on, a run of letter keys read against their stamp, the check
+     reading the source again, and 2-Set named for a while with keys still
+     laid out in ABC. The first letter after a change also names the layout
+     keys were laid out in then. A report of dropped or Latin letters on
+     2-Set: look for that layout line around the time.
 - Gave-up and stopped lines show the decision, and say whether the word was
   being typed or had ended. Hand-off and mode lines show whether the tool
   could act. Tap lines show whether FixDock was listening at all.
