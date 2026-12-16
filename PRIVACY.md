@@ -35,6 +35,14 @@ Export Snippets writes your snippets, their text included, to a file you pick. I
 - **What is kept.** That RTF and HTML, with the text item, in `ClipboardHistory.json` in FixDock's container on this Mac with owner-only permissions, at most 1 MB per item (RTF first, HTML if it fits; larger formatting is not kept). It is kept only when the item is the plain text as copied, not when a link or a cleaned link was recorded instead. It is never searched, since search reads the text only. Editing the text in the editor drops its formatting. Turning the option off keeps no formatting from new copies; formatting already kept stays with its item and is deleted when the item is deleted (delete, retention, Clear, or ending temporary history). An older FixDock ignores the new optional key and still reads the file.
 - **What is sent.** Nothing. The formatting never goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
 
+## Editing selected text
+
+"Edit selected text with a shortcut" (Settings › Clipboard history) is off until you turn it on, and turning it on first shows a sheet that says what it reads, keeps and sends; only its Turn On button switches it on, and FixDock keeps the time you confirmed. Cancel leaves it off. It has no shortcut until you record one. While it is on:
+
+- **What is read.** When you press its shortcut, the text selected in the app in front, through the Accessibility permission. Nothing is read at any other time, and FixDock never copies the selection to read it.
+- **What is kept.** Nothing. The text is held in the editor window until you close it. Paste puts your edit in place of the selection through the clipboard and then puts back what the clipboard held; clipboard history does not record that paste. Copy puts your edit on the clipboard, where clipboard history records it like any copy while it is on.
+- **What is sent.** Nothing. The selected text never goes into feedback, the diagnostics log or a settings backup, and a backup or preset carries neither the switch nor its consent, so importing one never turns it on.
+
 ## The update check
 
 - **What is requested.** `https://api.github.com/repos/qaws81877/FixDock/releases/latest`, GitHub's public description of FixDock's newest release. Nothing about you or this Mac is in the request.
