@@ -303,6 +303,39 @@ struct Strings {
     let snippetsImportConfirm: String
     let snippetsImportNothing: String
     let snippetsImportSafetyFailed: String
+    let snippetLibraryTitle: String
+    let snippetLibraryEnable: String
+    let snippetLibraryEnableCaption: String
+    let snippetLibraryOpenButton: String
+    let snippetLibraryPanelCaption: String
+    let snippetLibrarySearchPlaceholder: String
+    let snippetLibraryFoldersHeader: String
+    let snippetLibraryNewFolder: String
+    let snippetLibraryRenameFolder: String
+    let snippetLibraryDeleteFolder: String
+    let snippetLibraryMoveUp: String
+    let snippetLibraryMoveDown: String
+    let snippetLibraryFolderNameLabel: String
+    let snippetLibraryNewItem: String
+    let snippetLibraryEditItem: String
+    let snippetLibraryPaste: String
+    let snippetLibraryItemTitleLabel: String
+    let snippetLibraryItemTextLabel: String
+    let snippetLibraryItemFolderLabel: String
+    let snippetLibraryNameEmpty: String
+    let snippetLibraryTooLongFormat: String
+    let snippetLibraryNameDuplicate: String
+    let snippetLibraryCharacterCountFormat: String
+    let snippetLibraryEmptyNoFolders: String
+    let snippetLibraryEmptyFolder: String
+    let snippetLibraryNoMatchesFormat: String
+    let snippetLibraryUnreadable: String
+    let snippetLibrarySaveFailed: String
+    let snippetLibraryDeleteFolderTitleFormat: String
+    let snippetLibraryDeleteFolderMessageFormat: String
+    let snippetLibraryDeleteItemTitleFormat: String
+    let snippetLibraryDeleteItemMessage: String
+    let snippetLibraryPasteHint: String
     let featureMediaName: String
     let featureMediaSummary: String
     let mediaIntro: String
@@ -1568,6 +1601,39 @@ struct Strings {
         snippetsImportConfirm: "Import",
         snippetsImportNothing: "Nothing new to import.",
         snippetsImportSafetyFailed: "Your snippets could not be copied first, so nothing was imported.",
+        snippetLibraryTitle: "Snippet library",
+        snippetLibraryEnable: "Use the snippet library",
+        snippetLibraryEnableCaption: "Keep titled texts in folders and pick one to paste, from the menu bar panel or the library window. Separate from the snippets above: nothing in the library expands while you type. It stays on this Mac.",
+        snippetLibraryOpenButton: "Open Snippet Library…",
+        snippetLibraryPanelCaption: "Pick a saved text to paste",
+        snippetLibrarySearchPlaceholder: "Search titles and text",
+        snippetLibraryFoldersHeader: "Folders",
+        snippetLibraryNewFolder: "New Folder",
+        snippetLibraryRenameFolder: "Rename…",
+        snippetLibraryDeleteFolder: "Delete Folder…",
+        snippetLibraryMoveUp: "Move Up",
+        snippetLibraryMoveDown: "Move Down",
+        snippetLibraryFolderNameLabel: "Folder name",
+        snippetLibraryNewItem: "New Snippet",
+        snippetLibraryEditItem: "Edit…",
+        snippetLibraryPaste: "Paste",
+        snippetLibraryItemTitleLabel: "Title",
+        snippetLibraryItemTextLabel: "Text",
+        snippetLibraryItemFolderLabel: "Folder",
+        snippetLibraryNameEmpty: "Enter a name.",
+        snippetLibraryTooLongFormat: "Up to %d characters (now %d).",
+        snippetLibraryNameDuplicate: "A folder with this name already exists.",
+        snippetLibraryCharacterCountFormat: "%d characters",
+        snippetLibraryEmptyNoFolders: "No folders yet. Make a folder with New Folder, then add snippets to it.",
+        snippetLibraryEmptyFolder: "No snippets in this folder. Add one with New Snippet.",
+        snippetLibraryNoMatchesFormat: "No snippets match “%@”.",
+        snippetLibraryUnreadable: "The library file could not be read. It is left as it is, and editing is off so nothing overwrites it.",
+        snippetLibrarySaveFailed: "The change could not be saved.",
+        snippetLibraryDeleteFolderTitleFormat: "Delete the folder “%@”?",
+        snippetLibraryDeleteFolderMessageFormat: "The %d snippets in it are deleted with it. This cannot be undone.",
+        snippetLibraryDeleteItemTitleFormat: "Delete the snippet “%@”?",
+        snippetLibraryDeleteItemMessage: "This cannot be undone.",
+        snippetLibraryPasteHint: "Return or a double-click pastes into the app you were using.",
         featureMediaName: "Media",
         featureMediaSummary: "Compress images and videos by hand.",
         mediaIntro: "Compress images and videos when you choose to. Everything happens on this Mac, and the originals are never changed.",

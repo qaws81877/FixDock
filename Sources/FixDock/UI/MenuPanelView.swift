@@ -310,7 +310,12 @@ private struct PanelFeatureRow: View {
         case .quitWindowProtection:
             QuitProtectionPanelRow(isEditing: isEditing, visibility: visibility)
         case .textSnippets:
-            SnippetsPanelRow(isEditing: isEditing, visibility: visibility)
+            VStack(alignment: .leading, spacing: 8) {
+                SnippetsPanelRow(isEditing: isEditing, visibility: visibility)
+                if !isEditing {
+                    SnippetLibraryPanelRow()
+                }
+            }
         case .airdropAutoZip:
             AirDropPanelRow(isEditing: isEditing, visibility: visibility)
         case .inputSwitch:
@@ -571,6 +576,22 @@ private struct SnippetsPanelRow: View {
             .onChange(of: enabled) { _, _ in
                 TextSnippetService.shared.syncWithPreferences()
             }
+    }
+}
+
+/// Shown under the snippets row only while the snippet library is on.
+private struct SnippetLibraryPanelRow: View {
+    @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.snippetLibraryEnabled) private var enabled = false
+
+    var body: some View {
+        if enabled {
+            let s = l10n.s
+            UtilityActionButton(title: s.snippetLibraryTitle,
+                                caption: s.snippetLibraryPanelCaption,
+                                systemImage: "books.vertical",
+                                action: { afterClosingPanel { SnippetLibraryWindow.shared.show() } })
+        }
     }
 }
 
