@@ -258,6 +258,7 @@ final class InputSwitchSystem {
                 guard !run.saveFailed else { return .preparing }
                 // Invariant 2: no key may still emit an F-key id 60 is about to drop.
                 restoreKeyboards(away: false, run: &run)
+                guard run.journal.keyboards == nil, !run.saveFailed else { return .preparing }
                 guard (try? SymbolicHotkeys.write60(HotkeyEntry.bareFunctionKeyDictionary(key), run.lease)) != nil,
                       SymbolicHotkeys.read60()?.isBareFunctionKey(in: [key.virtualKeyCode]) == true
                 else {
@@ -358,6 +359,14 @@ final class InputSwitchSystem {
         case .dropRecord:
             run.journal.hotkey = nil
         case .activateThenDrop:
+            // The record goes once activation lands, which only a restoring one does.
+            if undo.phase != .restoring {
+                var restoring = undo
+                restoring.phase = .restoring
+                run.journal.hotkey = restoring
+                run.save()
+                guard !run.saveFailed else { return .restoring }
+            }
             startActivation()
         case .write(let original):
             var restoring = undo
