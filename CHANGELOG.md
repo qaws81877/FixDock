@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2
+
+- Korean/English auto-fix: after a key that may switch the input source but switched nothing (Fn, Caps Lock held for its lock, an F-key no shortcut uses), auto-fix could stay quiet and leave words typed in the wrong layout as they were until the source was switched twice. The periodic check now reads the source again once macOS's notice of a change is more than 2 s overdue; a notice that arrives in time still wins. (#221)
+- Fast Korean/English switch: two orders of failure could leave Caps Lock dead, or report the switch off while macOS still applied the bare F-key until the next login. One was a failed keyboard write while moving to another F-key; the other was a failed or interrupted settings activation followed by turning the switch on. FixDock now points "Select the previous input source" at a new F-key only once every keyboard is back, and finishes an activation it owes before dropping its record. Neither was seen on a Mac; both came from model-checking the switch. (#224)
+- Diagnostics: `diagnostics.log` now records the keyboard layout keys are laid out in on the first letter after a source change, and tells once when macOS has named 2-Set for 10 s or more while keys stay laid out in a Latin layout. While the fast switch runs, it also records each input source change notice with whether a pulse of FixDock's went out within 0.5 s and the front app's bundle id, at most one line every 10 s. Source names, bundle ids and counts only, never keys or text. (#222, #223)
+
 ## 1.4.1
 
 - Korean/English auto-fix: a word typed in the wrong layout is no longer sometimes erased with nothing typed back. After the erase, FixDock reads the field once to check that the erase landed, and some fields, such as a chat app's message box, show the erase late; the check took that for an erase that had not landed and stopped, leaving the word erased. A field that still shows the word is now read again, 50 ms apart, up to 6 more times, before the fix stops. When it does stop, `diagnostics.log` gets one line in counts only. (#218)

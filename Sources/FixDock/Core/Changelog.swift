@@ -31,6 +31,17 @@ struct WhatsNew {
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.4.2", date: "2026-12-17",
+            english: [
+                "**Korean/English auto-fix:** after a key such as Fn or Caps Lock that switched nothing, auto-fix no longer goes quiet and leaves words typed in the wrong layout until you switch the input source twice.",
+                "**Fast Korean/English switch:** if a system settings write fails partway, Caps Lock keeps working and turning the switch off puts your settings back.",
+            ],
+            korean: [
+                "**한/영 자동 교정:** Fn이나 Caps Lock처럼 입력 소스를 바꾸지 않은 키를 누른 뒤 교정이 멈춰, 입력 소스를 두 번 바꿀 때까지 잘못된 자판으로 친 낱말을 그대로 두던 문제를 고쳤습니다.",
+                "**빠른 한/영 전환:** 시스템 설정 쓰기가 중간에 실패해도 Caps Lock이 계속 동작하고, 전환을 끄면 설정이 제대로 돌아옵니다.",
+            ]
+        ),
+        ChangelogEntry(
             version: "1.4.1", date: "2026-12-16",
             english: [
                 "**Korean/English auto-fix:** a word typed in the wrong layout is no longer sometimes erased with nothing typed back. This happened in fields that show the erase late, such as a chat app's message box; FixDock now reads such a field again before it gives up.",
