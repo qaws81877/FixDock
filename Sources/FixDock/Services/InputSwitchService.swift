@@ -43,6 +43,8 @@ final class InputSwitchService: ObservableObject {
     /// The Caps Lock a transition sets once the source is English.
     private var pendingCaps: Bool?
     private var sentPulse: InputSwitchSentPulse?
+    /// Every pulse's time, for the source-notice line in the diagnostics log.
+    private var sourceNotice = InputSwitchSourceNotice()
     /// Kept by the source-change notification, so a press costs no TIS call.
     private var cachedLanguage: String?
     /// The layout fix's request for the source after a word (`handOff`).
@@ -306,7 +308,9 @@ final class InputSwitchService: ObservableObject {
         router.pulsePosted(now: ProcessInfo.processInfo.systemUptime)
         pulse.down.post(tap: .cghidEventTap)
         pulse.up.post(tap: .cghidEventTap)
-        sentPulse = cachedLanguage.map { InputSwitchSentPulse(fromLanguage: $0, at: ProcessInfo.processInfo.systemUptime) }
+        let now = ProcessInfo.processInfo.systemUptime
+        sentPulse = cachedLanguage.map { InputSwitchSentPulse(fromLanguage: $0, at: now) }
+        sourceNotice.pulseSent(at: now)
     }
 
     /// A pulse with no physical event to copy (a long press after its key's
@@ -416,6 +420,10 @@ final class InputSwitchService: ObservableObject {
 
     private func sourceChanged() {
         guard tap != nil else { return }
+        if let line = sourceNotice.notice(at: ProcessInfo.processInfo.systemUptime,
+                                          frontApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
+            KeyTapHealth.note(line)
+        }
         let language = InputSwitchCapsLock.currentLanguage()
         cachedLanguage = language
         if let language, pendingCaps != nil { completeCapsTransition(language: language) }
