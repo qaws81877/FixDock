@@ -508,6 +508,45 @@ struct InputSwitchSentPulse: Equatable {
     }
 }
 
+/// The diagnostics line for a notice from macOS that the input source
+/// changed: which app was in front, and whether a pulse of ours went out just
+/// before. A notice nobody typed can then be traced to an app or to us
+/// afterwards. At most one line every `interval`; the notices in between are
+/// counted onto the next line. A bundle id and numbers only, never a key, a
+/// field's text or a window title.
+struct InputSwitchSourceNotice {
+    static let pulseWindow = InputSwitchSentPulse.window
+    static let interval: TimeInterval = 10
+
+    private var lastPulse: TimeInterval?
+    private var lastLine: TimeInterval?
+    private var unwritten = 0
+
+    mutating func pulseSent(at now: TimeInterval) {
+        lastPulse = now
+    }
+
+    /// The line for a notice at `now`, or nil within `interval` of the last one.
+    mutating func notice(at now: TimeInterval, frontApp: String?) -> String? {
+        if let lastLine, now - lastLine < Self.interval {
+            unwritten += 1
+            return nil
+        }
+        let ours = lastPulse.map { now >= $0 && now - $0 <= Self.pulseWindow } ?? false
+        let more = unwritten > 0 ? " (+\(unwritten) more)" : ""
+        lastLine = now
+        unwritten = 0
+        return "input switch: source notice, our pulse within \(Self.pulseWindow) s: \(ours ? "yes" : "no"), "
+            + "front app \(frontApp.flatMap(Self.bundleID) ?? "unknown")\(more)"
+    }
+
+    /// `raw` if it reads as a bundle id: letters, digits, `.`, `-` and `_`.
+    static func bundleID(_ raw: String) -> String? {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        return !raw.isEmpty && raw.allSatisfy(allowed.contains) ? raw : nil
+    }
+}
+
 /// How a long press reaches English. A switch still on its way
 /// lands on the other source: from Korean it reaches English by itself,
 /// from English another pulse has to bring it back.
