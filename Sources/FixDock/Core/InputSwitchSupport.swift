@@ -332,7 +332,8 @@ enum HotkeyPlan {
     /// F-key we own. Anything else is the person's, so nothing is written.
     static func restore(current: HotkeyEntry?, undo: HotkeyUndo) -> RestoreStep {
         if current?.isBareFunctionKey(in: Set(undo.ownedKeyCodes)) == true { return .write(undo.original) }
-        if undo.phase == .restoring, undo.original.matches(current) { return .activateThenDrop }
+        // A write that may not have landed can stand over a restore whose activation is still owed.
+        if undo.phase == .restoring || undo.phase == .writing, undo.original.matches(current) { return .activateThenDrop }
         return .dropRecord
     }
 }
