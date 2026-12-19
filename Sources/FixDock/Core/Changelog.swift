@@ -31,6 +31,15 @@ struct WhatsNew {
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.4.3", date: "2026-12-19",
+            english: [
+                "**Korean/English auto-fix:** a word in \"Always fix to these words\" now changes even when typed with Shift held on 2-Set, keeping the capitals you typed, such as WUR or Wur. A word that is not in the list stays as typed.",
+            ],
+            korean: [
+                "**한/영 자동 교정:** '항상 이렇게 고칠 낱말'에 있는 낱말은 2벌식에서 Shift를 누른 채 쳐도 영어로 바뀌고, 대문자는 친 그대로 둡니다(예: WUR, Wur). 목록에 없는 낱말은 지금처럼 그대로 둡니다.",
+            ]
+        ),
+        ChangelogEntry(
             version: "1.4.2", date: "2026-12-17",
             english: [
                 "**Korean/English auto-fix:** after a key such as Fn or Caps Lock that switched nothing, auto-fix no longer goes quiet and leaves words typed in the wrong layout until you switch the input source twice.",

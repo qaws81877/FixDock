@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.3
+
+- Korean/English auto-fix: a word in "always fix" typed with Shift held on 2-Set (W U R with Shift shows as 쪆) now changes at the word end too, with capitals as typed: `WUR` when every key was shifted, `Wur` when only the first was. Before, only the word typed without Shift changed. A word typed without Shift still takes the spelling in the list, a fix undone with ⌘Z is learned for these words as well, and an all-Shift word that is not in the list is left as typed, as before. (#228)
+
 ## 1.4.2
 
 - Korean/English auto-fix: after a key that may switch the input source but switched nothing (Fn, Caps Lock held for its lock, an F-key no shortcut uses), auto-fix could stay quiet and leave words typed in the wrong layout as they were until the source was switched twice. The periodic check now reads the source again once macOS's notice of a change is more than 2 s overdue; a notice that arrives in time still wins. (#221)
