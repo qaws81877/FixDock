@@ -135,6 +135,39 @@ final class LayoutFixWordListTests: XCTestCase {
         check("P3 never change beats a built-in rule (dkdk, C5)", end(lists, "dkdk", .en), .keep(.n9))
     }
 
+    /// Shift held on 2-Set (owner, 2026-12-19): an always-fix English word
+    /// changes with its capitals where Shift was typed; a word off the list
+    /// keeps N4 and C11.
+    func testShiftOn2Set() {
+        let lists = with([("wur", .alwaysFix), ("fixdock", .alwaysFix), ("MyApp", .alwaysFix)])
+        check("S1 WUR on 2-Set (쪆), no list: stays", end(base, "WUR", .ko), .keep(.n4))
+        check("S1 WUR on 2-Set, always fix wur: all capitals", end(lists, "WUR", .ko), .change(to: .latin, text: "WUR"))
+        check("S1 FIXDOCK on 2-Set, always fix fixdock", end(lists, "FIXDOCK", .ko), .change(to: .latin, text: "FIXDOCK"))
+        check("S2 Wur on 2-Set: the capital where Shift was", end(lists, "Wur", .ko), .change(to: .latin, text: "Wur"))
+        check("S2 MyApp typed with Shift on M and A", end(lists, "MyApp", .ko), .change(to: .latin, text: "MyApp"))
+        check("S2 Myapp typed with Shift on M: as typed", end(lists, "Myapp", .ko), .change(to: .latin, text: "Myapp"))
+        check("S2 wur with no Shift: the list's spelling", end(lists, "wur", .ko), .change(to: .latin, text: "wur"))
+        check("S2 myapp with no Shift: the list's spelling", end(lists, "myapp", .ko), .change(to: .latin, text: "MyApp"))
+        let other = with([("fixdock", .alwaysFix)])
+        for keys in ["WUR", "TK", "QQ", "PP", "PR", "API"] {
+            check("S3 \(keys) on 2-Set, off the list: as with no list", end(other, keys, .ko), end(base, keys, .ko))
+        }
+        check("S3 PR on 2-Set, off the list: C11", end(other, "PR", .ko), .change(to: .hangul2, text: "PR"))
+        check("S3 WUR on ABC (all capitals), always fix wur: N4 as before", end(lists, "WUR", .en), .keep(.n4))
+        expect(base.learnedKey(of: token("WUR", .ko)) == LearnedKey(keys: "WuR", source: .hangul2),
+               "S4 Command-Z keeps 쪆 by its keys as typed (WuR)")
+        let taught = with([("wur", .alwaysFix)], learned: [LearnedKey(keys: "WuR", source: .hangul2)])
+        check("S4 WUR after Command-Z taught it: stays", end(taught, "WUR", .ko), .keep(.n4))
+        check("S4 Wur is other keys than the taught WuR: changes", end(taught, "Wur", .ko), .change(to: .latin, text: "Wur"))
+        expect(!isChange(end(with([("쪆", .neverChange)]), "WUR", .ko)), "S4 never change 쪆 stays")
+        let both = with([("wur", .alwaysFix), ("쪆", .neverChange)])
+        expect(!isChange(end(both, "WUR", .ko)), "S4 never change beats always fix with Shift held (\(end(both, "WUR", .ko)))")
+        check("S4 a snippet claim still comes first", end(lists, "WUR", .ko, earlier: .claimed), .keep(.n4))
+        check("S5 Fix while typing (3rd key of fixdock): the capital as typed", typing(lists, "Fix", .ko), .change(to: .latin, text: "Fix"))
+        expect(!isChange(typing(lists, "FIX", .ko)), "S5 FIX with Shift held waits for the word end while typing")
+        expect(!isChange(typing(lists, "fiX", .ko)), "S5 a last key with Shift waits for the word end while typing")
+    }
+
     func testEmptyListDecidesAsNoList() {
         let empty = with([])
         var same = 0, cases = 0

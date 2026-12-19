@@ -12,11 +12,11 @@ final class LayoutFixGapTests: XCTestCase {
     }
 
     func testWordEndGapsClosed() {
-        assertGapsClosed(.wordEnd, right: 77)
+        assertGapsClosed(.wordEnd, right: 78)
     }
 
     func testWhileTypingGapsClosed() {
-        assertGapsClosed(.whileTyping, right: 76)
+        assertGapsClosed(.whileTyping, right: 77)
     }
 }
 
@@ -120,8 +120,8 @@ private func assertGapsClosed(_ mode: LayoutFixSimMode, right pinnedRight: Int, 
                    file: file, line: line)
         }
     }
-    pinGap(cases.count, 84, "gap cases", file: file, line: line)
-    pinGap(baseline.count, 168, "pinned outcomes", file: file, line: line)
+    pinGap(cases.count, 85, "gap cases", file: file, line: line)
+    pinGap(baseline.count, 170, "pinned outcomes", file: file, line: line)
     pinGap(right, pinnedRight, "\(mode.rawValue) right", file: file, line: line)
     pinGap(failures, 0, "gaps closed, no regression", file: file, line: line)
 }
