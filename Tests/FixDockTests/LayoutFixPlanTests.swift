@@ -610,6 +610,23 @@ final class LayoutFixPlanTests: XCTestCase {
     }
     }
 
+    func testShiftedOwnWordOn2Set() {
+    var rules = undoRules
+    rules.use([LayoutFixWord(text: "wur", kind: .alwaysFix)])
+    let listed = LayoutFixConsumer(config: .init(rules: rules, ignoredApps: []))
+    undoCase("2-Set, Shift held on every key, always fix wur: 쪆 becomes WUR", want: "WUR ", wantPlans: 1) {
+        $0.gate.layoutFix = listed; $0.type("WUR", .ko); $0.space()
+    }
+    undoCase("2-Set, Shift on the first key: Wur", want: "Wur ", wantPlans: 1) {
+        $0.gate.layoutFix = listed; $0.type("Wur", .ko); $0.space()
+    }
+    undoCase("Command-Z brings 쪆 back", want: "쪆 ", wantPlans: 2,
+             wantNotices: [.reverted(LearnedKey(keys: "WuR", source: .hangul2))]) {
+        $0.gate.layoutFix = listed; $0.type("WUR", .ko); $0.space(); $0.commandZ()
+    }
+    undoCase("no list: 쪆 stays", want: "쪆 ", wantPlans: 0) { $0.type("WUR", .ko); $0.space() }
+    }
+
     func testFieldShowsWordBeforeErase() {
     undoCase("keys read as Latin, field composed Hangul: nothing erased", want: "\u{b3c4}\u{b9ac} \u{b108}\u{b3c4} \u{c791}\u{c5c5}\u{d560}\u{b54c} ", wantPlans: 1) {
         $0.type("ehfl sjeh ", .ko)

@@ -711,8 +711,10 @@ struct LayoutFixRules {
     }
 
     /// Rules N12, N2, N3, N4, N5 (after C3) and the shape N8 needs, in that
-    /// order. `nil` reason: the token can be looked up.
-    private func readings(of token: LayoutToken) -> (readings: Readings?, keep: KeepReason?) {
+    /// order. `nil` reason: the token can be looked up. `ownWords`: N4 lets
+    /// Shift on every key in the Korean source through, for the person's own
+    /// words (owner, 2026-12-19).
+    private func readings(of token: LayoutToken, ownWords: Bool = false) -> (readings: Readings?, keep: KeepReason?) {
         let keys = token.keys
         if keys.contains(where: { $0.stroke.option || $0.isRepeat }) { return (nil, .n12) }
         let characters = keys.map { $0.typed.count == 1 ? $0.typed.first : nil }
@@ -723,7 +725,7 @@ struct LayoutFixRules {
             // Korean source: the event carried jamo. A shifted jamo is its
             // capital key; Shift on any other key is dropped, as the input
             // method drops it, but an English reading keeps it.
-            if keys.count >= 2, keys.allSatisfy({ $0.stroke.shift }) { return (nil, .n4) }
+            if !ownWords, keys.count >= 2, keys.allSatisfy({ $0.stroke.shift }) { return (nil, .n4) }
             let korean = characters.map { HangulTwoSet.key(typing: $0!)! }
             let english = korean.map { Character($0.lowercased()) }
             let text = zip(english, keys).map { $1.stroke.shift ? $0.uppercased() : String($0) }.joined()
@@ -946,7 +948,7 @@ struct LayoutFixRules {
 
     /// The token exactly as typed, the key the learned set is kept by.
     func learnedKey(of token: LayoutToken) -> LearnedKey? {
-        readings(of: token).readings?.learnedKey ?? splitReading(token)?.learned ?? capitalsOn2Set(token)?.learned
+        readings(of: token, ownWords: true).readings?.learnedKey ?? splitReading(token)?.learned ?? capitalsOn2Set(token)?.learned
             ?? repeatedShiftOnABC(token)?.learned
     }
 
@@ -967,11 +969,15 @@ struct LayoutFixRules {
     /// At a word end: a never-change word stays; an always-fix word typed on
     /// the other layout becomes its text, whatever the lists say (the
     /// person asked for it), unless ⌘Z taught otherwise; one typed on its
-    /// own layout stays. nil: the built-in rules decide.
+    /// own layout stays. An English word typed with Shift takes its capitals
+    /// from the keys (WUR, Wur; owner, 2026-12-19). nil: the built-in rules decide.
     private func ownWordAtWordEnd(_ readings: Readings) -> LayoutFixDecision? {
         if isNeverChange(readings.learnedKey) { return .keep(.n9) }
         let (typed, other) = ownKeys(readings)
-        if let text = alwaysFix[other], !learned.contains(readings.learnedKey) { return .change(to: other.source, text: text) }
+        if let text = alwaysFix[other], !learned.contains(readings.learnedKey) {
+            let shifted = other.source == .latin && readings.englishText.contains(where: \.isUppercase)
+            return .change(to: other.source, text: shifted ? readings.englishText : text)
+        }
         if alwaysFix[typed] != nil { return .keep(.ownWord) }
         return nil
     }
@@ -1038,6 +1044,12 @@ struct LayoutFixRules {
             if reason == .n5 || reason == .n2, earlier == .none, let split = splitReading(token, previous: previous),
                !learned.contains(split.learned), !isNeverChange(split.learned) {
                 return .change(to: .hangul2, text: split.text)
+            }
+            // An always-fix word typed with Shift held on 2-Set (쪆 for wur)
+            // is the person's word before N4 and C11.
+            if reason == .n4, earlier == .none, let shifted = readings(of: token, ownWords: true).readings,
+               let own = ownWordAtWordEnd(shifted), case .change = own {
+                return own
             }
             // C11: the source stays Korean, as for C8: Shift held on 2-Set
             // is no switch to English (PR 올려줘).

@@ -84,6 +84,7 @@
 82	wordEnd	"ㅆㅆ "
 83	wordEnd	"빠 "
 84	wordEnd	"ㅃㅃ 올려줘 "
+85	wordEnd	"쪆 "
 1	whileTyping	"staging에 "
 2	whileTyping	"staging에 "
 3	whileTyping	"deploy할게요 "
@@ -168,3 +169,4 @@
 82	whileTyping	"ㅆㅆ "
 83	whileTyping	"빠 "
 84	whileTyping	"ㅃㅃ 올려줘 "
+85	whileTyping	"쪆 "
