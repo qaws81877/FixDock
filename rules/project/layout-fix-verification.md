@@ -117,7 +117,9 @@
 - Ask the owner first if the Mac is in use. Synthetic keys land in whatever
   is frontmost.
 - Check that no `swift-build`, `swift-test` or `xcodebuild` is running.
-- Quit the installed app's layout fix. Two builds would fix each word twice.
+- For a developer build run, quit the installed app, with the owner's OK. Two
+  builds would fix each word twice, and the harness preflight fails while both
+  run.
 - Start the developer build with its claim flags, `-layoutFixDeveloperClaim YES`
   and `-inputSwitchDeveloperClaim YES`, through `open -n "<bundle>" --args ...`.
 - The developer build has its own Accessibility grant. Check it is granted

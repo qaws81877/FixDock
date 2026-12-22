@@ -63,14 +63,16 @@
   refuses clicks on FixDock windows and any key while FixDock is frontmost;
   `osascript` keystrokes are refused too. With a granted app in
   front, global capture chords and keys to a key pin do arrive. Read window
-  state from `CGWindowListCopyWindowInfo` (bounds, onscreen) by pid; clicks
-  and hovers stay owner checks.
+  state from `CGWindowListCopyWindowInfo` (bounds, onscreen) by pid. Clicks and
+  hovers that only Computer use could do stay owner checks; for scripted
+  clicks, see the `CGEvent` item below.
 - The agent shell has an empty `LANG`, so `pbcopy` puts an empty string on
   the clipboard for non-ASCII text. Use `LANG=en_US.UTF-8 pbcopy` and check
   with `pbpaste` before judging a clipboard tool.
-- A `CGEvent` posted from the agent shell is dropped (it is not trusted for
-  Accessibility), so a global shortcut never fires from it. Shortcut presses
-  stay owner checks.
+- A key `CGEvent` posted from the agent shell is dropped unless the shell's
+  host app holds Accessibility, which varies by session (`hid.sh guard` in
+  verify-fixdock fails closed without it). Do not count on a global shortcut
+  firing from it: shortcut presses stay owner checks.
   Mouse clicks do arrive: `osascript` `click menu bar item 1
   of menu bar 2` of the dev process opened its panel (the panel is not in
   the AX tree), and a `CGEvent` click at the "Settings…" button opened
