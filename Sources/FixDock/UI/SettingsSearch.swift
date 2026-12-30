@@ -118,7 +118,7 @@ extension AppFeature {
         case .urlCleaner:
             return [\.urlCleanerEnable, \.urlCleanerRulesTitle, \.urlCleanerManualTitle]
         case .quitWindowProtection:
-            return [\.quitProtectionEnabled, \.quitProtectionMode, \.quitProtectionModifier,
+            return [\.quitProtectionEnabled, \.quitProtectionEscapeEnabled, \.quitProtectionMode, \.quitProtectionModifier,
                     \.quitProtectionAppScope, \.quitProtectionExceptions, \.quitProtectionFeedback]
         case .cleaningMode:
             return [\.cleaningModeStartNow, \.cleaningModeClickPolicyTitle, \.cleaningModeKeepScreenVisibleToggle]

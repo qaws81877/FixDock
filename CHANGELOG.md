@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Quit and close protection: Esc can be held back too, so a slip does not close a web pop-up you are writing in. It is off by default and has its own section in Settings › Quit and close protection, with the same choices as ⌘Q and ⌘W: double press (the default for Esc), hold, or an extra modifier. It applies only to the apps in its list, which starts with Safari, Chrome, Edge, Firefox, Whale, Arc and Brave; add or remove any, and a list you empty stays empty. One press goes nowhere and shows a notice; the confirmed press reaches the app exactly once, and a held key adds none. Combinations such as ⌥⌘Esc pass as usual, and Esc in FixDock's own panels, menus and scrolling capture still works with one press over a protected app. It cannot stop a pop-up that closes on a click outside it, or Esc while macOS hides keys (secure input). (#231)
+
 ## 1.4.3
 
 - Korean/English auto-fix: a word in "always fix" typed with Shift held on 2-Set (W U R with Shift shows as 쪆) now changes at the word end too, with capitals as typed: `WUR` when every key was shifted, `Wur` when only the first was. Before, only the word typed without Shift changed. A word typed without Shift still takes the spelling in the list, a fix undone with ⌘Z is learned for these words as well, and an all-Shift word that is not in the list is left as typed, as before. (#228)

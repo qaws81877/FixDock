@@ -11,6 +11,7 @@ final class SettingsBackupTests: XCTestCase {
     private let personal = [
         DefaultsKey.textSnippets, DefaultsKey.layoutFixIgnoredApps, DefaultsKey.clipboardHistoryIgnoredApps,
         DefaultsKey.quitProtectionQuitExceptions, DefaultsKey.quitProtectionCloseExceptions,
+        DefaultsKey.quitProtectionEscapeExceptions,
         DefaultsKey.urlCleanerSiteParameters, DefaultsKey.cleanerExceptions, DefaultsKey.screenshotSaveFolder,
         DefaultsKey.screenshotBackdropStyle, DefaultsKey.screenshotBackdropPresets,
         DefaultsKey.screenshotWatermarkStyle, DefaultsKey.screenshotWatermarkPresets,

@@ -30,6 +30,14 @@ struct QuitProtectionSettings: View {
     @AppStorage(DefaultsKey.quitProtectionCloseScope) private var closeScope = QuitProtectionScope.all.rawValue
     @AppStorage(DefaultsKey.quitProtectionCloseShowFeedback) private var closeShowFeedback = true
 
+    @AppStorage(DefaultsKey.quitProtectionEscapeEnabled) private var escapeEnabled = false
+    @AppStorage(DefaultsKey.quitProtectionEscapeMode) private var escapeMode = QuitProtectionShortcut.escape.defaultMode.rawValue
+    @AppStorage(DefaultsKey.quitProtectionEscapeHoldDurationMs) private var escapeHoldDuration = QuitProtectionSupport.defaultHoldDurationMilliseconds
+    @AppStorage(DefaultsKey.quitProtectionEscapeDoubleIntervalMs) private var escapeDoubleInterval = QuitProtectionSupport.defaultDoublePressIntervalMilliseconds
+    @AppStorage(DefaultsKey.quitProtectionEscapeExtraModifier) private var escapeExtraModifier = QuitProtectionExtraModifier.shift.rawValue
+    @AppStorage(DefaultsKey.quitProtectionEscapeScope) private var escapeScope = QuitProtectionShortcut.escape.defaultScope.rawValue
+    @AppStorage(DefaultsKey.quitProtectionEscapeShowFeedback) private var escapeShowFeedback = true
+
     var body: some View {
         Form {
             Section {
@@ -68,6 +76,14 @@ struct QuitProtectionSettings: View {
                             extraModifier: $closeExtraModifier,
                             scope: $closeScope,
                             showFeedback: $closeShowFeedback)
+            shortcutSection(shortcut: .escape,
+                            enabled: $escapeEnabled,
+                            mode: $escapeMode,
+                            holdDuration: $escapeHoldDuration,
+                            doubleInterval: $escapeDoubleInterval,
+                            extraModifier: $escapeExtraModifier,
+                            scope: $escapeScope,
+                            showFeedback: $escapeShowFeedback)
         }
         .formStyle(.grouped)
         .onAppear {
@@ -85,16 +101,21 @@ struct QuitProtectionSettings: View {
                                  extraModifier: Binding<String>,
                                  scope: Binding<String>,
                                  showFeedback: Binding<Bool>) -> some View {
-        let currentMode = QuitProtectionSupport.modeFor(mode.wrappedValue)
-        let currentScope = QuitProtectionSupport.scopeFor(scope.wrappedValue)
+        let currentMode = QuitProtectionSupport.modeFor(mode.wrappedValue, shortcut: shortcut)
+        let currentScope = QuitProtectionSupport.scopeFor(scope.wrappedValue, shortcut: shortcut)
         let currentModifier = QuitProtectionSupport.extraModifierFor(extraModifier.wrappedValue)
 
         Section(shortcut.symbol) {
-            Toggle(s.quitProtectionEnabled, isOn: enabled)
+            Toggle(shortcut == .escape ? s.quitProtectionEscapeEnabled : s.quitProtectionEnabled, isOn: enabled)
                 .onChange(of: enabled.wrappedValue) { _, _ in service.syncWithPreferences() }
-            Text(s.quitProtectionEnabledCaption)
+            Text(shortcut == .escape ? s.quitProtectionEscapeCaption : s.quitProtectionEnabledCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if shortcut == .escape {
+                Text(s.quitProtectionEscapeLimits)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Picker(s.quitProtectionMode, selection: mode) {
                 Text(s.quitProtectionHold).tag(QuitProtectionMode.hold.rawValue)
@@ -138,7 +159,7 @@ struct QuitProtectionSettings: View {
                     Text("\(s.quitProtectionOptionKey) (⌥)").tag(QuitProtectionExtraModifier.option.rawValue)
                     Text("\(s.quitProtectionControlKey) (⌃)").tag(QuitProtectionExtraModifier.control.rawValue)
                 }
-                Text("\(modifierSymbol(currentModifier))\(shortcut.symbol)")
+                Text("\(currentModifier.symbol)\(shortcut.symbol)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -215,9 +236,10 @@ struct QuitProtectionSettings: View {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
     }
 
-    /// An app removed since it was picked still shows, by its bundle id.
+    /// An app that is not on this Mac still shows: a browser from the first
+    /// list by its name, any other by its bundle id.
     private static func name(for bundleID: String) -> String {
-        guard let url = appURL(for: bundleID) else { return bundleID }
+        guard let url = appURL(for: bundleID) else { return QuitProtectionSupport.browserNames[bundleID] ?? bundleID }
         return FileManager.default.displayName(atPath: url.path)
             .replacingOccurrences(of: ".app", with: "")
     }
@@ -227,13 +249,5 @@ struct QuitProtectionSettings: View {
             return NSWorkspace.shared.icon(for: .application)
         }
         return NSWorkspace.shared.icon(forFile: url.path)
-    }
-
-    private func modifierSymbol(_ modifier: QuitProtectionExtraModifier) -> String {
-        switch modifier {
-        case .shift: return "⇧"
-        case .option: return "⌥"
-        case .control: return "⌃"
-        }
     }
 }
