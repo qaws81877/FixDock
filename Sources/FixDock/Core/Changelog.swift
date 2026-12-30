@@ -31,6 +31,15 @@ struct WhatsNew {
 enum Changelog {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.5.0", date: "2026-12-30",
+            english: [
+                "**Quit and close protection for Esc:** in the browsers and apps you pick, one press of Esc by mistake no longer closes the web pop-up you are writing in. Press it twice quickly to send it, or choose hold or an extra modifier. Turn it on in Settings › Quit and close protection. It cannot stop a pop-up that closes on a click outside it.",
+            ],
+            korean: [
+                "**Esc도 종료·닫기 보호:** 고른 브라우저와 앱에서는 실수로 Esc를 한 번 눌러도 내용을 쓰던 웹 팝업이 닫히지 않습니다. 빠르게 두 번 누르면 전달되고, 길게 누르기나 보조 키로 바꿀 수도 있습니다. 설정 › 종료·닫기 보호에서 켭니다. 창 바깥을 클릭해 닫히는 팝업은 막지 못합니다.",
+            ]
+        ),
+        ChangelogEntry(
             version: "1.4.3", date: "2026-12-19",
             english: [
                 "**Korean/English auto-fix:** a word in \"Always fix to these words\" now changes even when typed with Shift held on 2-Set, keeping the capitals you typed, such as WUR or Wur. A word that is not in the list stays as typed.",
