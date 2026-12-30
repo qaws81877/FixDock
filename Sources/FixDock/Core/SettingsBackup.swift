@@ -91,6 +91,7 @@ enum SettingsBackup {
         DefaultsKey.scannerReceiverAllowedApps,
         DefaultsKey.quitProtectionQuitExceptions,
         DefaultsKey.quitProtectionCloseExceptions,
+        DefaultsKey.quitProtectionEscapeExceptions,
         // Sites by host name, which can be internal addresses.
         DefaultsKey.urlCleanerSiteParameters,
         // Paths on this Mac.

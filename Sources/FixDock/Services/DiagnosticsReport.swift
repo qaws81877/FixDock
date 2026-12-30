@@ -47,7 +47,7 @@ enum DiagnosticsReport {
 
         health.refreshSecureInput()
         let quit = QuitProtectionService.shared
-        out.append("Quit protection: Command-Q \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionQuitEnabled))), Command-W \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionCloseEnabled))), tap \(describe(health.state(of: .quitProtection)))\(quit.isWaitingForAccessibility ? ", waiting for Accessibility" : "")")
+        out.append("Quit protection: Command-Q \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionQuitEnabled))), Command-W \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionCloseEnabled))), Esc \(onOff(defaults.bool(forKey: DefaultsKey.quitProtectionEscapeEnabled))), tap \(describe(health.state(of: .quitProtection)))\(quit.isWaitingForAccessibility ? ", waiting for Accessibility" : "")")
         let snippets = TextSnippetSupport.decode(defaults.data(forKey: DefaultsKey.textSnippets))
         out.append("Text snippets: \(onOff(defaults.bool(forKey: DefaultsKey.textSnippetsEnabled))), \(snippets.filter(\.enabled).count) of \(snippets.count) enabled, tap \(describe(health.state(of: .textSnippets)))")
         // The state only: never a word the person typed.

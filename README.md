@@ -11,7 +11,7 @@ FixDock is a lightweight macOS 14+ menu bar app: a small, hand-picked set of too
 The tools:
 
 1. URL cleaner: removes tracking parameters from copied links, Naver's ad and NT parameters included.
-2. Quit and close protection: holds Command-Q and Command-W until you confirm.
+2. Quit and close protection: holds Command-Q and Command-W until you confirm. It can hold Esc back too (off until you turn it on), in the apps you pick, browsers to start with, so a slip does not close a web pop-up you are writing in.
 3. Cleaning mode: locks the keyboard while you wipe it.
 4. Text snippets: expands a typed trigger into saved text. An optional snippet library keeps titled texts in folders to pick and paste.
 5. Media: compresses images and videos. Files zipped together keep their names, Hangul included, stored so they read correctly on Windows.
@@ -116,7 +116,7 @@ FixDock은 한국어로 Mac을 쓰는 사람을 위해 고른 도구를 모은 �
 도구:
 
 1. 링크 정리: 복사한 링크에서 추적 매개변수를 지웁니다. 네이버 광고·NT 매개변수도 지웁니다.
-2. 종료·닫기 보호: Command-Q와 Command-W를 확인할 때까지 붙잡습니다.
+2. 종료·닫기 보호: Command-Q와 Command-W를 확인할 때까지 붙잡습니다. Esc도 붙잡을 수 있습니다(켜기 전까지 꺼짐). 고른 앱에서만 작동하고 처음에는 브라우저가 들어 있어, 실수로 눌러도 내용을 쓰던 웹 팝업이 닫히지 않습니다.
 3. 청소 모드: 키보드를 닦는 동안 입력을 잠급니다.
 4. 상용구: 입력한 단축어를 저장한 글로 바꿉니다. 따로 켜는 상용구 보관함에는 제목 붙은 글을 폴더별로 모아 두고 골라 붙여넣을 수 있습니다.
 5. 미디어: 이미지와 영상을 압축합니다. zip으로 묶을 때 한글 파일명을 그대로 두고, Windows에서도 깨지지 않게 저장합니다.

@@ -52,6 +52,14 @@ enum DefaultsKey {
     static let quitProtectionCloseScope = "quitProtectionCloseScope"
     static let quitProtectionCloseExceptions = "quitProtectionCloseExceptions"
     static let quitProtectionCloseShowFeedback = "quitProtectionCloseShowFeedback"
+    static let quitProtectionEscapeEnabled = "quitProtectionEscapeEnabled"
+    static let quitProtectionEscapeMode = "quitProtectionEscapeMode"
+    static let quitProtectionEscapeHoldDurationMs = "quitProtectionEscapeHoldDurationMs"
+    static let quitProtectionEscapeDoubleIntervalMs = "quitProtectionEscapeDoubleIntervalMs"
+    static let quitProtectionEscapeExtraModifier = "quitProtectionEscapeExtraModifier"
+    static let quitProtectionEscapeScope = "quitProtectionEscapeScope"
+    static let quitProtectionEscapeExceptions = "quitProtectionEscapeExceptions"
+    static let quitProtectionEscapeShowFeedback = "quitProtectionEscapeShowFeedback"
     static let cleaningModeKeepScreenVisible = "cleaningModeKeepScreenVisible"
     static let cleaningModeClickPolicy = "cleaningModeClickPolicy"
     static let textSnippetsEnabled = "textSnippetsEnabled"
@@ -255,14 +263,20 @@ enum Defaults {
             DefaultsKey.panelHiddenRows: "",
             // The service reads these with bool(forKey:) and double(forKey:),
             // which see registered values but not @AppStorage defaults. The
-            // two Enabled keys stay unregistered so enableOnFirstInstall can
+            // Enabled keys stay unregistered so enableOnFirstInstall can
             // tell a first install from a saved Off.
             DefaultsKey.quitProtectionQuitShowFeedback: true,
             DefaultsKey.quitProtectionCloseShowFeedback: true,
+            DefaultsKey.quitProtectionEscapeShowFeedback: true,
             DefaultsKey.quitProtectionQuitHoldDurationMs: QuitProtectionSupport.defaultHoldDurationMilliseconds,
             DefaultsKey.quitProtectionCloseHoldDurationMs: QuitProtectionSupport.defaultHoldDurationMilliseconds,
+            DefaultsKey.quitProtectionEscapeHoldDurationMs: QuitProtectionSupport.defaultHoldDurationMilliseconds,
             DefaultsKey.quitProtectionQuitDoubleIntervalMs: QuitProtectionSupport.defaultDoublePressIntervalMilliseconds,
             DefaultsKey.quitProtectionCloseDoubleIntervalMs: QuitProtectionSupport.defaultDoublePressIntervalMilliseconds,
+            DefaultsKey.quitProtectionEscapeDoubleIntervalMs: QuitProtectionSupport.defaultDoublePressIntervalMilliseconds,
+            // A list someone emptied is saved as an empty one, so the browsers
+            // do not come back.
+            DefaultsKey.quitProtectionEscapeExceptions: QuitProtectionSupport.browserNames.keys.sorted(),
             DefaultsKey.inputSwitchLongPressCapsLock: true,
             DefaultsKey.clipboardHistoryShortcutEnabled: true,
             DefaultsKey.clipboardHistoryRetentionDays: ClipboardHistoryRetention.default.rawValue,

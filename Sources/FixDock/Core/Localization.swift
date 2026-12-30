@@ -187,6 +187,9 @@ struct Strings {
     let quitProtectionActiveNow: String
     let quitProtectionEnabled: String
     let quitProtectionEnabledCaption: String
+    let quitProtectionEscapeEnabled: String
+    let quitProtectionEscapeCaption: String
+    let quitProtectionEscapeLimits: String
     let quitProtectionMode: String
     let quitProtectionHold: String
     let quitProtectionDoublePress: String
@@ -205,11 +208,15 @@ struct Strings {
     let quitProtectionFeedback: String
     let quitProtectionHoldQuitHUDFormat: String
     let quitProtectionHoldCloseHUDFormat: String
+    let quitProtectionHoldEscapeHUDFormat: String
     let quitProtectionDoubleQuitHUDFormat: String
     let quitProtectionDoubleCloseHUDFormat: String
+    let quitProtectionDoubleEscapeHUDFormat: String
     let quitProtectionExtraQuitHUDFormat: String
     let quitProtectionExtraCloseHUDFormat: String
+    let quitProtectionExtraEscapeHUDFormat: String
     let quitProtectionCancelHint: String
+    let quitProtectionEscapeHeldHint: String
     let quitProtectionShiftKey: String
     let quitProtectionOptionKey: String
     let quitProtectionControlKey: String
@@ -1500,7 +1507,7 @@ struct Strings {
         featureURLCleanerName: "URL cleaner",
         featureURLCleanerSummary: "Strip tracking parameters from links you copy.",
         featureQuitProtectionName: "Quit and close protection",
-        featureQuitProtectionSummary: "Ask before a shortcut quits an app or closes a window.",
+        featureQuitProtectionSummary: "Ask before a shortcut quits an app or closes a window, and before Esc in the apps you pick.",
         featureCleaningModeName: "Cleaning mode",
         featureCleaningModeSummary: "Locks the keyboard while you clean the screen or keyboard.",
         featureSnippetsName: "Text snippets",
@@ -1544,11 +1551,14 @@ struct Strings {
         disclosureExpanded: "Expanded",
         disclosureCollapsed: "Collapsed",
         quitProtectionIntro: "Configure each shortcut independently. The original action passes only after the selected confirmation.",
-        quitProtectionAccessibilityCaption: "Protection uses \(enNames.accessibility) to observe only ⌘Q and ⌘W globally.",
+        quitProtectionAccessibilityCaption: "Protection uses \(enNames.accessibility) to observe only ⌘Q, ⌘W and Esc globally.",
         quitProtectionNeedsAccessibility: "Protection is off until FixDock has \(enNames.accessibility).",
         quitProtectionActiveNow: "Protecting",
         quitProtectionEnabled: "Protect this shortcut",
         quitProtectionEnabledCaption: "Other Command shortcuts continue to work normally.",
+        quitProtectionEscapeEnabled: "Protect Esc",
+        quitProtectionEscapeCaption: "One press of Esc no longer reaches the apps this applies to, so a web pop-up you are writing in stays open. Leaving full screen or closing the find bar takes the confirmation too. Combinations such as ⌥⌘Esc work as usual.",
+        quitProtectionEscapeLimits: "It cannot stop a window that closes on a click outside it, or Esc while macOS hides keys from other apps (secure input, such as a password field).",
         quitProtectionMode: "Confirmation mode",
         quitProtectionHold: "Hold to confirm",
         quitProtectionDoublePress: "Double press",
@@ -1567,11 +1577,15 @@ struct Strings {
         quitProtectionFeedback: "Show visual feedback",
         quitProtectionHoldQuitHUDFormat: "Hold %@ to quit",
         quitProtectionHoldCloseHUDFormat: "Hold %@ to close",
+        quitProtectionHoldEscapeHUDFormat: "Hold %@ to send it",
         quitProtectionDoubleQuitHUDFormat: "Press %@ again to quit",
         quitProtectionDoubleCloseHUDFormat: "Press %@ again to close",
+        quitProtectionDoubleEscapeHUDFormat: "Press %@ again to send it",
         quitProtectionExtraQuitHUDFormat: "Use %@ to quit",
         quitProtectionExtraCloseHUDFormat: "Use %@ to close",
+        quitProtectionExtraEscapeHUDFormat: "Use %@ to send Esc",
         quitProtectionCancelHint: "Esc cancels",
+        quitProtectionEscapeHeldHint: "FixDock held Esc back",
         quitProtectionShiftKey: "Shift",
         quitProtectionOptionKey: "Option",
         quitProtectionControlKey: "Control",

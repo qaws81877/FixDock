@@ -68,7 +68,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
     /// The first time a tool is installed, turn on its main switch if the
     /// person has never chosen. A later install keeps the saved choice.
-    /// Quit protection starts with ⌘Q only; ⌘W stays a choice.
+    /// Quit protection starts with ⌘Q only; ⌘W and Esc stay a choice.
     func enableOnFirstInstall() {
         let key: String
         switch self {
