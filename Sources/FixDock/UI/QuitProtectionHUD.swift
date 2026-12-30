@@ -190,8 +190,12 @@ final class QuitProtectionHUD {
     private func recordShow() {
         guard recordedShows < Self.recordedShowLimit else { return }
         recordedShows += 1
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
-        record("shown over \(front) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        // A show runs inside the key tap's callback, which must not wait for
+        // the window list.
+        DispatchQueue.main.async { [weak self] in
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
+            self?.record("shown over \(front) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.record("0.25 s later")
         }
